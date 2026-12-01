@@ -888,7 +888,16 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   body.rp-open header.top, body.rp-open nav.areas, body.rp-open nav.areas-top, body.rp-open nav.tabs, body.rp-open footer, body.rp-open .no-print, body.rp-open .tip, body.rp-open .tipbox { display: none !important; }
   body.rp-open .wrap, body.rp-open main { padding: 0 !important; margin: 0 !important; max-width: none !important; display: block !important; background: #fff !important; }
   body.rp-open main .rp { box-shadow: none; }
+  /* the year in review (architecture 47.7): only its paper is printed */
+  html:has(body.yr-open), body.yr-open { background: #fff !important; color: #000 !important; }
+  body.yr-open::before, body.yr-open::after { display: none !important; }
+  body.yr-open #app > *:not(main), body.yr-open main > *:not(.yr), body.yr-open .tip, body.yr-open .tipbox { display: none !important; }
+  body.yr-open .wrap, body.yr-open main { padding: 0 !important; margin: 0 !important; max-width: none !important; display: block !important; background: #fff !important; }
 }
+  /* the Net worth tab (architecture 47.6) */
+  .sub.block { display: block; font-weight: 400; }
+  .nw-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .nw-edit input[type=text] { min-width: 0; max-width: 100%; }
 </style>
 <div class="wrap" id="app">
   <header class="top">
@@ -19717,6 +19726,248 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   return { VERSION, HEADER, read, readCsv, readMoment, viennaOffset, splitLabels, KNOWN };
 });
 
+/* ---- src/spend/balances.js ---- */
+/*
+ * SpendBalances: the bank balances he types in, a part of the Spending book (FORMAT 4, architecture 47.6).
+ *
+ *   balances = { accounts: [{ id, name, cur, closed }], months: { "YYYY-MM": { <id>: "amount" } } }
+ *   id      "a1", "a2", ... (never reused while the account is in the book)
+ *   name    his own label for the account, 1 to MAX_NAME characters (the program never names a bank)
+ *   cur     EUR, USD or HUF
+ *   closed  "" or "YYYY-MM": the last month the account counts
+ *   amount  the balance at the end of the month in the account's currency: digits, at most 2 decimals, may be below zero (an overdraft)
+ *
+ * An account counts from the first month it has a balance to its closed month (or on). needs(balances, month) says which accounts must
+ * have a balance in a month; the net worth (src/cash/networth.js) leaves a month out when one of them has none. Nothing is carried forward.
+ *
+ * Pure functions, no DOM, no clock. Runs in Node (tests) and in the page.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.SpendBalances = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const VERSION = "spendbalances-0.1.0";
+  const CURRENCIES = ["EUR", "USD", "HUF"];
+  const MAX_ACCOUNTS = 30;
+  const MAX_MONTHS = 1200;
+  const MAX_NAME = 60;
+  const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+  const ID_RE = /^a[1-9]\d{0,3}$/;
+  const AMOUNT_RE = /^-?\d{1,13}(\.\d{1,2})?$/;
+
+  const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+  function empty() {
+    return { accounts: [], months: {} };
+  }
+
+  /** A copy (accounts and months are new objects). */
+  function copy(b) {
+    const out = { accounts: b.accounts.map((a) => ({ id: a.id, name: a.name, cur: a.cur, closed: a.closed })), months: {} };
+    for (const m of Object.keys(b.months)) out.months[m] = Object.assign({}, b.months[m]);
+    return out;
+  }
+
+  /** An amount as typed: trimmed, a leading plus dropped, "-0" as "0". null when it is not an amount. */
+  function amountOf(t) {
+    const s = String(t === null || t === undefined ? "" : t).trim().replace(/^\+/, "");
+    if (!AMOUNT_RE.test(s)) return null;
+    return /^-0+(\.0+)?$/.test(s) ? s.slice(1) : s;
+  }
+
+  /** The part read from a stored book or a backup: { ok, balances } or { ok: false, error }. Missing (older formats): empty. */
+  function check(p) {
+    if (p === undefined) return { ok: true, balances: empty() };
+    const bad = (why) => ({ ok: false, error: "The bank balances of the Spending book are damaged (" + why + ")." });
+    if (!isObj(p) || !Array.isArray(p.accounts) || !isObj(p.months)) return bad("not readable");
+    if (p.accounts.length > MAX_ACCOUNTS) return bad("more than " + MAX_ACCOUNTS + " accounts");
+    const ids = new Set();
+    const names = new Set();
+    const accounts = [];
+    for (const a of p.accounts) {
+      if (!isObj(a) || typeof a.id !== "string" || !ID_RE.test(a.id) || ids.has(a.id)) return bad("an account number");
+      if (typeof a.name !== "string" || !a.name.trim() || a.name.length > MAX_NAME || a.name !== a.name.trim()) return bad("the name of " + a.id);
+      if (names.has(a.name.toLowerCase())) return bad("two accounts are called '" + a.name.slice(0, 40) + "'");
+      if (CURRENCIES.indexOf(a.cur) < 0) return bad("the currency of '" + a.name.slice(0, 40) + "'");
+      const closed = a.closed === undefined ? "" : a.closed;
+      if (closed !== "" && (typeof closed !== "string" || !MONTH_RE.test(closed))) return bad("the closing month of '" + a.name.slice(0, 40) + "'");
+      ids.add(a.id);
+      names.add(a.name.toLowerCase());
+      accounts.push({ id: a.id, name: a.name, cur: a.cur, closed });
+    }
+    const ms = Object.keys(p.months);
+    if (ms.length > MAX_MONTHS) return bad("more than " + MAX_MONTHS + " months");
+    const months = {};
+    for (const m of ms.sort()) {
+      if (!MONTH_RE.test(m) || !isObj(p.months[m])) return bad("the month " + String(m).slice(0, 10));
+      const row = {};
+      const keys = Object.keys(p.months[m]);
+      if (!keys.length) return bad("the month " + m + " is empty");
+      for (const id of keys) {
+        if (!ids.has(id)) return bad("the month " + m + " names an account that is not in the book");
+        const v = p.months[m][id];
+        if (typeof v !== "string" || amountOf(v) !== v) return bad("a balance of " + m);
+        row[id] = v;
+      }
+      months[m] = row;
+    }
+    return { ok: true, balances: { accounts, months } };
+  }
+
+  const find = (b, id) => b.accounts.find((a) => a.id === id) || null;
+
+  function nameError(b, name, exceptId) {
+    const n = String(name === null || name === undefined ? "" : name).trim();
+    if (!n) return { error: "Give the account a name of your own (for example “Everyday account”)." };
+    if (n.length > MAX_NAME) return { error: "The name is longer than " + MAX_NAME + " characters." };
+    if (b.accounts.some((a) => a.id !== exceptId && a.name.toLowerCase() === n.toLowerCase())) return { error: "There is already an account called “" + n + "”." };
+    return { name: n };
+  }
+
+  /** A new account. Returns { ok, balances, id } or { ok: false, error }. */
+  function addAccount(b, name, cur) {
+    if (b.accounts.length >= MAX_ACCOUNTS) return { ok: false, error: "At most " + MAX_ACCOUNTS + " accounts." };
+    const n = nameError(b, name, "");
+    if (n.error) return { ok: false, error: n.error };
+    if (CURRENCIES.indexOf(cur) < 0) return { ok: false, error: "Choose the currency of the account (EUR, USD or HUF)." };
+    let k = 1;
+    for (const a of b.accounts) k = Math.max(k, +a.id.slice(1) + 1);
+    if (k > 9999) return { ok: false, error: "No more account numbers are free." };
+    const out = copy(b);
+    const id = "a" + k;
+    out.accounts.push({ id, name: n.name, cur, closed: "" });
+    return { ok: true, balances: out, id };
+  }
+
+  /**
+   * Change an account: { name, closed ("" or "YYYY-MM"), cur (only while it has no balance) }. Returns { ok, balances } or { ok: false, error }.
+   * A closed month before a balance it holds is refused: close it on or after its last balance, or remove those balances first.
+   */
+  function editAccount(b, id, ch) {
+    const a = find(b, id);
+    if (!a) return { ok: false, error: "No such account." };
+    const out = copy(b);
+    const x = find(out, id);
+    if (ch.name !== undefined) {
+      const n = nameError(b, ch.name, id);
+      if (n.error) return { ok: false, error: n.error };
+      x.name = n.name;
+    }
+    if (ch.cur !== undefined && ch.cur !== a.cur) {
+      if (CURRENCIES.indexOf(ch.cur) < 0) return { ok: false, error: "Choose the currency of the account (EUR, USD or HUF)." };
+      if (monthsOf(b, id).length) return { ok: false, error: "The currency can only change while the account has no balances." };
+      x.cur = ch.cur;
+    }
+    if (ch.closed !== undefined) {
+      const c = String(ch.closed || "");
+      if (c && !MONTH_RE.test(c)) return { ok: false, error: "The closing month is not a month." };
+      const ms = monthsOf(b, id);
+      if (c && ms.length && ms[ms.length - 1] > c) return { ok: false, error: "The account has a balance in " + ms[ms.length - 1] + ", after the closing month. Remove that balance first or close it later." };
+      x.closed = c;
+    }
+    return { ok: true, balances: out };
+  }
+
+  /** Remove an account and every balance it has. */
+  function removeAccount(b, id) {
+    if (!find(b, id)) return { ok: false, error: "No such account." };
+    const out = copy(b);
+    out.accounts = out.accounts.filter((a) => a.id !== id);
+    for (const m of Object.keys(out.months)) {
+      delete out.months[m][id];
+      if (!Object.keys(out.months[m]).length) delete out.months[m];
+    }
+    return { ok: true, balances: out };
+  }
+
+  /**
+   * The balances of one month as typed: values { id: text } ("" or missing: no balance for that account in the month). A box that is not an
+   * amount is refused and named (a comma, for example). Returns { ok, balances } or { ok: false, error, id }.
+   */
+  function setMonth(b, month, values) {
+    if (!MONTH_RE.test(String(month))) return { ok: false, error: "Choose a month." };
+    const out = copy(b);
+    const row = {};
+    for (const id of Object.keys(values || {})) {
+      const a = find(b, id);
+      if (!a) return { ok: false, error: "No such account.", id };
+      const t = String(values[id] === null || values[id] === undefined ? "" : values[id]).trim();
+      if (!t) continue;
+      if (/,/.test(t)) return { ok: false, error: "The box of “" + a.name + "” has a comma. Write the amount with a point for the decimals and no thousands separator (1234.56).", id };
+      const v = amountOf(t);
+      if (v === null) return { ok: false, error: "The box of “" + a.name + "” is not an amount (digits, at most 2 decimals, a minus for an overdraft).", id };
+      if (a.closed && month > a.closed) return { ok: false, error: "“" + a.name + "” is closed after " + a.closed + ".", id };
+      row[id] = v;
+    }
+    // the accounts not in `values` keep what they had
+    const old = b.months[month] || {};
+    for (const id of Object.keys(old)) if (!has(values || {}, id)) row[id] = old[id];
+    if (Object.keys(row).length) out.months[month] = row;
+    else delete out.months[month];
+    if (Object.keys(out.months).length > MAX_MONTHS) return { ok: false, error: "At most " + MAX_MONTHS + " months." };
+    return { ok: true, balances: out };
+  }
+
+  /** The months in which an account has a balance, in order (every account without id). */
+  function monthsOf(b, id) {
+    return Object.keys(b.months).filter((m) => (id ? has(b.months[m], id) : true)).sort();
+  }
+
+  /** The first month of an account: its first balance, or "" when it has none. */
+  const firstOf = (b, id) => monthsOf(b, id)[0] || "";
+
+  /**
+   * Which accounts must have a balance in a month: those whose first balance is in or before it and that are not closed before it.
+   * { started: true when any account has started by then, need: [account], missing: [account] (of need, those without a balance) }.
+   */
+  function needs(b, month) {
+    const need = [];
+    for (const a of b.accounts) {
+      const f = firstOf(b, a.id);
+      if (!f || f > month) continue;
+      if (a.closed && month > a.closed) continue;
+      need.push(a);
+    }
+    const row = b.months[month] || {};
+    return { started: need.length > 0 || b.accounts.some((a) => { const f = firstOf(b, a.id); return f && f <= month; }), need, missing: need.filter((a) => !has(row, a.id)) };
+  }
+
+  /** The values for the month form: the month's balances, else for each open account the balance of the month before it (a start to change). */
+  function formValues(b, month) {
+    const own = b.months[month] || {};
+    const before = monthsOf(b).filter((m) => m < month);
+    const out = {};
+    const from = {};
+    for (const a of b.accounts) {
+      if (a.closed && month > a.closed) continue;
+      if (has(own, a.id)) {
+        out[a.id] = own[a.id];
+        from[a.id] = "this month";
+        continue;
+      }
+      for (let k = before.length - 1; k >= 0; k--) {
+        if (has(b.months[before[k]], a.id)) {
+          out[a.id] = b.months[before[k]][a.id];
+          from[a.id] = before[k];
+          break;
+        }
+      }
+      if (!has(out, a.id)) {
+        out[a.id] = "";
+        from[a.id] = "";
+      }
+    }
+    return { values: out, from };
+  }
+
+  const count = (b) => Object.keys(b.months).length;
+
+  return { VERSION, CURRENCIES, MAX_ACCOUNTS, MAX_NAME, empty, check, amountOf, addAccount, editAccount, removeAccount, setMonth, monthsOf, firstOf, needs, formValues, count };
+});
+
 /* ---- src/spend/fx.js ---- */
 /*
  * SpendFx: converts the amounts of the Spending book between EUR, USD, HUF and the other ECB currencies (architecture section 38.4.5).
@@ -19828,12 +20079,13 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  * The book is a store of its own (key "spend"), apart from the Investments document: the tax engine and the performance module never see it,
  * and it never writes anywhere else. It keeps every row of every imported wallet as the file had it (his answer of 24 Nov 2026):
  *   { kind: KIND, format: FORMAT, wallets: { <name>: { aliases: [names], rows: [row], imports: [{ on, file, months, rows }] } }, roles: { <category>: role },
- *     groups: { <category>: code }, moves: [{ label, to }] }
+ *     groups: { <category>: code }, moves: [{ label, to }], balances: { accounts, months } }
  *   roles (format 2, architecture 45.3): only the roles he chose (fixed, essential, flexible, none); a category without one follows SpendRoles.propose.
  *   groups (format 3, architecture 46.2): only the price groups he chose ("01" to "13", the divisions of COICOP 2018, or "none": not priced); a category
  *     without one follows SpendGroups.propose.
  *   moves (format 3, architecture 46.2): his label moves, in his order: an expense row carrying the label (labelKey) counts under the category `to`
  *     (SpendView.catOf). The rows themselves never change.
+ *   balances (format 4, architecture 47.6): the bank balances he types in for the net worth (src/spend/balances.js); no Spendee row is touched.
  *   row = { at, day, type, cat, amt, cur, note, labels, by }   (see spendee.js; amt is the exact text of the amount)
  *
  * The unit of replacement is (wallet, month): a file changes only its own wallet, and for every month it holds it replaces that wallet's
@@ -19842,14 +20094,14 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  * Pure functions, no DOM, no clock (the moment of an import is handed in). Runs in Node (tests) and in the page.
  */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("../lib/decimal.js"), require("./spendee.js"));
-  else root.SpendBook = factory(root.Dec, root.Spendee);
-})(typeof self !== "undefined" ? self : this, function (Dec, Spendee) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../lib/decimal.js"), require("./spendee.js"), require("./balances.js"));
+  else root.SpendBook = factory(root.Dec, root.Spendee, root.SpendBalances);
+})(typeof self !== "undefined" ? self : this, function (Dec, Spendee, SpendBalances) {
   "use strict";
 
-  const VERSION = "spendbook-0.3.0";
+  const VERSION = "spendbook-0.4.0";
   const KIND = "austria-tracker-spending";
-  const FORMAT = 3;
+  const FORMAT = 4;
   const ROLES = ["fixed", "essential", "flexible", "none"];
   const MAX_ROLES = 500;
   const GROUPS = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "none"];
@@ -19865,7 +20117,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   const monthOf = (row) => row.day.slice(0, 7);
 
   function empty() {
-    return { kind: KIND, format: FORMAT, wallets: {}, roles: {}, groups: {}, moves: [] };
+    return { kind: KIND, format: FORMAT, wallets: {}, roles: {}, groups: {}, moves: [], balances: SpendBalances.empty() };
   }
 
   /** A label as compared (architecture 46.2): trimmed, lower case, spaces folded. "" for none. */
@@ -19881,6 +20133,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       roles: parts.roles || Object.assign({}, b.roles || {}),
       groups: parts.groups || Object.assign({}, b.groups || {}),
       moves: parts.moves || (Array.isArray(b.moves) ? b.moves.map((m) => ({ label: m.label, to: m.to })) : []),
+      balances: parts.balances || b.balances || SpendBalances.empty(),
     };
   }
 
@@ -19967,6 +20220,10 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         out.moves.push({ label: m.label, to });
       }
     }
+    // the bank balances he typed in (format 4, architecture 47.6): an older book has none
+    const bal = SpendBalances.check(p.balances);
+    if (!bal.ok) return { ok: false, error: bal.error };
+    out.balances = bal.balances;
     return { ok: true, book: out };
   }
 
@@ -20220,7 +20477,14 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return null;
   }
 
-  return { VERSION, KIND, FORMAT, BOOK, BACKUP_KIND, ROLES, GROUPS, MAX_MOVES, labelKey, empty, setRole, setGroup, setMove, normalize, plan, apply, applyAll, removeWallet, wallets, count, monthsBetween, toBackup, fromBackup, otherBookMessage, rowKey };
+  /** The book with new bank balances (a SpendBalances result's `balances`, checked again). */
+  function setBalances(book, balances) {
+    const c = SpendBalances.check(balances);
+    if (!c.ok) return { ok: false, error: c.error };
+    return { ok: true, book: withParts(book, { balances: c.balances }) };
+  }
+
+  return { VERSION, KIND, FORMAT, BOOK, BACKUP_KIND, ROLES, GROUPS, MAX_MOVES, labelKey, empty, setRole, setBalances, setGroup, setMove, normalize, plan, apply, applyAll, removeWallet, wallets, count, monthsBetween, toBackup, fromBackup, otherBookMessage, rowKey };
 });
 
 /* ---- src/spend/view.js ---- */
@@ -21320,9 +21584,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  * goes through the same code as his files. Deterministic: the same book every time.
  */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./spendee.js"), require("./book.js"));
-  else root.SpendDemo = factory(root.Spendee, root.SpendBook);
-})(typeof self !== "undefined" ? self : this, function (Spendee, SpendBook) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./spendee.js"), require("./book.js"), require("./balances.js"));
+  else root.SpendDemo = factory(root.Spendee, root.SpendBook, root.SpendBalances);
+})(typeof self !== "undefined" ? self : this, function (Spendee, SpendBook, SpendBalances) {
   "use strict";
 
   const VERSION = "spenddemo-0.3.0";
@@ -21469,11 +21733,33 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     if (!res.ok) throw new Error("SpendDemo: " + res.error);
     const moved = SpendBook.setMove(res.book, "vacation", "Vacation");
     if (!moved.ok) throw new Error("SpendDemo: " + moved.error);
-    cached = { book: moved.book, ledgerFor, files };
+    // invented bank balances for the net worth (architecture 47.6)
+    const withBal = SpendBook.setBalances(moved.book, demoBalances("2026-10"));
+    if (!withBal.ok) throw new Error("SpendDemo: " + withBal.error);
+    cached = { book: withBal.book, ledgerFor, files };
     return cached;
   }
 
-  return { VERSION, build, ledgerFor };
+  /** Invented bank accounts: a euro account from 2024-01 and a forint account from 2024-06, a balance every month up to `last`. */
+  function demoBalances(last) {
+    let b = SpendBalances.empty();
+    const a = SpendBalances.addAccount(b, "Everyday (demo)", "EUR");
+    b = a.balances;
+    const c = SpendBalances.addAccount(b, "Forint account (demo)", "HUF");
+    b = c.balances;
+    const idx = (m) => +m.slice(0, 4) * 12 + (+m.slice(5, 7) - 1);
+    for (let i = idx("2024-01"); i <= idx(last); i++) {
+      const k = i - idx("2024-01");
+      const m = Math.floor(i / 12) + "-" + String((i % 12) + 1).padStart(2, "0");
+      const vals = {};
+      vals[a.id] = (6200 + 900 * Math.sin(k * 0.9) + 60 * k).toFixed(2);
+      if (k >= 5) vals[c.id] = (310000 + 45000 * Math.cos(k * 0.6)).toFixed(0);
+      b = SpendBalances.setMonth(b, m, vals).balances;
+    }
+    return b;
+  }
+
+  return { VERSION, build, ledgerFor, demoBalances };
 });
 
 /* ---- src/poker/xlsx-read.js ---- */
@@ -24245,6 +24531,659 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   }
 
   return { VERSION, layout, layoutCols, spread, band };
+});
+
+/* ---- src/cash/networth.js ---- */
+/*
+ * NetWorth: what the household owns at the end of each month and how many months it could live off it (architecture 47.6).
+ *
+ * It reads the other parts and stores nothing:
+ *   - investments: the month-end value of the whole portfolio from the performance model (Perf.months), before tax, in euro;
+ *   - poker sites: the sum of the closing balances of the month (PokerStats.rows in euro, `bankroll`);
+ *   - bank accounts: the balances he types in (the Spending book's `balances`, SpendBalances), at the ECB rate of the month's last day.
+ * A month where a part he counts is unknown has no total, and the reason is kept (fail closed: nothing is filled in or carried forward).
+ *
+ *   runway(m)      = total(m) ÷ (Σ spending(k), k = m-11..m) / 12        only when the 12 months are in the Spending book and the mean is > 0
+ *   his level P(i) = P(i-1) × L(i) / L(i-1), L(k) = Σ_g s_g × I_g(k) / I_g(Dec of the year before i)
+ *                    (s_g: his spending by price group in the calendar year before; a chain-linked Laspeyres index like the HICP's)
+ *   real total(m)  = total(m) × P(T) / P(m)                              T: the newest month of his level
+ *   real runway(m) = total(m) ÷ mean_k( spending(k) × P(m) / P(k) )       the year's spending at the prices of month m
+ *
+ * Floating point (a picture, not a tax figure). Pure functions, no DOM, no clock: the newest month counted is handed in. Runs in Node and in the page.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../lib/decimal.js"), require("../spend/balances.js"));
+  else root.NetWorth = factory(root.Dec, root.SpendBalances);
+})(typeof self !== "undefined" ? self : this, function (Dec, SpendBalances) {
+  "use strict";
+
+  const VERSION = "networth-0.1.0";
+  const PARTS = [
+    { id: "invest", name: "Investments" },
+    { id: "poker", name: "Poker sites" },
+    { id: "bank", name: "Bank accounts" },
+  ];
+  const DIVS = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13"];
+  const MIN_BASE_MONTHS = 10;
+  const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+  const mIdx = (m) => +m.slice(0, 4) * 12 + (+m.slice(5, 7) - 1);
+  const mTxt = (i) => Math.floor(i / 12) + "-" + String((i % 12) + 1).padStart(2, "0");
+  const addM = (m, k) => mTxt(mIdx(m) + k);
+  const lastDay = (m) => {
+    const y = +m.slice(0, 4);
+    const mo = +m.slice(5, 7);
+    return m + "-" + String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, "0");
+  };
+  const num = (t) => Number(Dec.str(Dec.parse(String(t))));
+
+  /** The newest month that is over on the day `today` ("YYYY-MM-DD"): the month before today's. */
+  const lastDone = (today) => addM(String(today).slice(0, 7), -1);
+
+  // ---------------------------------------------------------------- the parts, month by month
+
+  /**
+   * The investments from a performance model (Perf.compute, whole portfolio, nominal) and its months (Perf.months(model)).
+   * { first, last, value: Map(month -> number), left: [{ name, why }] (the securities Perf could not value) }. Only months whose last day is
+   * inside the model count (a month not over has no month-end value).
+   */
+  function investOf(model, monthRows) {
+    const out = { first: "", last: "", value: new Map(), left: [] };
+    if (!model || !model.ok) return out;
+    for (const r of monthRows || []) {
+      const m = r.year + "-" + String(r.month).padStart(2, "0");
+      if (r.to !== lastDay(m)) continue;
+      out.value.set(m, r.valueEnd);
+    }
+    const ms = Array.from(out.value.keys()).sort();
+    out.first = ms[0] || "";
+    out.last = ms[ms.length - 1] || "";
+    for (const t of model.tickers || []) if (t.state === "EXCLUDED") out.left.push({ name: t.name || t.ticker, why: t.text || t.reason || "no prices" });
+    return out;
+  }
+
+  /** The poker sites from PokerStats.rows(book, "EUR", rates): { value: Map(month -> number), why: Map(month -> text) } (a month without balances has a why). */
+  function pokerOf(rows, missing) {
+    const out = { value: new Map(), why: new Map(), first: "", last: "" };
+    for (const r of rows || []) {
+      if (r.bankroll === null || r.bankroll === undefined) out.why.set(r.month, "only the income workbook has this month (no closing balances)");
+      else out.value.set(r.month, num(r.bankroll));
+    }
+    for (const x of missing || []) out.why.set(x.month, x.why);
+    const ms = Array.from(new Set(Array.from(out.value.keys()).concat(Array.from(out.why.keys())))).sort();
+    out.first = ms[0] || "";
+    out.last = ms[ms.length - 1] || "";
+    return out;
+  }
+
+  /**
+   * The bank accounts: for each month of `months`, the sum of the balances in euro, or why it is unknown. convert(Dec, from, to, day) is SpendFx's.
+   * { value: Map(month -> number), why: Map(month -> text), lines: Map(month -> [{ id, name, cur, own, eur }]) }
+   */
+  function bankOf(balances, convert, months) {
+    const b = balances || SpendBalances.empty();
+    const out = { value: new Map(), why: new Map(), lines: new Map() };
+    for (const m of months) {
+      const n = SpendBalances.needs(b, m);
+      if (!n.started) {
+        out.why.set(m, "no bank balance typed in yet for this month or before");
+        continue;
+      }
+      if (n.missing.length) {
+        out.why.set(m, "no balance typed in for " + n.missing.map((a) => "“" + a.name + "”").join(", "));
+        continue;
+      }
+      let sum = 0;
+      const lines = [];
+      let bad = "";
+      for (const a of n.need) {
+        const own = b.months[m][a.id];
+        const r = convert(Dec.parse(own), a.cur, "EUR", lastDay(m));
+        if (!r.ok) {
+          bad = "no ECB rate for " + a.cur + " around " + lastDay(m);
+          break;
+        }
+        const eur = Number(Dec.str(r.value));
+        sum += eur;
+        lines.push({ id: a.id, name: a.name, cur: a.cur, own, eur });
+      }
+      if (bad) {
+        out.why.set(m, bad);
+        continue;
+      }
+      out.value.set(m, sum);
+      out.lines.set(m, lines);
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- his price level (47.6)
+
+  /** The country of month i: by where he lived (Hungary while the 15th of the month is before the day of the move, else Austria). */
+  const countryOf = (i, moveDay) => (mTxt(i) + "-15" < String(moveDay || "2020-01-28") ? "HU" : "AT");
+
+  /** The index of a prepared series (Inflation.prepare: { i0, values }) at month index i, or null. */
+  function at(p, i) {
+    if (!p) return null;
+    const k = i - p.i0;
+    return k >= 0 && k < p.values.length && Number.isFinite(p.values[k]) ? p.values[k] : null;
+  }
+
+  /**
+   * His own price level, month by month. byMonth: Map("YYYY-MM" -> { total, g: { code: number } }) of his spending (SpendInfl.spendingByGroup);
+   * ready: { AT, HU } as InflGroups.ready gives them (either may be null); moveDay "YYYY-MM-DD".
+   * { ok, why, level: Map(month -> number, the first month 100), first, last, steps: [{ month, country, step }] }.
+   * The level runs without a gap up to the newest month that has a step; it starts after the last gap before that.
+   */
+  function level(byMonth, ready, moveDay) {
+    const out = { ok: false, why: "", level: new Map(), first: "", last: "", steps: [] };
+    const months = Array.from(byMonth.keys()).filter((m) => MONTH_RE.test(m)).sort();
+    if (!months.length) {
+      out.why = "no spending";
+      return out;
+    }
+    let newest = -Infinity;
+    for (const c of ["AT", "HU"]) if (ready && ready[c]) newest = Math.max(newest, ready[c].last);
+    if (!Number.isFinite(newest)) {
+      out.why = "no price groups (Fetch inflation on the Spending tab Inflation)";
+      return out;
+    }
+    const weightsMemo = new Map();
+    function weightsOf(Y) {
+      if (weightsMemo.has(Y)) return weightsMemo.get(Y);
+      const S = {};
+      let withSpending = 0;
+      for (let mo = 1; mo <= 12; mo++) {
+        const x = byMonth.get(Y - 1 + "-" + String(mo).padStart(2, "0"));
+        if (!x) continue;
+        if (x.total > 0) withSpending++;
+        for (const d of DIVS) if (x.g[d]) S[d] = (S[d] || 0) + x.g[d];
+      }
+      const w = withSpending >= MIN_BASE_MONTHS ? S : null;
+      weightsMemo.set(Y, w);
+      return w;
+    }
+    function stepOf(i) {
+      const Y = Math.floor(i / 12);
+      const w = weightsOf(Y);
+      if (!w) return null;
+      const c = countryOf(i, moveDay);
+      const r = ready ? ready[c] : null;
+      if (!r) return null;
+      const link = Y * 12 - 1;
+      let sw = 0;
+      let a = 0;
+      let b = 0;
+      for (const d of DIVS) {
+        const s = w[d] || 0;
+        if (!(s > 0)) continue;
+        const p = r.idx[d];
+        const now = at(p, i);
+        const before = at(p, i - 1);
+        const base = at(p, link);
+        if (now === null || before === null || base === null || !(base > 0)) continue;
+        sw += s;
+        a += (s * now) / base;
+        b += (s * before) / base;
+      }
+      if (!(sw > 0) || !(b > 0)) return null;
+      return { country: c, step: a / b };
+    }
+    // the newest stretch without a gap, from the first month of spending + 12 to the newest month of the groups
+    const lo = mIdx(months[0]) + 12;
+    let end = newest;
+    while (end >= lo && !stepOf(end)) end--;
+    if (end < lo) {
+      out.why = "no year with at least " + MIN_BASE_MONTHS + " months of spending before a month with price groups";
+      return out;
+    }
+    let start = end;
+    while (start - 1 >= lo && stepOf(start - 1)) start--;
+    // P(start - 1) = 100, then the steps
+    let P = 100;
+    out.level.set(mTxt(start - 1), P);
+    for (let i = start; i <= end; i++) {
+      const s = stepOf(i);
+      P *= s.step;
+      out.level.set(mTxt(i), P);
+      out.steps.push({ month: mTxt(i), country: s.country, step: s.step });
+    }
+    out.first = mTxt(start - 1);
+    out.last = mTxt(end);
+    out.ok = true;
+    return out;
+  }
+
+  // ---------------------------------------------------------------- the months
+
+  /**
+   * input: {
+   *   parts: { invest, poker, bank }: each { value: Map(month -> number), why: Map(month -> text) } (a month in neither: not in the part's data),
+   *   use: ["invest", "poker", "bank"] (the parts he counts),
+   *   spend: Map(month -> number) (the spending of each month in euro, the categories that are not spending left out) and spendFirst, spendLast,
+   *   level: a level() result or null,
+   *   last: the newest month counted ("YYYY-MM", a month that is over)
+   * }
+   * Returns { rows: [{ month, parts: { id: number|null }, total, spend12, runway, realTotal, realRunway, why: [{ part, why }] }],
+   *           gaps: [{ part, from, to, why }] (the unknown stretches of each counted part inside the months shown), first, last, latest (the newest
+   *           row with a total) }.
+   * The months shown run from the first month in which every counted part has a value to the newest month with a total (at most `last`);
+   * starts: { part: its first month with a value }; tail: the rows after the newest total (months not in yet), with their reasons.
+   */
+  function build(input) {
+    const use = (input.use || []).filter((u) => PARTS.some((p) => p.id === u));
+    const parts = input.parts || {};
+    const out = { rows: [], gaps: [], first: "", last: "", latest: null, use, starts: {}, tail: [] };
+    if (!use.length || !MONTH_RE.test(String(input.last || ""))) return out;
+    // the months shown start with the first month in which every counted part is known (before it, at least one part has not started)
+    out.starts = {};
+    let lo = "";
+    for (const u of use) {
+      const p = parts[u];
+      const ms = p ? Array.from(p.value.keys()).filter((m) => m <= input.last).sort() : [];
+      out.starts[u] = ms[0] || "";
+      if (!ms.length) return out;
+      if (!lo || ms[0] > lo) lo = ms[0];
+    }
+    let first = "";
+    for (let i = mIdx(lo); i <= mIdx(input.last) && !first; i++) if (use.every((u) => parts[u].value.has(mTxt(i)))) first = mTxt(i);
+    if (!first) return out;
+    const spend = input.spend || new Map();
+    const lv = input.level && input.level.ok ? input.level.level : null;
+    const T = input.level && input.level.ok ? input.level.last : "";
+    const PT = T ? lv.get(T) : null;
+    for (let i = mIdx(first); i <= mIdx(input.last); i++) {
+      const m = mTxt(i);
+      const row = { month: m, parts: {}, total: null, spend12: null, runway: null, realTotal: null, realRunway: null, why: [] };
+      let total = 0;
+      let known = true;
+      for (const u of use) {
+        const p = parts[u];
+        const v = p && p.value.has(m) ? p.value.get(m) : null;
+        row.parts[u] = v;
+        if (v === null) {
+          known = false;
+          row.why.push({ part: u, why: (p && p.why && p.why.get(m)) || (u === "invest" ? "no month-end value of the investments" : u === "poker" ? "no poker month" : "no bank balances") });
+        } else total += v;
+      }
+      if (known) row.total = total;
+      // the 12 months of spending up to m
+      let s12 = 0;
+      let all12 = true;
+      let real12 = 0;
+      let realOk = !!lv && lv.has(m);
+      for (let k = i - 11; k <= i; k++) {
+        const km = mTxt(k);
+        if (!spend.has(km) || (input.spendFirst && km < input.spendFirst) || (input.spendLast && km > input.spendLast)) {
+          all12 = false;
+          break;
+        }
+        const v = spend.get(km);
+        s12 += v;
+        if (realOk && lv.has(km)) real12 += (v * lv.get(m)) / lv.get(km);
+        else realOk = false;
+      }
+      if (all12) {
+        row.spend12 = s12 / 12;
+        if (row.total !== null && row.spend12 > 0) row.runway = row.total / row.spend12;
+        if (realOk && row.total !== null && real12 > 0) row.realRunway = row.total / (real12 / 12);
+      }
+      if (row.total !== null && lv && lv.has(m) && PT) row.realTotal = (row.total * PT) / lv.get(m);
+      out.rows.push(row);
+    }
+    // the newest months without a total are not in yet (a month just over is often not typed or imported yet): they leave the rows and are
+    // listed in `tail` with their reasons, so the banner of gaps only names months inside the stretch
+    out.tail = [];
+    while (out.rows.length && out.rows[out.rows.length - 1].total === null) out.tail.unshift(out.rows.pop());
+    out.first = first;
+    out.last = out.rows.length ? out.rows[out.rows.length - 1].month : "";
+    // the unknown stretches of each part, with the reason (a new stretch when the reason changes)
+    for (const u of use) {
+      let cur = null;
+      for (const r of out.rows) {
+        const w = r.why.find((x) => x.part === u);
+        if (w && cur && cur.why === w.why && cur.to === addM(r.month, -1)) cur.to = r.month;
+        else if (w) {
+          cur = { part: u, from: r.month, to: r.month, why: w.why };
+          out.gaps.push(cur);
+        } else cur = null;
+      }
+    }
+    for (let k = out.rows.length - 1; k >= 0; k--)
+      if (out.rows[k].total !== null) {
+        out.latest = out.rows[k];
+        break;
+      }
+    return out;
+  }
+
+  /** The row of a month, or null. */
+  const rowOf = (nw, m) => nw.rows.find((r) => r.month === m) || null;
+
+  // ---------------------------------------------------------------- the demo (invented figures)
+
+  /** Invented month-end values of a portfolio from 2021-01 to `last`: monthly savings and a market that moves. */
+  function demoInvest(last) {
+    const value = new Map();
+    let v = 0;
+    for (let i = mIdx("2021-01"); i <= mIdx(last); i++) {
+      const k = i - mIdx("2021-01");
+      const market = 0.006 + 0.035 * Math.sin(k * 0.7) * Math.cos(k * 0.23) - (k >= 14 && k <= 21 ? 0.02 : 0);
+      v = v * (1 + market) + 1500 + 400 * Math.sin(k * 1.9);
+      value.set(mTxt(i), Math.round(v * 100) / 100);
+    }
+    return { first: "2021-01", last, value, why: new Map(), left: [] };
+  }
+
+  return { VERSION, PARTS, MIN_BASE_MONTHS, mIdx, mTxt, addM, lastDay, lastDone, countryOf, investOf, pokerOf, bankOf, level, build, rowOf, demoInvest };
+});
+
+/* ---- src/cash/review.js ---- */
+/*
+ * Review: the year in review, a page to read, print or save as PDF (architecture 47.7). English only; it is for the household, not for the
+ * tax adviser, and it is not part of the tax adviser pack.
+ *
+ * model(input) turns the figures of one year (gathered by the page from the other parts, see ui-review.js) into blocks: h1, sub, h2, tiles
+ * (big figures with a tone), bars (the months as small bars), split (one bar in parts), table, p, note. A figure carries a key (k) and its
+ * value rounded to the cent (v), so the page's check can compare the paper with the screens it came from. toHtml(model) makes one
+ * self-contained document of it: every text escaped, the styles inline, no script, nothing from another site, the pictures inline SVG made of
+ * rectangles and text only. The page draws the same blocks with its own Dom code (text only), so the file and the screen say the same.
+ *
+ * Colour means what it means everywhere in the tracker: green a gain, red a loss and nothing else; the signs and the words say it too.
+ * Pure functions, no DOM, no clock. Runs in Node (tests) and in the page.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.Review = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const VERSION = "review-0.1.0";
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const MONTHS_L = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const ROLE = { fixed: "Fixed", essential: "Essential", flexible: "Flexible" };
+  // the colours of the paper (print-safe): green a gain, red a loss; the parts of the spending in blue, violet and orange
+  const INK = { pos: "#16794a", neg: "#b42318", ink: "#141414", muted: "#5b5b5b", fixed: "#2f6db5", essential: "#7b4fa8", flexible: "#d9770b", bar: "#9aa4ae" };
+
+  const ok = (x) => x !== null && x !== undefined && Number.isFinite(x);
+  const round2 = (x) => (ok(x) ? (Math.round(x * 100) / 100).toFixed(2) : null);
+  const group = (s) => s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  /** "€1,234.56"; whole euros with `whole`; a minus as "−", a plus with `plus`. "–" when there is no figure. */
+  function eur(x, o) {
+    if (!ok(x)) return "–";
+    const whole = o && o.whole;
+    const a = Math.abs(x);
+    const t = whole ? group(String(Math.round(a))) : (() => { const [i, f] = (Math.round(a * 100) / 100).toFixed(2).split("."); return group(i) + "." + f; })();
+    const zero = whole ? Math.round(a) === 0 : Math.round(a * 100) === 0;
+    return (x < 0 && !zero ? "−" : o && o.plus && !zero ? "+" : "") + "€" + t;
+  }
+  const big = (x, o) => eur(x, Object.assign({ whole: ok(x) && Math.abs(x) >= 1000 }, o || {}));
+  const pct = (x, dp, plus) => (!ok(x) ? "–" : (x < 0 ? "−" : plus && x > 0 ? "+" : "") + Math.abs(100 * x).toFixed(dp === undefined ? 1 : dp) + " %");
+  const mos = (x) => (!ok(x) ? "–" : x.toFixed(1) + " months");
+  const hrs = (x) => (!ok(x) ? "–" : group(String(Math.round(x))) + " h");
+  const tone = (x) => (!ok(x) ? "" : x > 0 ? "pos" : x < 0 ? "neg" : "");
+  const monthName = (m) => MONTHS[+m.slice(5, 7) - 1] + " " + m.slice(0, 4);
+  const monthLong = (m) => MONTHS_L[+m.slice(5, 7) - 1] + " " + m.slice(0, 4);
+  const cell = (text, k, v, cls) => ({ text, k: k || "", v: v === undefined ? null : v, cls: cls || "" });
+  const fig = (k, x, text, cls) => cell(text, k, round2(x), cls);
+
+  // ---------------------------------------------------------------- the blocks
+
+  /**
+   * input: { year, made, running, through, demo, net, cash, spend, poker, invest, tax, prices } (see ui-review.js); a part with ok: false has
+   * a why and is shown as "not available". Returns { ok, year, title, blocks }.
+   */
+  function model(input) {
+    const I = input || {};
+    if (!/^\d{4}$/.test(String(I.year || ""))) return { ok: false, error: "No year." };
+    const Y = String(I.year);
+    const B = [];
+    const h2 = (text) => B.push({ t: "h2", text });
+    const na = (part, why) => B.push({ t: "note", cls: "na", text: part + ": not available — " + (why || "no data") + "." });
+    B.push({ t: "h1", text: "Our year " + Y });
+    B.push({ t: "sub", text: "Year in review · made " + (I.made || "") + " · in euro" + (I.running ? " · the year is not over: figures up to the end of " + monthLong(I.through) : "") + (I.demo ? " · invented demo data" : "") });
+
+    // 1. at a glance
+    const N = I.net || {};
+    h2("The year at a glance");
+    if (N.ok) {
+      const s = N.start ? N.start.total : null;
+      const e = N.end ? N.end.total : null;
+      const ch = ok(s) && ok(e) ? e - s : null;
+      B.push({ t: "tiles", items: [
+        { label: "Net worth at the start", value: fig("nw-start", s, big(s)), sub: N.start ? "end of " + monthName(N.start.month) : "no figure for the end of December " + (+Y - 1), tone: "" },
+        { label: "Net worth at the end", value: fig("nw-end", e, big(e)), sub: N.end ? "end of " + monthName(N.end.month) : "no figure", tone: "" },
+        { label: "Change", value: fig("nw-change", ch, big(ch, { plus: true })), sub: ok(ch) && ok(s) && s > 0 ? pct(ch / s, 1, true) + " on the start" : "", tone: tone(ch) },
+        { label: "Runway at the end", value: fig("nw-runway", N.end ? N.end.runway : null, mos(N.end ? N.end.runway : null)), sub: N.end && ok(N.end.spend12) ? "at " + eur(N.end.spend12, { whole: true }) + " a month" : "", tone: "" },
+      ] });
+      if (N.parts && N.parts.length) B.push({ t: "note", text: "Counted: " + N.parts.join(", ") + ". Investments before tax; the runway assumes everything could be sold." });
+    } else na("Net worth", N.why);
+
+    // 2. cash flow
+    const F = I.cash || {};
+    h2("Money in and out");
+    if (F.ok) {
+      B.push({ t: "tiles", items: [
+        { label: "Poker", value: fig("cf-poker", F.poker, big(F.poker, { plus: true })), sub: "table result + rakeback", tone: tone(F.poker) },
+        { label: "Other income", value: fig("cf-other", F.other, big(F.other)), sub: "interest, dividends, Spendee income", tone: "" },
+        { label: "Spent", value: fig("cf-spent", F.spent, big(F.spent)), sub: ok(F.spent) && F.n ? eur(F.spent / F.n, { whole: true }) + " a month" : "", tone: "" },
+        { label: "Saved", value: fig("cf-saved", F.saved, big(F.saved, { plus: true })), sub: "savings rate " + pct(F.rate, 1), tone: tone(F.saved) },
+      ] });
+      if (F.months && F.months.length) B.push({ t: "bars", key: "cf-months", title: "Saved each month", items: F.months.map((m) => ({ label: MONTHS[+m.month.slice(5, 7) - 1], value: m.saved, text: eur(m.saved, { whole: true, plus: true }) })) });
+      B.push({ t: "note", text: "Poker costs (" + eur(F.cost, { whole: true }) + ") are taken off before the savings rate. " + F.n + (F.n === 1 ? " month" : " months") + " counted." });
+    } else na("Money in and out", F.why);
+
+    // 3. spending
+    const S = I.spend || {};
+    h2("Where the money went");
+    if (S.ok) {
+      B.push({ t: "tiles", items: [
+        { label: "Spent", value: fig("sp-total", S.total, big(S.total)), sub: ok(S.before) ? eur(S.before, { whole: true }) + " the year before" : "", tone: "" },
+        { label: "Against the year before", value: fig("sp-growth", ok(S.nominal) ? S.nominal * 100 : null, pct(S.nominal, 1, true)), sub: ok(S.real) ? pct(S.real, 1, true) + " after your own inflation" : "", tone: "" },
+      ] });
+      if (S.roles) B.push({ t: "split", key: "sp-roles", title: "Fixed, essential and flexible", items: ["fixed", "essential", "flexible"].map((r) => ({ id: r, label: ROLE[r], value: S.roles[r], text: eur(S.roles[r], { whole: true }) })) });
+      if (S.cats && S.cats.length)
+        B.push({ t: "table", key: "sp-cats", title: "The largest categories", cols: [{ h: "Category" }, { h: "Spent", num: true }, { h: "Share", num: true }], rows: S.cats.map((c, i) => [cell(c.cat), fig("sp-cat:" + i, c.spent, eur(c.spent)), cell(pct(c.share, 1))]) });
+      if (S.moved && S.moved.length) B.push({ t: "note", text: "Moved by a label: " + S.moved.map((m) => "“" + m.label + "” → " + m.to + " (" + eur(m.spent, { whole: true }) + ")").join(", ") + "." });
+    } else na("Spending", S.why);
+
+    // 4. poker
+    const P = I.poker || {};
+    h2("Poker");
+    if (P.ok) {
+      B.push({ t: "tiles", items: [
+        { label: "Poker after costs", value: fig("pk-income", P.income, big(P.income, { plus: true })), sub: P.months + (P.months === 1 ? " month" : " months"), tone: tone(P.income) },
+        { label: "Table result", value: fig("pk-table", P.table, big(P.table, { plus: true })), sub: "", tone: tone(P.table) },
+        { label: "Rakeback and promotions", value: fig("pk-extra", P.extra, big(P.extra, { plus: true })), sub: "costs " + eur(P.cost, { whole: true }), tone: "" },
+        { label: "Hourly", value: fig("pk-hourly", P.hourly, ok(P.hourly) ? eur(P.hourly, { plus: true }) + "/h" : "–"), sub: ok(P.hours) && P.hours > 0 ? hrs(P.hours) + " played" : "no hours", tone: tone(P.hourly) },
+      ] });
+      if (P.best && P.worst) B.push({ t: "note", text: "Best month " + monthName(P.best.month) + " (" + eur(P.best.v, { whole: true, plus: true }) + "), weakest " + monthName(P.worst.month) + " (" + eur(P.worst.v, { whole: true, plus: true }) + ")." });
+    } else na("Poker", P.why);
+
+    // 5. investments
+    const V = I.invest || {};
+    const X = I.tax || {};
+    h2("Investments");
+    if (V.ok || X.ok) {
+      const items = [];
+      if (V.ok) {
+        items.push({ label: "Return of the year", value: fig("in-twr", ok(V.twr) ? V.twr * 100 : null, pct(V.twr, 1, true)), sub: "time-weighted, before tax" + (V.partial ? " · part of the year" : ""), tone: tone(V.twr) });
+        items.push({ label: "Gain", value: fig("in-gain", V.gain, big(V.gain, { plus: true })), sub: "price and dividends", tone: tone(V.gain) });
+        items.push({ label: "Value at the end", value: fig("in-value", V.valueEnd, big(V.valueEnd)), sub: V.to ? "on " + V.to : "", tone: "" });
+      }
+      if (X.ok) items.push({ label: "Tax paid", value: fig("in-tax", X.total, eur(X.total)), sub: (X.range ? "at most; at least " + eur(X.low) : "abroad " + eur(X.abroad, { whole: true }) + " + Austria " + eur(X.austria, { whole: true })) + (X.incomplete ? " · not final" : ""), tone: "" });
+      B.push({ t: "tiles", items });
+      if (!V.ok) na("The return", V.why);
+      if (!X.ok) na("The tax", X.why);
+      else B.push({ t: "note", text: "The tax as your return was filed" + (X.assumed ? " (the way of filing assumed)" : "") + ", read from the Investments part; the papers for your tax adviser are the tax pack on the Tax tab." });
+    } else {
+      na("The return", V.why);
+      na("The tax", X.why);
+    }
+
+    // 6. prices
+    const R = I.prices || {};
+    h2("Prices");
+    if (R.ok)
+      B.push({ t: "tiles", items: [
+        { label: "Your own inflation", value: fig("pr-you", R.you * 100, pct(R.you, 1)), sub: "the mean of " + R.n + (R.n === 1 ? " month" : " months"), tone: "" },
+        { label: "Official", value: fig("pr-off", R.off * 100, pct(R.off, 1)), sub: "the same months", tone: "" },
+        { label: "Difference", value: fig("pr-diff", (R.you - R.off) * 100, (R.you - R.off >= 0 ? "+" : "−") + Math.abs(100 * (R.you - R.off)).toFixed(1) + " pts"), sub: R.you > R.off ? "your basket rose faster" : "your basket rose slower", tone: "" },
+      ] });
+    else na("Prices", R.why);
+    B.push({ t: "note", text: "Made by the tracker from your own data in this browser. Nothing in it was sent anywhere." });
+    return { ok: true, year: Y, title: "Our year " + Y + " (" + (I.made || "") + ")", blocks: B };
+  }
+
+  /**
+   * The spending of the year before to compare with, or null: only when the Spending book covers the same months of that year from its January
+   * (a book that starts in the middle of the year before would compare a part of a year with a whole one).
+   * now: { months }, before: { months, first (the first month of the Spending book), spent }, Y the year reviewed.
+   */
+  function yearBefore(now, before, Y) {
+    if (!before || !before.first || before.first > +Y - 1 + "-01") return null;
+    if (before.months !== now.months || !ok(before.spent) || !(before.spent > 0)) return null;
+    return before.spent;
+  }
+
+  /** Every figure of a model with its key and value: [{ k, v, text }]. */
+  function figures(m) {
+    const out = [];
+    if (!m || !m.ok) return out;
+    for (const b of m.blocks) {
+      if (b.t === "tiles") for (const it of b.items) if (it.value && it.value.k) out.push({ k: it.value.k, v: it.value.v, text: it.value.text });
+      if (b.t === "table") for (const r of b.rows) for (const c of r) if (c && c.k) out.push({ k: c.k, v: c.v, text: c.text });
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- the pictures (numbers only; the page and the file draw them the same way)
+
+  /** The bars of a block: [{ x, y, w, h, fill, label, text, tx, ty }] in a box of W × H (the zero line at zeroY). */
+  function barShapes(items, W, H) {
+    const top = 16;
+    const bottom = 18;
+    const vals = items.map((x) => (ok(x.value) ? x.value : 0));
+    const hi = Math.max(0, ...vals);
+    const lo = Math.min(0, ...vals);
+    const span = hi - lo || 1;
+    const inner = H - top - bottom;
+    const zeroY = top + (hi / span) * inner;
+    const step = W / Math.max(1, items.length);
+    const w = Math.max(4, step * 0.62);
+    const shapes = items.map((x, i) => {
+      const v = vals[i];
+      const h = (Math.abs(v) / span) * inner;
+      const y = v >= 0 ? zeroY - h : zeroY;
+      const hh = Math.max(v === 0 ? 0 : 1, h);
+      return { x: i * step + (step - w) / 2, y, w, h: hh, fill: v > 0 ? INK.pos : v < 0 ? INK.neg : INK.bar, label: x.label, text: x.text, lx: i * step + step / 2, ly: H - 4, ty: v >= 0 ? y - 3 : zeroY - 3 };
+    });
+    return { shapes, zeroY, W, H };
+  }
+
+  /** The parts of a split bar: [{ x, w, fill, label, text, share }] over the width W. */
+  function splitShapes(items, W) {
+    const vals = items.map((x) => (ok(x.value) && x.value > 0 ? x.value : 0));
+    const total = vals.reduce((a, b) => a + b, 0);
+    let x = 0;
+    return items.map((it, i) => {
+      const w = total > 0 ? (vals[i] / total) * W : 0;
+      const s = { x, w, fill: INK[it.id] || INK.bar, label: it.label, text: it.text, share: total > 0 ? vals[i] / total : null };
+      x += w;
+      return s;
+    });
+  }
+
+  // ---------------------------------------------------------------- HTML
+
+  const CSS = [
+    ".yr{background:#fff;color:#141414;font:10.5pt/1.45 system-ui,-apple-system,\"Segoe UI\",Roboto,\"Helvetica Neue\",Arial,sans-serif;padding:22px 24px;border-radius:8px;width:100%;max-width:980px;box-sizing:border-box;margin:0 auto;min-width:0;}",
+    ".yr h1{font-size:22pt;margin:0 0 2px;line-height:1.15;color:#141414;letter-spacing:-0.01em;}",
+    ".yr .sub,.yr p.sub{color:#5b5b5b;margin:0 0 6px;}",
+    ".yr h2{font-size:13pt;margin:20px 0 8px;padding-bottom:4px;border-bottom:2px solid #d8dde3;color:#141414;}",
+    ".yr .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:6px 0 8px;}",
+    ".yr .tile{border:1px solid #dfe3e8;border-radius:10px;padding:9px 11px;background:#f7f8fa;min-width:0;}",
+    ".yr .tile .l{display:block;color:#5b5b5b;font-size:8.8pt;}.yr .tile .v{color:#141414;}",
+    ".yr .tile .v{display:block;font-size:17pt;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}",
+    ".yr .tile .s{display:block;color:#5b5b5b;font-size:8.5pt;}",
+    ".yr .tile.pos .v{color:" + INK.pos + ";}.yr .tile.neg .v{color:" + INK.neg + ";}",
+    ".yr .tile.pos{border-left:4px solid " + INK.pos + ";}.yr .tile.neg{border-left:4px solid " + INK.neg + ";}",
+    ".yr .pic{margin:6px 0 4px;}.yr .pic .t{font-weight:600;font-size:9.5pt;margin:0 0 2px;}",
+    ".yr svg{display:block;width:100%;height:auto;}",
+    ".yr .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:9pt;margin:4px 0 0;padding:0;list-style:none;}",
+    ".yr .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px;}",
+    ".yr table{border-collapse:collapse;width:100%;font-size:9.5pt;margin:6px 0;}",
+    ".yr th,.yr td{border-bottom:1px solid #e3e6ea;padding:4px 6px;text-align:left;}",
+    ".yr th{color:#5b5b5b;font-weight:600;}",
+    ".yr td,.yr li,.yr p,.yr strong,.yr h1,.yr h2{color:#141414;background:transparent;}.yr th{color:#5b5b5b;}.yr .legend li{color:#141414;}",
+    ".yr td.num,.yr th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}",
+    ".yr .note,.yr p.note{color:#4a4a4a;font-size:9pt;margin:4px 0;}",
+    ".yr .note.na,.yr p.note.na{border-left:3px solid #b26b00;padding-left:8px;color:#4a3a00;}",
+    ".yr .tw{overflow-x:auto;max-width:100%;}",
+    "@media print{.yr{padding:0;max-width:none;border-radius:0;}.yr h2{break-after:avoid;page-break-after:avoid;}.yr .tiles,.yr .pic,.yr tr{break-inside:avoid;page-break-inside:avoid;}.yr .tile{-webkit-print-color-adjust:exact;print-color-adjust:exact;}.yr svg{-webkit-print-color-adjust:exact;print-color-adjust:exact;}}",
+  ].join("\n");
+  const PAGE_CSS = "@page{size:A4;margin:14mm 12mm;}html,body{margin:0;background:#fff;}";
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  const n2 = (x) => String(Math.round(x * 100) / 100);
+  const dataAttrs = (c) => (c && c.k ? ' data-k="' + esc(c.k) + '"' + (c.v !== null && c.v !== undefined ? ' data-v="' + esc(c.v) + '"' : "") : "");
+
+  function svgBars(b) {
+    const g = barShapes(b.items, 600, 150);
+    const parts = ['<svg viewBox="0 0 600 150" role="img" aria-label="' + esc(b.title) + '">'];
+    parts.push('<line x1="0" x2="600" y1="' + n2(g.zeroY) + '" y2="' + n2(g.zeroY) + '" stroke="#9aa4ae" stroke-width="1"/>');
+    for (const s of g.shapes) {
+      parts.push('<rect x="' + n2(s.x) + '" y="' + n2(s.y) + '" width="' + n2(s.w) + '" height="' + n2(s.h) + '" rx="2" fill="' + s.fill + '"><title>' + esc(s.label + ": " + s.text) + "</title></rect>");
+      parts.push('<text x="' + n2(s.lx) + '" y="' + n2(s.ly) + '" font-size="11" text-anchor="middle" fill="#5b5b5b">' + esc(s.label) + "</text>");
+      parts.push('<text x="' + n2(s.lx) + '" y="' + n2(s.ty) + '" font-size="9.5" text-anchor="middle" fill="#141414">' + esc(s.text) + "</text>");
+    }
+    parts.push("</svg>");
+    return parts.join("");
+  }
+
+  function svgSplit(b) {
+    const sh = splitShapes(b.items, 600);
+    const parts = ['<svg viewBox="0 0 600 26" role="img" aria-label="' + esc(b.title) + '">'];
+    for (const s of sh) if (s.w > 0) parts.push('<rect x="' + n2(s.x) + '" y="0" width="' + n2(Math.max(0, s.w - 2)) + '" height="26" rx="3" fill="' + s.fill + '"><title>' + esc(s.label + ": " + s.text) + "</title></rect>");
+    parts.push("</svg>");
+    const legend = '<ul class="legend">' + sh.map((s) => '<li><i style="background:' + s.fill + '"></i>' + esc(s.label + " " + s.text + " (" + pct(s.share, 0) + ")") + "</li>").join("") + "</ul>";
+    return parts.join("") + legend;
+  }
+
+  function blockHtml(b) {
+    switch (b.t) {
+      case "h1":
+      case "h2":
+        return "<" + b.t + ">" + esc(b.text) + "</" + b.t + ">";
+      case "sub":
+        return '<p class="sub">' + esc(b.text) + "</p>";
+      case "p":
+        return "<p>" + esc(b.text) + "</p>";
+      case "note":
+        return '<p class="note' + (b.cls ? " " + esc(b.cls) : "") + '">' + esc(b.text) + "</p>";
+      case "tiles":
+        return '<div class="tiles">' + b.items.map((it) => '<div class="tile' + (it.tone ? " " + it.tone : "") + '"><span class="l">' + esc(it.label) + '</span><span class="v"' + dataAttrs(it.value) + ">" + esc(it.value.text) + '</span><span class="s">' + esc(it.sub || "") + "</span></div>").join("") + "</div>";
+      case "bars":
+        return '<div class="pic"><p class="t">' + esc(b.title) + "</p>" + svgBars(b) + "</div>";
+      case "split":
+        return '<div class="pic"><p class="t">' + esc(b.title) + "</p>" + svgSplit(b) + "</div>";
+      case "table": {
+        const head = "<thead><tr>" + b.cols.map((c) => "<th" + (c.num ? ' class="num"' : "") + ">" + esc(c.h) + "</th>").join("") + "</tr></thead>";
+        const body = "<tbody>" + b.rows.map((r) => "<tr>" + r.map((c, j) => "<td" + (b.cols[j] && b.cols[j].num ? ' class="num"' : "") + dataAttrs(c) + ">" + esc(c.text) + "</td>").join("") + "</tr>").join("") + "</tbody>";
+        return '<p class="t"><strong>' + esc(b.title) + '</strong></p><div class="tw"><table>' + head + body + "</table></div>";
+      }
+      default:
+        return "";
+    }
+  }
+
+  /** One self-contained HTML document (UTF-8, styles inline, no script, nothing from another site). */
+  function toHtml(m) {
+    if (!m || !m.ok) return "";
+    return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + esc(m.title) + "</title>\n<style>\n" + PAGE_CSS + "\n" + CSS + "\n</style>\n</head>\n<body>\n<div class=\"yr\">\n" + m.blocks.map(blockHtml).join("\n") + "\n</div>\n</body>\n</html>\n";
+  }
+
+  return { VERSION, INK, CSS, model, figures, yearBefore, toHtml, barShapes, splitShapes, eur, pct };
 });
 
 /* ---- src/export/xlsx.js ---- */
@@ -35246,6 +36185,585 @@ const PokerUI = (function () {
   return { create };
 })();
 
+/* ---- src/app/ui-networth.js ---- */
+/*
+ * The Net worth tab of Cash flow (browser only; architecture 47.6): what the household owns at the end of each month and how many months it
+ * could live off it, from the investments, the poker sites and the bank balances he types in, in euro, as it was or in today's money.
+ *
+ * This file only draws and edits the bank balances (the Spending book's `balances`, through host.saveSpend). The figures come from NetWorth
+ * (src/cash/networth.js); every text goes in with textContent.
+ *
+ * host: { mode(), today(), spendBook(), spendFx(), pokerBook(), pokerRates(), perfModel() (the nominal model of the Performance tab, or null),
+ *         groups: { data() }, moveDay(), saveSpend(book) (async), render(), goArea(a), nwStore: { get, set } }
+ */
+const NetWorthUI = (function () {
+  "use strict";
+
+  const { el, listItem } = Dom;
+  const C = Charts;
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const monthName = (m) => MONTHS[+m.slice(5, 7) - 1] + " " + m.slice(0, 4);
+  const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
+  const eur = (v, o) => (v === null || v === undefined || !Number.isFinite(v) ? "–" : SpendUI.money(v.toFixed(6), "EUR", o));
+  const eurBig = (v, o) => (v === null || v === undefined || !Number.isFinite(v) ? "–" : Math.abs(v) >= 10000 ? SpendUI.money(Math.round(v).toFixed(0), "EUR", o).replace(/\.00(?=\D*$)/, "") : eur(v, o));
+  const months = (x) => (x === null || x === undefined || !Number.isFinite(x) ? "–" : x.toFixed(1) + " months");
+  const years = (x) => (x === null || x === undefined || !Number.isFinite(x) ? "" : "about " + (x / 12).toFixed(1) + " years");
+  const tone = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "");
+  const tip = (t, rows, n) => Tip.attr({ t, r: rows, n }) || false;
+  const note = (text, k) => el("p", { class: "note", "data-k": k || false, text });
+  const COLORS = { total: "var(--c-gain)", invest: "var(--c-bm-1)", poker: "var(--c-pie-5)", bank: "var(--c-bm-4)", runway: "var(--c-bm-1)" };
+  const PART_NAME = { invest: "Investments", poker: "Poker sites", bank: "Bank accounts" };
+  const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+  function btn(text, onclick, cls, key, disabled) {
+    return el("button", { type: "button", class: "btn " + (cls || ""), onclick, "data-key": key || false, disabled: !!disabled, text });
+  }
+  function banner(kind, title, ...body) {
+    return el("div", { class: "banner " + kind, role: kind === "bad" ? "alert" : false }, el("strong", { text: title }), body);
+  }
+  function fcard(o, body) {
+    return el("section", { class: "card", "data-k": o.key }, el("div", { class: "card-head" }, el("h2", { text: o.title }), o.sub ? el("span", { class: "sub", text: o.sub }) : null), typeof body === "function" ? body() : body);
+  }
+  function seg(name, options, value, onchange) {
+    return el("div", { class: "seg", role: "radiogroup", "aria-label": name }, options.map((o) => el("label", {}, el("input", { type: "radio", name, value: o[0], checked: value === o[0], "data-key": name + ":" + o[0], onchange: () => onchange(o[0]) }), el("span", { text: o[1] }))));
+  }
+  const kpi = (label, value, sub, tipObj, cls) => el("div", { class: "kpi", tabindex: "0", "data-tip": tipObj, "data-k": "nwk:" + label }, el("span", { class: "label", text: label }), el("span", { class: "value " + (cls || ""), "data-k": "nwv:" + label, text: value }), sub ? el("span", { class: "subline", text: sub }) : null);
+
+  function create(host) {
+    const st = { use: null, real: false, all: false, month: "", values: null, valuesFor: "", msg: null, newName: "", newCur: "EUR", edit: "", editName: "", editClosed: "", removing: "" };
+    try {
+      const s = JSON.parse((host.nwStore && host.nwStore.get()) || "{}");
+      if (Array.isArray(s.use)) st.use = s.use.filter((u) => PART_NAME[u]);
+      if (s.real === true) st.real = true;
+    } catch (e) {
+      /* the defaults */
+    }
+    const keep = () => {
+      try {
+        if (host.nwStore) host.nwStore.set(JSON.stringify({ use: st.use, real: st.real }));
+      } catch (e) {
+        /* a setting only */
+      }
+    };
+    const isDemo = () => host.mode() === "demo";
+    const balancesOf = () => (host.spendBook() || SpendBook.empty()).balances || SpendBalances.empty();
+
+    // ---------------------------------------------------------------- the figures (read once for each set of inputs)
+
+    let memo = { key: null, v: null };
+    function figures() {
+      const sb = host.spendBook() || SpendBook.empty();
+      const fx = host.spendFx();
+      const pb = host.pokerBook() || PokerBook.empty();
+      const pr = host.pokerRates ? host.pokerRates() : undefined;
+      const model = isDemo() ? null : host.perfModel ? host.perfModel() : null;
+      const data = host.groups ? host.groups.data() : null;
+      const last = isDemo() ? "2026-10" : NetWorth.lastDone(host.today()); // the demo's books end in October 2026
+      const key = [sb, fx, pb, pr, model, data, last, host.mode(), JSON.stringify(st.use), host.moveDay ? host.moveDay() : ""];
+      if (memo.key && memo.key.every((x, i) => x === key[i])) return memo.v;
+      // the parts
+      const inv = isDemo() ? NetWorth.demoInvest("2026-10") : NetWorth.investOf(model, model && model.ok ? Perf.months(model) : []);
+      const pk = PokerStats.rows(pb, "EUR", pr);
+      const poker = NetWorth.pokerOf(pk.rows, pk.missing);
+      const bal = sb.balances || SpendBalances.empty();
+      const firstBal = SpendBalances.monthsOf(bal)[0] || "";
+      const span = [inv.first, poker.first, firstBal].filter(Boolean).sort();
+      const all = [];
+      if (span.length) for (let i = NetWorth.mIdx(span[0]); i <= NetWorth.mIdx(last); i++) all.push(NetWorth.mTxt(i));
+      const bank = NetWorth.bankOf(bal, fx.convert, all);
+      const has = { invest: inv.value.size > 0, poker: poker.value.size > 0, bank: bank.value.size > 0 || SpendBalances.count(bal) > 0 };
+      const use = (st.use || Object.keys(has).filter((k) => has[k])).filter((k) => has[k]);
+      // the spending of each month (the categories that are not spending left out, as everywhere) and his price level
+      const sv = Object.keys(sb.wallets || {}).length ? SpendView.build(sb, fx, { cur: "EUR", skip: SpendRoles.skipOf(sb) }) : null;
+      const spend = new Map(sv ? sv.monthly.map((m) => [m.month, Number(m.spent)]) : []);
+      let level = null;
+      if (sv && data) {
+        const by = SpendInfl.spendingByGroup(sb, fx, { cur: "EUR" });
+        level = NetWorth.level(by.byMonth, { AT: data.AT ? InflGroups.ready(data.AT) : null, HU: data.HU ? InflGroups.ready(data.HU) : null }, (host.moveDay && host.moveDay()) || undefined);
+      }
+      const nw = NetWorth.build({ parts: { invest: inv, poker, bank }, use, spend, spendFirst: sv && sv.months.length ? sv.months[0] : "", spendLast: sv && sv.months.length ? sv.months[sv.months.length - 1] : "", level, last });
+      const v = { nw, inv, poker, bank, has, use, level, sv, last, modelOk: isDemo() || !!(model && model.ok), spendMissing: sv ? sv.missing : null };
+      memo = { key, v };
+      return v;
+    }
+
+    // ---------------------------------------------------------------- the top
+
+    function controls(v) {
+      const box = (id) => el("label", { class: "chk", "data-k": "nwuse:" + id }, el("input", { type: "checkbox", "data-key": "nw-use:" + id, checked: v.use.indexOf(id) >= 0, disabled: !v.has[id], onchange: (e) => { const now = new Set(v.use); if (e.target.checked) now.add(id); else now.delete(id); st.use = Array.from(now); keep(); host.render(); } }), el("span", { text: " " + PART_NAME[id] + (v.has[id] ? "" : " (no data)") }));
+      return el("div", { class: "spendbar cashbar", "data-k": "nwbar" },
+        el("span", { class: "sub", text: "Count:" }), box("invest"), box("poker"), box("bank"),
+        seg("nw-real", [["nominal", "As it was"], ["real", "In today's money"]], st.real ? "real" : "nominal", (x) => { st.real = x === "real"; keep(); host.render(); }));
+    }
+
+    const totalOf = (r) => (st.real ? r.realTotal : r.total);
+    const runwayOf = (r) => (st.real ? r.realRunway : r.runway);
+
+    function tiles(v) {
+      const nw = v.nw;
+      const L = nw.latest;
+      if (!L) return null;
+      const back = NetWorth.rowOf(nw, NetWorth.addM(L.month, -12));
+      const t = totalOf(L);
+      const t0 = back ? totalOf(back) : null;
+      const ch = t !== null && t0 !== null ? t - t0 : null;
+      const rw = runwayOf(L);
+      const partTiles = v.use.map((u) => kpi(PART_NAME[u], eurBig(L.parts[u]), "end of " + monthName(L.month), tip(PART_NAME[u], [["End of " + monthName(L.month), eur(L.parts[u])]], u === "invest" ? "The value of every security at the month's last close, before tax, as on the Performance tab." : u === "poker" ? "The closing balances of your poker sites, at the rates the Poker part uses." : "The balances you typed in, at the ECB rate of the month's last day.")));
+      return el("div", { class: "kpis spend-kpis cash-kpis", "data-k": "nw-kpis" },
+        kpi("Net worth", t === null ? "–" : eurBig(t), "end of " + monthName(L.month) + (st.real ? " · in money of " + monthName(v.level.last) : ""), tip("Net worth", v.use.map((u) => [PART_NAME[u], eur(L.parts[u])]).concat([["Net worth", eur(L.total)]]).concat(st.real && L.realTotal !== null ? [["In money of " + monthName(v.level.last), eur(L.realTotal)]] : []), "The parts you count, at the end of the month."), tone(t || 0)),
+        kpi("Change over 12 months", ch === null ? "–" : eurBig(ch, { plus: true }), back ? "since the end of " + monthName(back.month) : "no figure 12 months before", tip("Change over 12 months", [["End of " + monthName(L.month), eur(t)], ["End of " + monthName(NetWorth.addM(L.month, -12)), eur(t0)], ["Change", ch === null ? "–" : eur(ch, { plus: true })]], st.real ? "Both in today's money: what is left after prices rose." : "In the money of each month."), ch === null ? "" : tone(ch)),
+        kpi("Runway", months(rw), rw === null ? (L.spend12 === null ? "needs 12 months of spending" : "") : years(rw), tip("Runway", [["Net worth", eur(L.total)], ["Spending a month (last 12)", eur(L.spend12)], ["Months", months(rw)]], st.real ? "Net worth ÷ the last 12 months of spending at the prices of " + monthName(L.month) + "." : "Net worth ÷ the average spending of the last 12 months."), rw === null ? "" : "pos"),
+        partTiles);
+    }
+
+    function gapsBanner(v) {
+      const out = [];
+      const gs = v.nw.gaps;
+      if (gs.length) {
+        const items = gs.slice(0, 8).map((g) => listItem("warn", PART_NAME[g.part] + ": " + (g.from === g.to ? monthName(g.from) : monthName(g.from) + " to " + monthName(g.to)) + " — " + g.why));
+        out.push(banner("warn", "Some months have no total", el("span", { "data-k": "nw-gaps-text", text: "A month counts only when every part you count is known. Nothing is filled in or carried forward." }), el("ul", { class: "list", "data-k": "nw-gaps" }, items), gs.length > 8 ? el("span", { text: "and " + plural(gs.length - 8, "more stretch", "more stretches") + "." }) : null));
+      }
+      if (v.nw.tail.length) {
+        const t = v.nw.tail;
+        out.push(el("p", { class: "note", "data-k": "nw-tail", text: (t.length === 1 ? monthName(t[0].month) + " is" : monthName(t[0].month) + " to " + monthName(t[t.length - 1].month) + " are") + " not in yet: " + t[t.length - 1].why.map((w) => PART_NAME[w.part] + " — " + w.why).join("; ") + "." }));
+      }
+      const st0 = v.nw.starts || {};
+      const later = v.use.filter((u) => st0[u] && st0[u] > (Object.values(st0).filter(Boolean).sort()[0] || ""));
+      if (v.nw.first && later.length) out.push(el("p", { class: "note", "data-k": "nw-starts", text: "Starts in " + monthName(v.nw.first) + ", the first month with every part you count (" + v.use.filter((u) => st0[u]).map((u) => PART_NAME[u] + " from " + monthName(st0[u])).join(", ") + "). Untick a part to see further back." }));
+      if (!v.nw.first && v.use.length && v.use.every((u) => st0[u])) out.push(banner("warn", "No month with every part", el("span", { "data-k": "nw-nocommon", text: v.use.map((u) => PART_NAME[u] + " from " + monthName(st0[u])).join(", ") + ": no month has all of them. Untick a part." })));
+      if (v.use.indexOf("invest") >= 0 && v.inv.left.length) out.push(banner("warn", plural(v.inv.left.length, "security", "securities") + " left out of the investments", el("span", { "data-k": "nw-left", text: v.inv.left.slice(0, 3).map((x) => x.name + ": " + x.why).join("; ") + (v.inv.left.length > 3 ? "; …" : "") + ". The Performance tab lists them." })));
+      if (!v.modelOk && v.has.invest === false) out.push(banner("info", "No investments yet", el("span", { "data-k": "nw-noinv", text: "The value of your investments comes from the Performance tab of Investments: it needs your transactions and the prices (open Performance once)." })));
+      if (st.real && (!v.level || !v.level.ok)) out.push(banner("warn", "No figures in today's money", el("span", { "data-k": "nw-nolevel", text: "Your own price level needs your spending and the price groups: " + (v.level ? v.level.why : "fetch inflation on the Inflation tab of Spending") + "." })));
+      else if (st.real && v.level.ok) out.push(el("p", { class: "note", "data-k": "nw-level-span", text: "Your own price level runs from " + monthName(v.level.first) + " to " + monthName(v.level.last) + "; months outside it have no figure in today's money." }));
+      return out;
+    }
+
+    // ---------------------------------------------------------------- the pictures
+
+    function shown(v) {
+      return v.nw.rows.filter((r) => totalOf(r) !== null || v.use.some((u) => r.parts[u] !== null));
+    }
+
+    /** The newest stretch of months that all have a total (a line is never drawn across a month without one). */
+    function run(v) {
+      const rs = v.nw.rows;
+      let k = rs.length - 1;
+      while (k >= 0 && totalOf(rs[k]) === null) k--;
+      let j = k;
+      while (j - 1 >= 0 && totalOf(rs[j - 1]) !== null) j--;
+      return k < 0 ? [] : rs.slice(j, k + 1);
+    }
+
+    function chartCard(v) {
+      const rs = run(v);
+      if (rs.length < 2) return null;
+      const real = st.real && v.level && v.level.ok;
+      const f = (r, x) => (real && r.total ? (x * r.realTotal) / r.total : x);
+      const series = [{ name: "Net worth", color: COLORS.total, values: rs.map((r) => totalOf(r)), texts: rs.map((r) => eur(totalOf(r))), fade: true, front: true }];
+      if (v.use.length > 1) for (const u of v.use) series.push({ name: PART_NAME[u], color: COLORS[u], values: rs.map((r) => f(r, r.parts[u])), texts: rs.map((r) => eur(f(r, r.parts[u]))) });
+      return fcard({ key: "nw-chart", title: "Net worth", sub: "end of each month" + (real ? " · in money of " + monthName(v.level.last) : " · in euro of each month") }, () => [
+        C.timeLines({ days: rs.map((r) => r.month + "-01"), series, key: "nw-lines", format: SpendUI.compact("EUR"), zero: true, dateText: (d) => "End of " + monthName(d.slice(0, 7)), ariaLabel: "Net worth at the end of each month", height: 260 }),
+        rs[0].month !== v.nw.first ? note("From " + monthName(rs[0].month) + ": the line starts after the newest month without a total (the table lists every month).", "nw-chart-from") : null,
+        note(real ? "In today's money: each month's figure times the rise of your own price level since then. A part's line is shown in the same money." : "The green line is the sum of the parts you count. Investments are valued before tax."),
+      ]);
+    }
+
+    function runwayCard(v) {
+      const rs = run(v).filter((r) => runwayOf(r) !== null);
+      if (rs.length < 2) {
+        const why = !v.sv ? "It needs your spending: import your Spendee wallets in Spending." : "It needs 12 months of spending up to a month with a total.";
+        return fcard({ key: "nw-runway", title: "Runway", sub: "how many months you could live off it" }, note(why, "nw-runway-none"));
+      }
+      const vals = rs.map((r) => runwayOf(r));
+      return fcard({ key: "nw-runway", title: "Runway", sub: "how many months you could live off it" }, () => [
+        C.timeLines({ days: rs.map((r) => r.month + "-01"), series: [{ name: "Runway", color: COLORS.runway, values: vals, texts: vals.map(months), fade: true }], format: (x) => (Math.abs(x) >= 100 ? Math.round(x) : x.toFixed(1)) + " mo", zero: true, dateText: (d) => "End of " + monthName(d.slice(0, 7)), ariaLabel: "Runway in months", height: 200 }),
+        note(st.real ? "Net worth ÷ the last 12 months of spending, each month re-priced to the month's price level with your own inflation." : "Net worth ÷ the average spending of the last 12 months (the categories that are not spending left out, moved labels where you moved them). It assumes you could sell everything; tax on a sale is not taken off."),
+      ]);
+    }
+
+    function tableCard(v) {
+      const rs = shown(v).slice().reverse();
+      if (!rs.length) return null;
+      const SHOW = 24;
+      const list = st.all ? rs : rs.slice(0, SHOW);
+      const cols = ["Month"].concat(v.use.map((u) => PART_NAME[u])).concat(["Net worth", "Runway"]);
+      const head = el("tr", {}, cols.map((c, i) => el("th", { scope: "col", class: i ? "r" : "", text: c })));
+      const body = list.map((r) => el("tr", { "data-k": "nwt:" + r.month },
+        el("th", { scope: "row", text: monthName(r.month) }),
+        v.use.map((u) => el("td", { class: "r num" + (r.parts[u] === null ? " muted" : ""), text: r.parts[u] === null ? "–" : eur(r.parts[u]) })),
+        el("td", { class: "r num strong", "data-k": "nwt-total:" + r.month, text: eur(totalOf(r)) }),
+        el("td", { class: "r num", text: runwayOf(r) === null ? "–" : runwayOf(r).toFixed(1) })));
+      return fcard({ key: "nw-table", title: "Months", sub: plural(rs.length, "month") + " · newest first" + (st.real ? " · net worth in today's money" : "") }, () => [
+        el("div", { class: "tbl-wrap", "data-k": "nw-table-wrap" }, el("table", { class: "tbl" }, el("caption", { class: "sr-only", text: "Net worth at the end of each month and its parts, with the runway in months" }), el("thead", {}, head), el("tbody", {}, body))),
+        rs.length > SHOW ? el("div", { class: "btn-row" }, btn(st.all ? "Show the newest " + SHOW + " months" : "Show all " + rs.length + " months", () => { st.all = !st.all; host.render(); }, "small", "nwt-more")) : null,
+        note("The parts are in the money of each month; “–”: unknown that month (the banner above says why)."),
+      ]);
+    }
+
+    // ---------------------------------------------------------------- the bank accounts (typed in, the Spending book)
+
+    async function save(balances, okText) {
+      const sb = host.spendBook() || SpendBook.empty();
+      const r = SpendBook.setBalances(sb, balances);
+      if (!r.ok) {
+        st.msg = { kind: "bad", text: r.error };
+        host.render();
+        return false;
+      }
+      const s = await host.saveSpend(r.book);
+      st.msg = s && s.ok ? { kind: "ok", text: okText + (isDemo() ? " (demo: kept in this page only)" : s.durable === false ? " It is in memory only: make a backup." : " Saved in this browser with your Spending book.") } : { kind: "bad", text: "Not saved: this browser refused. Nothing changed." };
+      host.render();
+      return !!(s && s.ok);
+    }
+
+    function accountsCard(v) {
+      const b = balancesOf();
+      const kids = [];
+      if (st.msg) kids.push(banner(st.msg.kind, st.msg.kind === "ok" ? "Done" : "Not done", el("span", { "data-k": "nw-msg", text: st.msg.text })));
+      if (b.accounts.length) {
+        const rows = b.accounts.map((a) => {
+          const ms = SpendBalances.monthsOf(b, a.id);
+          const lastM = ms[ms.length - 1] || "";
+          const editing = st.edit === a.id;
+          return el("tr", { "data-k": "nwa:" + a.id },
+            el("th", { scope: "row" },
+              editing
+                ? el("div", { class: "nw-edit" },
+                    el("input", { type: "text", class: "t", "aria-label": "The new name of " + a.name, "data-key": "nwa-name:" + a.id, value: st.editName, maxlength: String(SpendBalances.MAX_NAME), onchange: (e) => { st.editName = e.target.value; } }),
+                    el("label", { class: "pick" }, el("span", { class: "sub", text: "Closed after " }), el("input", { type: "month", "aria-label": "Closed after (the last month " + a.name + " counts; empty: open)", "data-key": "nwa-closed:" + a.id, value: st.editClosed, onchange: (e) => { st.editClosed = e.target.value; } })))
+                : el("span", { text: a.name }),
+              el("span", { class: "sub block", "data-k": "nwa-sub:" + a.id, text: a.cur + " · " + (ms[0] ? "from " + monthName(ms[0]) : "no balance yet") + " · " + (a.closed ? "closed after " + monthName(a.closed) : "open") })),
+            el("td", { class: "r num" }, el("span", { text: lastM ? SpendUI.money(b.months[lastM][a.id], a.cur) : "–" }), lastM ? el("span", { class: "sub block", text: monthName(lastM) }) : null),
+            el("td", {}, editing
+              ? el("div", { class: "btn-row" },
+                  btn("Save", async () => { const r = SpendBalances.editAccount(b, a.id, { name: st.editName, closed: String(st.editClosed || "").slice(0, 7) }); if (!r.ok) { st.msg = { kind: "bad", text: r.error }; host.render(); return; } if (await save(r.balances, "“" + st.editName.trim() + "” was changed.")) st.edit = ""; host.render(); }, "small primary", "nwa-save:" + a.id),
+                  btn("Cancel", () => { st.edit = ""; host.render(); }, "small quiet", "nwa-cancel:" + a.id))
+              : el("div", { class: "btn-row" },
+                  btn("Change", () => { st.edit = a.id; st.editName = a.name; st.editClosed = a.closed; st.removing = ""; host.render(); }, "small", "nwa-edit:" + a.id),
+                  btn(st.removing === a.id ? "Press again to remove it and its " + plural(ms.length, "balance") : "Remove", async () => { if (st.removing !== a.id) { st.removing = a.id; host.render(); return; } st.removing = ""; const r = SpendBalances.removeAccount(b, a.id); if (r.ok) await save(r.balances, "“" + a.name + "” and its balances were removed."); }, "small quiet", "nwa-remove:" + a.id))));
+        });
+        kids.push(el("div", { class: "tbl-wrap", "data-k": "nw-accounts-wrap" }, el("table", { class: "tbl" }, el("caption", { class: "sr-only", text: "Your bank accounts" }), el("thead", {}, el("tr", {}, ["Account", "Last balance", ""].map((c, i) => el("th", { scope: "col", class: i === 1 ? "r" : "", text: c })))), el("tbody", {}, rows))));
+      } else kids.push(note("No account yet. Add your bank and savings accounts under a name of your own (the tracker never asks which bank); then type their balance at the end of each month. A payment app's balance can be an account too.", "nw-noacc"));
+      kids.push(el("div", { class: "spendbar", "data-k": "nw-add" },
+        el("label", { class: "pick" }, el("span", { text: "New account " }), el("input", { type: "text", class: "t", "aria-label": "The name of the new account", "data-key": "nw-new-name", placeholder: "for example Everyday account", value: st.newName, maxlength: String(SpendBalances.MAX_NAME), onchange: (e) => { st.newName = e.target.value; } })),
+        el("label", { class: "pick" }, el("span", { text: "Currency " }), el("select", { "aria-label": "The currency of the new account", "data-key": "nw-new-cur", onchange: (e) => { st.newCur = e.target.value; } }, SpendBalances.CURRENCIES.map((c) => el("option", { value: c, text: c, selected: c === st.newCur })))),
+        btn("Add the account", async () => { const r = SpendBalances.addAccount(b, st.newName, st.newCur); if (!r.ok) { st.msg = { kind: "bad", text: r.error }; host.render(); return; } const name = st.newName.trim(); if (await save(r.balances, "“" + name + "” was added. Type its balances below.")) { st.newName = ""; st.valuesFor = ""; } host.render(); }, "small", "nw-new-go")));
+      if (b.accounts.length) kids.push(monthForm(v, b));
+      return fcard({ key: "nw-accounts", title: "Bank accounts", sub: "typed in by you · kept in the Spending book" }, () => kids);
+    }
+
+    function monthForm(v, b) {
+      if (!MONTH_RE.test(st.month)) st.month = v.last;
+      const m = st.month;
+      if (st.valuesFor !== m || !st.values) {
+        const fv = SpendBalances.formValues(b, m);
+        st.values = fv.values;
+        st.from = fv.from;
+        st.valuesFor = m;
+      }
+      const open = b.accounts.filter((a) => !(a.closed && m > a.closed));
+      const go = (x) => { if (MONTH_RE.test(x)) { st.month = x; st.valuesFor = ""; host.render(); } };
+      const has = !!b.months[m];
+      return el("div", { class: "nw-month", "data-k": "nw-month" },
+        el("h3", { class: "sub-head", text: "Balances at the end of a month" }),
+        el("div", { class: "spendbar", "data-k": "nw-month-bar" },
+          btn("‹", () => go(NetWorth.addM(m, -1)), "small", "nwm-prev"),
+          el("input", { type: "month", "aria-label": "The month", "data-key": "nwm-month", value: m, onchange: (e) => go(String(e.target.value || "").slice(0, 7)) }),
+          btn("›", () => go(NetWorth.addM(m, 1)), "small", "nwm-next", m >= v.last),
+          el("span", { class: "sub", text: has ? "typed in" : "nothing typed for " + monthName(m) + " yet" })),
+        el("div", { class: "row pm-fields", "data-k": "nwm-fields" }, open.map((a) => el("div", { class: "field" },
+          el("label", { text: a.name + " (" + a.cur + ")" }),
+          el("input", { type: "text", class: "mono n", inputmode: "decimal", autocomplete: "off", spellcheck: "false", "aria-label": "The balance of " + a.name + " at the end of " + monthName(m), "data-key": "nwm:" + a.id, value: st.values[a.id] || "", placeholder: "empty: no balance", onchange: (e) => { st.values[a.id] = e.target.value; } }),
+          el("span", { class: "sub", text: st.from[a.id] && st.from[a.id] !== "this month" ? "from " + monthName(st.from[a.id]) + ", change it" : st.from[a.id] === "this month" ? "" : "no balance before" })))),
+        note("Write 1234.56 (a point for the cents, no thousands separator); a minus for an overdraft. An empty box: no balance for that account this month. Before you save, the boxes show last month's balances as a start."),
+        el("div", { class: "btn-row" },
+          btn("Save " + monthName(m), async () => { const r = SpendBalances.setMonth(b, m, st.values); if (!r.ok) { st.msg = { kind: "bad", text: r.error }; host.render(); return; } if (await save(r.balances, "The balances of " + monthName(m) + " were saved.")) st.valuesFor = ""; }, "primary", "nwm-save"),
+          has ? btn("Delete the balances of " + monthName(m), async () => { const vals = {}; for (const a of b.accounts) vals[a.id] = ""; const r = SpendBalances.setMonth(b, m, vals); if (r.ok && (await save(r.balances, "The balances of " + monthName(m) + " were deleted."))) st.valuesFor = ""; }, "quiet", "nwm-drop") : null));
+    }
+
+    function methodCard() {
+      return fcard({ key: "nw-method", title: "How it is worked out", sub: "nothing is guessed" }, () => el("ul", { class: "list" },
+        listItem("info", "Investments: the value of every security at the last close of the month, at the ECB rate of the day, before tax (as on the Performance tab). Cash lying at a broker is not in it."),
+        listItem("info", "Poker sites: the closing balances of the month in your balances workbook (or typed on Poker's Month tab), at the rates the Poker part uses."),
+        listItem("info", "Bank accounts: what you type here, at the ECB rate of the month's last day (or up to 7 days before). An account counts from its first balance until you close it; a month without one of its balances has no total."),
+        listItem("info", "Runway: net worth ÷ the average monthly spending of the last 12 months. It assumes everything could be sold; the tax of a sale (Holdings tab, “If you sold everything today”) is not taken off."),
+        listItem("info", "Today's money: your own price level, chained month by month from your spending of the year before in each price group and the official prices of those groups where you lived (Hungary before your move, Austria after), the way the HICP is linked. Its December changes equal your rate on the Inflation tab of Spending; other months differ a little.")));
+    }
+
+    function render(root) {
+      if (host.groups && host.groups.ensure) host.groups.ensure();
+      const v = figures();
+      root.appendChild(el("section", { class: "card", "data-k": "nw-top" },
+        el("div", { class: "card-head" }, el("h2", { text: "Net worth" }), el("span", { class: "sub", text: (isDemo() ? "invented demo data" : "read from your other parts") + " · in euro" })),
+        controls(v), gapsBanner(v), tiles(v)));
+      if (!v.nw.rows.length) root.appendChild(fcard({ key: "nw-empty", title: "Nothing to add up yet", sub: null }, note("Net worth adds up your investments (Investments, with prices), your poker site balances (Poker) and the bank balances you type in below. None of them has a month that is over yet.", "nw-empty-note")));
+      const add = (...cs) => { for (const c of cs) if (c) root.appendChild(c); };
+      add(chartCard(v), runwayCard(v), tableCard(v), accountsCard(v), methodCard());
+    }
+
+    return { render, figures, state: st };
+  }
+
+  return { create };
+})();
+
+/* ---- src/app/ui-review.js ---- */
+/*
+ * The Year in review tab of Cash flow (browser only; architecture 47.7): one year of the household on white paper, to read, print or save as
+ * PDF, or to download as one .html file. English only, for the household; not part of the tax adviser pack.
+ *
+ * This file only gathers figures the other parts already make (CashFlow, NetWorth through the Net worth tab, SpendView, SpendRoles, SpendInfl,
+ * PokerStats, Perf, the as-filed tax paid of the Investments part through host.taxPaid) and hands them to Review (src/cash/review.js), which
+ * makes the blocks; it draws those blocks with Dom (text only) and the small pictures as SVG of rectangles and text.
+ *
+ * host: the Cash flow host (ui-cash.js); more: { cash() (the Cash flow model in euro), cashPeriod(from, to), netWorth() (NetWorthUI figures) }.
+ */
+const ReviewUI = (function () {
+  "use strict";
+
+  const { el } = Dom;
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const num = (t) => (t === null || t === undefined || t === "" ? null : Number(t));
+
+  function btn(text, onclick, cls, key) {
+    return el("button", { type: "button", class: "btn " + (cls || ""), onclick, "data-key": key || false, text });
+  }
+  function svg(tag, attrs, kids) {
+    const n = document.createElementNS(SVG_NS, tag);
+    for (const k of Object.keys(attrs || {})) n.setAttribute(k, String(attrs[k]));
+    for (const c of kids || []) if (c) n.appendChild(c);
+    return n;
+  }
+  function svgText(attrs, text) {
+    const t = svg("text", attrs);
+    t.textContent = text;
+    return t;
+  }
+  function titled(node, text) {
+    const t = svg("title");
+    t.textContent = text;
+    node.appendChild(t);
+    return node;
+  }
+
+  function create(host, more) {
+    const st = { year: "", msg: null };
+    try {
+      const y = host.reviewStore ? host.reviewStore.get() : "";
+      if (/^\d{4}$/.test(y)) st.year = y;
+    } catch (e) {
+      /* the newest year */
+    }
+    const isDemo = () => host.mode() === "demo";
+
+    // ---------------------------------------------------------------- the years and the figures
+
+    function perfOf() {
+      if (isDemo() || !host.perfModel) return null;
+      const m = host.perfModel();
+      return m && m.ok ? m : null;
+    }
+
+    function yearsOf() {
+      const ys = new Set();
+      const cm = more.cash();
+      for (const r of cm.months) ys.add(r.month.slice(0, 4));
+      const pm = perfOf();
+      if (pm) for (let y = +pm.start.slice(0, 4); y <= +pm.end.slice(0, 4); y++) ys.add(String(y));
+      const nw = more.netWorth().nw;
+      for (const r of nw.rows) if (r.total !== null) ys.add(r.month.slice(0, 4));
+      const now = String(host.today()).slice(0, 4);
+      return Array.from(ys).filter((y) => y <= now).sort().reverse();
+    }
+
+    function inputOf(Y) {
+      const today = String(host.today());
+      const running = Y === today.slice(0, 4);
+      const through = running ? NetWorth.lastDone(today) : Y + "-12";
+      const from = Y + "-01";
+      const input = { year: Y, made: today, running, through, demo: isDemo() };
+      // net worth (the parts counted on the Net worth tab)
+      const nv = more.netWorth();
+      if (!nv.nw.rows.length) input.net = { ok: false, why: "no month with your investments, poker sites or bank balances" };
+      else {
+        const start = NetWorth.rowOf(nv.nw, Y - 1 + "-12");
+        let end = null;
+        for (const r of nv.nw.rows) if (r.month >= from && r.month <= through && r.total !== null) end = r;
+        input.net = start || end ? { ok: true, start: start && start.total !== null ? { month: start.month, total: start.total } : null, end: end ? { month: end.month, total: end.total, runway: end.runway, spend12: end.spend12 } : null, parts: nv.use.map((u) => NetWorth.PARTS.find((p) => p.id === u).name) } : { ok: false, why: "no month of " + Y + " has every part you count (see the Net worth tab)" };
+      }
+      // cash flow
+      const cp = more.cashPeriod(from, through);
+      if (!cp.p.n) input.cash = { ok: false, why: "no month of " + Y + " in your Spending or Poker books" };
+      else {
+        const t = cp.p.totals;
+        input.cash = { ok: true, n: cp.p.n, poker: num(t.table) + num(t.extra), other: num(t.earned) + num(t.invInc), cost: num(t.cost), spent: num(t.spent), saved: num(t.saved), rate: t.rate, months: cp.p.months.map((r) => ({ month: r.month, saved: num(r.saved) })) };
+      }
+      // spending
+      const sb = host.spendBook() || SpendBook.empty();
+      const fx = host.spendFx();
+      if (!Object.keys(sb.wallets || {}).length) input.spend = { ok: false, why: "no Spendee wallet imported" };
+      else {
+        const skip = SpendRoles.skipOf(sb);
+        const v = SpendView.build(sb, fx, { cur: "EUR", from, to: through, skip });
+        if (!v.months.length || !(num(v.totals.spent) > 0)) input.spend = { ok: false, why: "no spending in " + Y };
+        else {
+          const total = num(v.totals.spent);
+          const b = SpendView.build(sb, fx, { cur: "EUR", from: +Y - 1 + "-01", to: +Y - 1 + through.slice(4), skip });
+          const before = Review.yearBefore({ months: v.months.length }, { months: b.months.length, first: b.span ? b.span.first : "", spent: num(b.totals.spent) }, Y);
+          const nominal = before && before > 0 ? total / before - 1 : null;
+          let real = null;
+          const data = host.groups ? host.groups.data() : null;
+          let prices = { ok: false, why: "no price groups (Fetch inflation on the Inflation tab of Spending)" };
+          if (data) {
+            const inf = SpendInfl.build(sb, fx, { cur: "EUR", mode: "LIVED", moveDay: (host.moveDay && host.moveDay()) || undefined, data });
+            const yr = inf.years.find((x) => x.year === Y);
+            if (yr) prices = { ok: true, you: yr.you, off: yr.off, n: yr.n };
+            else prices = { ok: false, why: inf.ok ? "your own rate has no month in " + Y : inf.why };
+            if (yr && nominal !== null && 1 + yr.you > 0) real = (1 + nominal) / (1 + yr.you) - 1;
+          }
+          input.prices = prices;
+          const sp = SpendRoles.split(v, (c) => SpendRoles.roleOf(sb, c).role);
+          const cats = v.cats.slice(0, 8).map((c) => ({ cat: c.cat, spent: num(c.spent), share: num(c.spent) / total }));
+          input.spend = { ok: true, total, before, nominal, real, roles: sp.ok ? { fixed: num(sp.totals.fixed), essential: num(sp.totals.essential), flexible: num(sp.totals.flexible) } : null, cats, moved: v.moved.by.map((m) => ({ label: m.label, to: m.to, spent: num(m.spent) })) };
+        }
+      }
+      if (!input.prices) input.prices = { ok: false, why: "it needs your spending" };
+      // poker
+      const pk = PokerStats.rows(host.pokerBook() || PokerBook.empty(), "EUR", host.pokerRates ? host.pokerRates() : undefined);
+      const prs = pk.rows.filter((r) => r.month >= from && r.month <= through);
+      if (!prs.length) input.poker = { ok: false, why: "no poker month in " + Y };
+      else {
+        const t = PokerStats.totals(prs);
+        input.poker = { ok: true, months: prs.length, table: num(t.table), extra: num(t.extra), cost: num(t.cost), income: num(t.income), hours: num(t.hours), hourly: t.hourly, best: t.best, worst: t.worst };
+      }
+      // investments: the return before tax and the tax as filed
+      const pm = perfOf();
+      const py = pm ? Perf.years(pm).find((r) => String(r.year) === Y) : null;
+      input.invest = py ? { ok: true, twr: py.twr, gain: py.gain, valueEnd: py.valueEnd, partial: py.partial, to: Y + "-12-31" <= pm.end ? Y + "-12-31" : pm.end } : { ok: false, why: isDemo() ? "the demo of Investments has no prices" : pm ? "no investments in " + Y : "the Performance tab has no figures yet (transactions and prices)" };
+      const tp = host.taxPaid ? host.taxPaid(Y) : null;
+      input.tax = tp && !tp.missing ? { ok: true, total: num(tp.totalEur), abroad: num(tp.abroadEur), austria: num(tp.austriaEur), low: num(tp.totalLowEur), range: !!tp.range, incomplete: !!tp.incomplete, assumed: !!tp.assumed } : { ok: false, why: tp ? tp.why || "it could not be worked out" : "the Investments part has no tax year " + Y };
+      return input;
+    }
+
+    let memo = { key: null, m: null };
+    function modelOf(Y) {
+      const key = [Y, more.cash(), more.netWorth(), host.pokerBook(), host.perfModel ? (isDemo() ? null : host.perfModel()) : null, host.groups ? host.groups.data() : null, host.today(), host.mode(), host.taxPaid ? JSON.stringify(host.taxPaid(Y)) : ""];
+      if (memo.key && memo.key.every((x, i) => x === key[i])) return memo.m;
+      const m = Review.model(inputOf(Y));
+      memo = { key, m };
+      return m;
+    }
+
+    // ---------------------------------------------------------------- drawing the blocks (the same blocks Review.toHtml writes)
+
+    function ensureStyle() {
+      if (document.getElementById("yr-style")) return;
+      const s = document.createElement("style");
+      s.id = "yr-style";
+      s.textContent = Review.CSS;
+      document.head.appendChild(s);
+    }
+
+    const figAttrs = (c) => ({ "data-k": c && c.k ? c.k : false, "data-v": c && c.k && c.v !== null && c.v !== undefined ? c.v : false });
+
+    function barsNode(b) {
+      const g = Review.barShapes(b.items, 600, 150);
+      const kids = [svg("line", { x1: 0, x2: 600, y1: g.zeroY, y2: g.zeroY, stroke: "#9aa4ae", "stroke-width": 1 })];
+      for (const s of g.shapes) {
+        kids.push(titled(svg("rect", { x: s.x, y: s.y, width: s.w, height: s.h, rx: 2, fill: s.fill }), s.label + ": " + s.text));
+        kids.push(svgText({ x: s.lx, y: s.ly, "font-size": 11, "text-anchor": "middle", fill: "#5b5b5b" }, s.label));
+        kids.push(svgText({ x: s.lx, y: s.ty, "font-size": 9.5, "text-anchor": "middle", fill: "#141414" }, s.text));
+      }
+      const pic = svg("svg", { viewBox: "0 0 600 150", role: "img", "aria-label": b.title }, kids);
+      const box = el("div", { class: "pic", "data-k": "yr-pic:" + b.key, "data-opaque": "1" }, el("p", { class: "t", text: b.title }));
+      box.appendChild(pic);
+      return box;
+    }
+
+    function splitNode(b) {
+      const sh = Review.splitShapes(b.items, 600);
+      const pic = svg("svg", { viewBox: "0 0 600 26", role: "img", "aria-label": b.title }, sh.filter((s) => s.w > 0).map((s) => titled(svg("rect", { x: s.x, y: 0, width: Math.max(0, s.w - 2), height: 26, rx: 3, fill: s.fill }), s.label + ": " + s.text)));
+      const box = el("div", { class: "pic", "data-k": "yr-pic:" + b.key, "data-opaque": "1" }, el("p", { class: "t", text: b.title }));
+      box.appendChild(pic);
+      box.appendChild(el("ul", { class: "legend" }, sh.map((s) => el("li", {}, el("i", { style: "background:" + s.fill }), el("span", { text: s.label + " " + s.text + " (" + Review.pct(s.share, 0) + ")" })))));
+      return box;
+    }
+
+    function paper(m) {
+      const kids = m.blocks.map((b, i) => {
+        switch (b.t) {
+          case "h1":
+          case "h2":
+            return el(b.t, { text: b.text });
+          case "sub":
+            return el("p", { class: "sub", text: b.text });
+          case "p":
+            return el("p", { text: b.text });
+          case "note":
+            return el("p", { class: "note" + (b.cls ? " " + b.cls : ""), text: b.text });
+          case "tiles":
+            return el("div", { class: "tiles", "data-k": "yr-tiles:" + i }, b.items.map((it) => el("div", { class: "tile" + (it.tone ? " " + it.tone : "") }, el("span", { class: "l", text: it.label }), el("span", Object.assign({ class: "v", text: it.value.text }, figAttrs(it.value))), el("span", { class: "s", text: it.sub || "" }))));
+          case "bars":
+            return barsNode(b);
+          case "split":
+            return splitNode(b);
+          case "table": {
+            const head = el("thead", {}, el("tr", {}, b.cols.map((c) => el("th", { class: c.num ? "num" : false, text: c.h }))));
+            const body = el("tbody", {}, b.rows.map((r) => el("tr", {}, r.map((c, j) => el("td", Object.assign({ class: b.cols[j] && b.cols[j].num ? "num" : false, text: c.text }, figAttrs(c)))))));
+            return el("div", { "data-k": "yr-table:" + b.key }, el("p", { class: "t" }, el("strong", { text: b.title })), el("div", { class: "tw" }, el("table", {}, head, body)));
+          }
+          default:
+            return null;
+        }
+      });
+      return el("div", { class: "yr", "data-k": "yr-paper:" + m.year }, kids);
+    }
+
+    function printIt(title) {
+      const before = document.title;
+      document.title = title;
+      document.body.classList.add("yr-open");
+      const restore = () => {
+        document.title = before;
+        document.body.classList.remove("yr-open");
+        window.removeEventListener("afterprint", restore);
+      };
+      window.addEventListener("afterprint", restore);
+      try {
+        window.print();
+      } finally {
+        setTimeout(restore, 1500);
+      }
+    }
+
+    function render(root) {
+      ensureStyle();
+      if (host.groups && host.groups.ensure) host.groups.ensure();
+      const ys = yearsOf();
+      if (!ys.length) {
+        root.appendChild(Dom.card("Year in review", "one year on one page", el("p", { class: "note", text: "There is no year to review yet: import your Spendee wallets, your poker workbooks or your transactions first." })));
+        return;
+      }
+      if (ys.indexOf(st.year) < 0) st.year = ys.find((y) => y < String(host.today()).slice(0, 4)) || ys[0];
+      const m = modelOf(st.year);
+      const name = "year-in-review-" + st.year + "-" + String(host.today()) + ".html";
+      root.appendChild(el("div", { class: "rp-bar no-print", "data-k": "yr-bar" },
+        el("div", { class: "spendbar" },
+          el("label", { class: "pick" }, el("span", { text: "Year " }), el("select", { "aria-label": "Year", "data-key": "yr-year", onchange: (e) => { st.year = e.target.value; st.msg = null; try { if (host.reviewStore) host.reviewStore.set(st.year); } catch (x) { /* a setting only */ } host.render(); } }, ys.map((y) => el("option", { value: y, text: y, selected: y === st.year }))))),
+        el("p", { class: "note", text: "Your year on one page, made from your other parts (English only; not for the tax adviser: that is the tax pack on the Tax tab). To keep it as a PDF: Print, then choose “Save as PDF” (on an iPhone: Print, then share the preview)." }),
+        el("div", { class: "btn-row" },
+          btn("Print or save as PDF", () => printIt(m.title), "primary", "yr-print"),
+          btn("Download (.html)", async () => { const r = host.download ? await host.download(name, Review.toHtml(m), "text/html;charset=utf-8") : { ok: false, text: "This page cannot hand a file to your device here." }; st.msg = r.ok ? { kind: "ok", text: "The page was handed to your device." } : { kind: "bad", text: r.text || "Not saved." }; host.render(); }, "", "yr-html")),
+        st.msg ? el("div", { class: "banner " + st.msg.kind }, el("strong", { text: st.msg.kind === "ok" ? "Done" : "Not done" }), el("span", { text: st.msg.text })) : null));
+      root.appendChild(paper(m));
+    }
+
+    return { render, state: st, modelOf, inputOf, yearsOf };
+  }
+
+  return { create };
+})();
+
 /* ---- src/app/ui-cash.js ---- */
 /*
  * The Cash flow area (browser only; architecture section 41): where the household's money came from and where it went, made from the other
@@ -35256,6 +36774,8 @@ const PokerUI = (function () {
  * the books are read through the host and never written. Text always goes in with textContent.
  *
  * host: { mode(), spendBook(), spendFx(), pokerBook(), pokerRates() (the Poker area's rate settings, 43.3), ledger() (the Investments ledger lines, or []), render(), goArea(a), tabStore }
+ * and, for the tabs Net worth and Year in review (47.6, 47.7, ui-networth.js and ui-review.js): today(), perfModel(), groups, moveDay(), saveSpend(book), nwStore,
+ * download(name, data, type), taxPaid(year), reviewStore.
  * Since 25 Nov 2026 (architecture 45.7) in tabs of its own, every card open: Overview (the tiles, the flow picture with Poker as one source, money
  * in and out), Trends, Years, Details. The Spending categories that are not spending (45.2) are left out here as in the Spending area.
  */
@@ -35319,7 +36839,10 @@ const CashUI = (function () {
     function fcard(o, body) {
       return el("section", { class: "card", "data-k": o.key }, el("div", { class: "card-head" }, el("h2", { text: o.title }), o.sub ? el("span", { class: "sub", text: o.sub }) : null), typeof body === "function" ? body() : body);
     }
-    const TABS = [["overview", "Overview"], ["trends", "Trends"], ["years", "Years"], ["details", "Details"]];
+    const TABS = [["overview", "Overview"], ["trends", "Trends"], ["years", "Years"], ["networth", "Net worth"], ["review", "Year in review"], ["details", "Details"]];
+    // the tabs of batch E (architecture 47.6, 47.7): drawn by their own files, from the same host
+    const nwUI = NetWorthUI.create(host);
+    const reviewUI = typeof ReviewUI !== "undefined" ? ReviewUI.create(host, { cash: () => model(), cashPeriod: (from, to) => cashPeriod(from, to), netWorth: () => nwUI.figures() }) : null;
     function goTab(t) {
       st.tab = t;
       try {
@@ -35927,7 +37450,25 @@ const CashUI = (function () {
 
     // ---------------------------------------------------------------- draw
 
+    /** The months and totals of a period of the whole Cash flow (the year in review), in euro, the months of the Spending book only when it has any. */
+    function cashPeriod(from, to) {
+      const was = st.cur;
+      st.cur = "EUR";
+      try {
+        const m = model();
+        return { m, p: CashFlow.period(m, { from, to, onlySpend: !!m.has.spend }) };
+      } finally {
+        st.cur = was;
+      }
+    }
+
     function render(root) {
+      if (st.tab === "networth" || (st.tab === "review" && reviewUI)) {
+        root.appendChild(tabBar());
+        if (st.tab === "networth") nwUI.render(root);
+        else reviewUI.render(root);
+        return;
+      }
       const m = model();
       root.appendChild(tabBar());
       if (!m.months.length) {
@@ -37752,6 +39293,30 @@ const PackUI = (function () {
     tabStore: { get: () => (foldStorage && foldStorage.getItem("att-cash-tab-v1")) || "", set: (t) => { if (foldStorage) foldStorage.setItem("att-cash-tab-v1", String(t)); } },
     // the middle column of the flow picture (architecture 46.4): by role or by price group, a setting of this browser
     flowStore: { get: () => (foldStorage && foldStorage.getItem("att-cash-flowby-v1")) || "", set: (t) => { if (foldStorage) foldStorage.setItem("att-cash-flowby-v1", String(t)); } },
+    // the tabs Net worth and Year in review (architecture 47.6, 47.7)
+    today: todayIso,
+    perfModel: () => (perfUI && ui.mode !== "demo" ? perfUI.model() : null),
+    groups: { data: () => (ui.mode === "demo" ? groups.demo || (groups.demo = InflGroups.demo("2026-10")) : groups.stored.data), state: () => groups, ensure: () => (ui.mode === "demo" ? null : groupsEnsure()) },
+    moveDay: () => (doc && doc.settings && doc.settings.relocationDate) || "",
+    saveSpend: (book) => spendSave(book),
+    nwStore: { get: () => (foldStorage && foldStorage.getItem("att-cash-nw-v1")) || "", set: (t) => { if (foldStorage) foldStorage.setItem("att-cash-nw-v1", String(t)); } },
+    reviewStore: { get: () => (foldStorage && foldStorage.getItem("att-cash-review-v1")) || "", set: (t) => { if (foldStorage) foldStorage.setItem("att-cash-review-v1", String(t)); } },
+    // the tax paid of a year as filed (Model.taxPaid, read only), or null when the Investments book has no such year
+    taxPaid: (year) => {
+      if (!R || !R.filed || !R.years || R.years.map(String).indexOf(String(year)) < 0) return null;
+      const yy = R.years.find((x) => String(x) === String(year));
+      return M.taxPaid(R.filed.summary, [yy], (y) => regularUI.inputsOf(y)).rows[0] || null;
+    },
+    download: async (name, data, type) => {
+      const dl = await getDownloads();
+      if (!dl) return { ok: false, text: "This page cannot hand a file to your device here." };
+      try {
+        await dl.save({ filename: name, data, type });
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, text: e && e.code === "declined" ? "The file was not saved because you declined." : "The file could not be saved (" + (e && e.code ? e.code : "unknown reason") + ")." };
+      }
+    },
   });
 
   /** A part that has no screen of its own yet (none since Cash flow was built, architecture 41). */
@@ -37905,7 +39470,7 @@ const PackUI = (function () {
     return allb.memo.get(b);
   }
   const allFps = () => ({ invest: fpOf(doc), spend: bookFp(spend.book), poker: bookFp(poker.book), filed: bookFp(filed.book) });
-  const allHasData = () => hasData() || SpendBook.count(spend.book) > 0 || PokerBook.count(poker.book).months > 0 || Filed.count(filed.book) > 0;
+  const allHasData = () => hasData() || SpendBook.count(spend.book) > 0 || SpendBalances.count((spend.book && spend.book.balances) || SpendBalances.empty()) > 0 || PokerBook.count(poker.book).months > 0 || Filed.count(filed.book) > 0;
   const allStatus = () => AllBackup.status({ now: new Date().toISOString(), rec: readAllRec(), fps: allFps(), hasData: allHasData() });
 
   async function makeAll() {
@@ -37953,7 +39518,7 @@ const PackUI = (function () {
       const d = x.doc;
       return (d.files.ps ? "a transaction file" : "no transaction file") + " · " + plural(d.manual.length, "typed-in entry", "typed-in entries") + " · " + plural(Object.keys(d.securities).length, "security", "securities") + " · " + plural(d.files.oekb.length, "OeKB file");
     }
-    if (b === "spend") return plural(Object.keys(x.book.wallets).length, "wallet") + " · " + plural(SpendBook.count(x.book), "row");
+    if (b === "spend") return plural(Object.keys(x.book.wallets).length, "wallet") + " · " + plural(SpendBook.count(x.book), "row") + (x.book.balances && SpendBalances.count(x.book.balances) ? " · " + plural(SpendBalances.count(x.book.balances), "month") + " of bank balances" : "");
     if (b === "poker") return plural(PokerBook.count(x.book).months, "month");
     return plural(Filed.count(x.book), "filed tax year");
   }
@@ -38090,7 +39655,7 @@ const PackUI = (function () {
     else if (lede) lede.textContent = "Moving-average cost in euro, KESt per year, and what changes under each reading of the rules." + (ui.mode === "demo" ? " This is invented demo data." : "");
     const status = $("#status");
     if (status) {
-      const s = ui.area === "spend" ? spendSaveText() : ui.area === "poker" ? pokerSaveText() : ui.area === "cash" ? { kind: "neutral", text: "Reads the other parts · nothing is saved here" } : saveText();
+      const s = ui.area === "spend" ? spendSaveText() : ui.area === "poker" ? pokerSaveText() : ui.area === "cash" ? (cashUI.state.tab === "networth" ? spendSaveText() : { kind: "neutral", text: "Reads the other parts · nothing is saved here" }) : saveText();
       Dom.paint(status, (tmp) => {
         tmp.appendChild(el("span", { class: "chip " + s.kind, "data-k": "save", text: s.text }));
         if (ui.mode !== "demo") tmp.appendChild(btn("Back up everything", () => makeAll(), "small quiet", "allb-make-top"));
