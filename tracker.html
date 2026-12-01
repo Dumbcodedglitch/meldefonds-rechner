@@ -227,6 +227,8 @@ main { display: grid; gap: 16px; padding-top: 16px; }
 .fold-btn[aria-expanded="true"]::before { transform: rotate(90deg); }
 .fold-btn::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
 .fold-btn:focus-visible { outline: none; }
+/* an open Performance card keeps its own controls in its head (Chart / Table, the views): they sit above the head's fold button (architecture 48.8) */
+.pf-fold .card-head > :not(h2) { position: relative; z-index: 1; }
 .fold-btn:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
 .fold-card.is-shut { gap: 0; padding-top: 6px; padding-bottom: 8px; }
 .fold-card.is-shut:hover { border-color: var(--axis); }
@@ -735,6 +737,37 @@ span.hc { cursor: default; }
 .pm-fields input.n, .pm-rates input.n { width: 140px; text-align: right; }
 input.t.wide { width: min(420px, 100%); }
 input.invalid, select.invalid { border-color: var(--bad) !important; box-shadow: 0 0 0 1px var(--bad); }
+/* broker costs (architecture 48.4): a cost is not a loss, so lavender, never red */
+.hm-l1 { background-color: color-mix(in srgb, var(--c-sec-13) 18%, var(--surface-2)); }
+.hm-l2 { background-color: color-mix(in srgb, var(--c-sec-13) 30%, var(--surface-2)); }
+.hm-l3 { background-color: color-mix(in srgb, var(--c-sec-13) 44%, var(--surface-2)); color: #fff; }
+.hm-l4 { background-color: color-mix(in srgb, var(--c-sec-13) 58%, var(--surface-2)); color: #fff; }
+.hm-l5 { background-color: color-mix(in srgb, var(--c-sec-13) 72%, var(--surface-2)); color: #fff; }
+.tone-cost { color: var(--c-sec-13); }
+/* rakeback per site (architecture 48.5): rakeback and promotions light orange, never red */
+.tone-extra { color: var(--c-real); }
+.tbl td.strong { font-weight: 700; }
+.tbl tr.muted-row th { color: var(--muted); font-style: italic; }
+.e-meta .pos { color: var(--ok); }
+.e-meta .neg { color: var(--bad); }
+.poker-link-list .bc-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); grid-template-areas: "what pick" "when pick"; gap: 2px 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.poker-link-list .bc-what { grid-area: what; font-weight: 600; }
+.poker-link-list .bc-when { grid-area: when; min-width: 0; }
+.poker-link-list select { grid-area: pick; align-self: center; max-width: 100%; }
+/* balances per site (architecture 48.6): each site's colour, a loss red, the cover orange below × 1 */
+.site-name { display: inline-flex; align-items: center; gap: 7px; }
+.site-dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; display: inline-block; }
+.tbl td.warn-text { color: var(--warn); }
+.bc-place { display: grid; gap: 4px; padding: 10px 2px; border-bottom: 1px solid var(--line); min-width: 0; }
+.bc-place .e-top { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+.bc-place .e-cat { flex: 1 1 auto; font-weight: 600; font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+.bc-place .e-amt { white-space: nowrap; font-size: 14px; }
+.bc-place .e-meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.bc-row { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 4px 0; min-width: 0; }
+.bc-row .bc-when { color: var(--muted); font-size: 12px; min-width: 110px; }
+.bc-row .bc-what { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.bc-form { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--line); }
+.bc-table th[scope="row"] { white-space: nowrap; }
 .hm-0 { background-color: var(--surface-2); }
 .hm-p1 { background-color: color-mix(in srgb, var(--c-gain) 20%, var(--surface-2)); }
 .hm-p2 { background-color: color-mix(in srgb, var(--c-gain) 32%, var(--surface-2)); }
@@ -12896,7 +12929,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Prices) {
   "use strict";
 
-  const VERSION = "perf-0.7.0";
+  const VERSION = "perf-0.8.0";
   const DAY = 86400000;
   const EPS = 1e-9;
   const dayNumber = Prices.dayNumber;
@@ -13498,6 +13531,76 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     };
   }
 
+  // ---------------------------------------------------------------- broker costs (architecture 48.4)
+
+  /**
+   * The model with broker costs (custody and account fees) put in. charges: [{ date: "YYYY-MM-DD", eur }] (the charges of the view, in the euros
+   * of their day); deflate (optional): the factor of a day, for the real model. A charge is money in that buys nothing, as a trade fee is: the
+   * money in of its day and everything put in from then on rise by it (total.inflow, total.invested), total.charges holds it, and the factor of
+   * the day in the time-weighted index loses charge / (value of the day before + money in of the day), the denominator of the trade costs
+   * (rule 3). A day on which nothing was held keeps its factor (the money keeps the charge); a factor that would fall to zero or below keeps its
+   * old value and a note says so (as RB-012). The securities never carry a charge. No charge in the model's days: the same model comes back.
+   */
+  function withCharges(model, charges, deflate) {
+    if (!model || !model.ok || !Array.isArray(charges) || !charges.length) return model;
+    const N = model.N;
+    const c = new Float64Array(N);
+    let n = 0;
+    let outside = 0;
+    for (const ch of charges) {
+      const d = ch ? dayNumber(ch.date) : null;
+      const x = ch ? Number(ch.eur) : NaN;
+      if (d === null || !Number.isFinite(x) || x <= 0) continue;
+      const i = d - model.dn0;
+      if (i < 1 || i >= N) {
+        outside++;
+        continue;
+      }
+      let k = 1;
+      if (typeof deflate === "function") {
+        k = Number(deflate(d));
+        if (!(k > 0) || !Number.isFinite(k)) {
+          outside++;
+          continue;
+        }
+      }
+      c[i] += x * k;
+      n++;
+    }
+    if (!n) return model;
+    const T = model.total;
+    const inflow = Float64Array.from(T.inflow);
+    const invested = Float64Array.from(T.invested);
+    const index = Float64Array.from(T.index);
+    let cum = 0;
+    let clamped = 0;
+    for (let i = 1; i < N; i++) {
+      const f = T.index[i - 1] > 0 ? T.index[i] / T.index[i - 1] : 1;
+      let f2 = f;
+      if (c[i] > 0) {
+        const base = T.value[i - 1] + T.inflow[i];
+        if (base > 0) {
+          f2 = f - c[i] / base;
+          if (f2 < EPS) {
+            f2 = f;
+            clamped++;
+          }
+        }
+      }
+      index[i] = index[i - 1] * f2;
+      cum += c[i];
+      inflow[i] = T.inflow[i] + c[i];
+      invested[i] = T.invested[i] + cum;
+    }
+    const total = Object.assign({}, T, { inflow, invested, index, charges: c });
+    const problems = (model.problems || []).slice();
+    if (clamped) problems.push({ level: "warn", code: "CHARGE_ABOVE_VALUE", ticker: "", text: "On " + clamped + (clamped === 1 ? " day" : " days") + " a broker cost was larger than everything held: the time-weighted return leaves it out on that day; the gain in euros includes it.", count: clamped });
+    if (outside) problems.push({ level: "info", code: "CHARGE_OUTSIDE", ticker: "", text: outside + (outside === 1 ? " broker cost falls" : " broker costs fall") + " outside the days of the performance and " + (outside === 1 ? "is" : "are") + " not counted.", count: outside });
+    let sum = 0;
+    for (let i = 1; i < N; i++) sum += c[i];
+    return Object.assign({}, model, { total, problems, charged: { n, eur: sum } });
+  }
+
   // ---------------------------------------------------------------- views: one broker, one account, one security
 
   /**
@@ -13643,6 +13746,17 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 
   /** Figures of the whole portfolio over a time-frame (see resolve). */
   function stats(model, win) {
+    const out = statsOf(model, win);
+    const T = model.total;
+    if (T.charges) {
+      let c = 0;
+      for (let i = win.s + 1; i <= win.e; i++) c += T.charges[i];
+      out.charges = c;
+    }
+    return out;
+  }
+
+  function statsOf(model, win) {
     const T = model.total;
     const { s, e } = win;
     let inflow = 0;
@@ -14201,11 +14315,14 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       wht += T.withheld[i];
       divN += T.dividends[i];
     }
+    // broker costs (architecture 48.4): money in that bought nothing; not part of what was bought
+    let charges = 0;
+    if (T.charges) for (let i = s + 1; i <= e; i++) charges += T.charges[i];
     const { bought, sold, realized, unrealized, costHeld, buys, sells } = replay(model, s, e, false);
     const valueStart = T.value[s];
     const valueEnd = T.value[e];
     const priceGain = valueEnd - valueStart - (bought - sold);
-    const gain = priceGain - fees + divN;
+    const gain = priceGain - fees - charges + divN;
     const capital = valueStart + inflow;
     return {
       from: model.days[s],
@@ -14217,6 +14334,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       buys,
       sells,
       fees,
+      charges,
       inflow,
       outflow,
       priceGain,
@@ -14314,7 +14432,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     };
   }
 
-  return { VERSION, PRESETS, addMonths, median, xirr, compute, scopeLines, decisions, resolve, stats, years, byTicker, thin, chartSeries, months, periods, drawdown, drawdowns, risk, riskAdjusted, bridge, realizedSeries, allocation };
+  return { VERSION, PRESETS, addMonths, median, xirr, compute, scopeLines, decisions, resolve, stats, years, byTicker, thin, chartSeries, months, periods, drawdown, drawdowns, risk, riskAdjusted, bridge, realizedSeries, allocation, withCharges };
 });
 
 /* ---- src/perf/bench.js ---- */
@@ -15032,6 +15150,399 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   return { VERSION, OLD_AFTER_DAYS, DAYS_PER_YEAR, rowsOf, current, rateAt, age, due, parsePct, withCurrent, withChange, withoutRow, withChecked, weighted, estimate };
 });
 
+/* ---- src/perf/costs.js ---- */
+/*
+ * BrokerCosts: the custody and account fees of the brokers (architecture 48.4), as the owner records them, and the charges they come to.
+ *
+ * The Costs book is a store of its own (key "costs"), apart from every other book: the tax never sees it. Custody and account fees are not
+ * deductible from capital income at the special rate, also not under the normal-scale option (§ 20 (2) EStG; BMF, read 1 Dec 2026), so they are
+ * a performance figure only.
+ *   { kind: KIND, format: FORMAT,
+ *     places: { <place name>: { rules: [{ from, kind, amount, cur, every, pct, min, minCur }], payments: [{ date, amount, cur, oneOff, note }] } } }
+ * A place is an account of the data (or the regular place a TBSZ closure made, 48.3), named as the Performance tab names it.
+ *
+ * Rules, each from its day ("" = from the start) until the next rule of the place:
+ *   NONE      no fee (a fee negotiated away)
+ *   FIXED     amount in cur every M (month), Q (quarter), H (half year) or Y (year)
+ *   PERCENT   pct percent a year of the place's value, charged every M, Q, H or Y on the value at the end of the period (× months ÷ 12), at least
+ *             min (in minCur) per charge when a minimum is given
+ * A rule's charge falls on the last day of each calendar period of its rhythm (31 Mar, 30 Jun, ...) when the rule holds on that day and the place
+ * holds something then (value above zero): an empty or closed account is not charged by a rule.
+ * Payments: what was really paid, on its day. A payment that is not one-off replaces the charge of the rule in force on its day for the calendar
+ * period it falls in; under NONE (or before the first rule) it simply counts. A one-off payment (a transfer or closing fee) comes on top.
+ * Amounts in a currency become euro at the ECB rate of their day (fx, as the performance converts). The book keeps exact decimal texts; the
+ * charges in euro are floats like every performance figure (before tax).
+ *
+ * Pure functions, no DOM, no clock. Runs in Node (tests) and in the page. Nothing here contains real data.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../lib/decimal.js"));
+  else root.BrokerCosts = factory(root.Dec);
+})(typeof self !== "undefined" ? self : this, function (Dec) {
+  "use strict";
+
+  const VERSION = "brokercosts-0.1.0";
+  const KIND = "austria-tracker-costs";
+  const FORMAT = 1;
+  const BOOK = "costs";
+  const BACKUP_KIND = "austria-tracker-backup";
+  const KINDS = ["NONE", "FIXED", "PERCENT"];
+  const KIND_LABEL = { NONE: "No fee", FIXED: "A fixed amount", PERCENT: "A percent of the value" };
+  const EVERY = { M: 1, Q: 3, H: 6, Y: 12 };
+  const EVERY_LABEL = { M: "every month", Q: "every quarter", H: "every half year", Y: "every year" };
+  const CURS = ["EUR", "USD", "HUF", "GBP", "CHF"];
+  const MAX_PLACES = 100;
+  const MAX_RULES = 60;
+  const MAX_PAYMENTS = 3000;
+  const MAX_NAME = 80;
+  const MAX_NOTE = 120;
+  const MAX_PCT = 10;
+
+  const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+  function isIso(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof s === "string" ? s : "");
+    if (!m) return false;
+    const y = +m[1], mo = +m[2], d = +m[3];
+    if (y < 1990 || mo < 1 || mo > 12 || d < 1) return false;
+    const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    return d <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+  }
+  /**
+   * A non-negative decimal as text ("12", "0.25"); a comma is read as a point when there is no point, but "1,234" could be 1.234 or 1234 and is
+   * refused (as the ledger does); anything else is null.
+   */
+  function decText(v) {
+    const raw = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v.trim() : "";
+    if (/^[1-9]\d{0,2},\d{3}$/.test(raw)) return null;
+    const t = raw.replace(",", ".");
+    if (!/^\d{1,12}(\.\d{1,8})?$/.test(t)) return null;
+    const d = Dec.parse(t);
+    return d === null ? null : Dec.str(d);
+  }
+  const cleanText = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max) : "");
+  const okName = (t) => typeof t === "string" && t.trim() !== "" && t.length <= MAX_NAME && !/[\u0000-\u001f\u007f]/.test(t) && !has(Object.prototype, t);
+
+  function empty() {
+    return { kind: KIND, format: FORMAT, places: {} };
+  }
+
+  // ---------------------------------------------------------------- one rule, one payment
+
+  /** A rule as typed or stored → { ok, rule } or { ok: false, error }. */
+  function readRule(r) {
+    if (!isObj(r)) return { ok: false, error: "A rule is damaged." };
+    const from = typeof r.from === "string" && r.from.trim() === "" ? "" : isIso(r.from) ? r.from : null;
+    if (from === null) return { ok: false, error: "The day a rule starts must be a date (YYYY-MM-DD), or empty for “from the start”." };
+    if (!KINDS.includes(r.kind)) return { ok: false, error: "Choose what the rule is: no fee, a fixed amount or a percent of the value." };
+    const out = { from, kind: r.kind, amount: "", cur: "", every: "", pct: "", min: "", minCur: "" };
+    if (r.kind === "NONE") return { ok: true, rule: out };
+    if (!has(EVERY, r.every)) return { ok: false, error: "Choose how often the fee is charged." };
+    out.every = r.every;
+    if (r.kind === "FIXED") {
+      const a = decText(r.amount);
+      if (a === null || Dec.isZero(Dec.parse(a))) return { ok: false, error: "Enter the amount of the fee (digits, one decimal point), above zero." };
+      if (!CURS.includes(r.cur)) return { ok: false, error: "Choose the currency of the fee." };
+      out.amount = a;
+      out.cur = r.cur;
+      return { ok: true, rule: out };
+    }
+    const p = decText(r.pct);
+    if (p === null || Dec.isZero(Dec.parse(p)) || Number(p) > MAX_PCT) return { ok: false, error: "Enter the percent a year (for example 0.2), above zero and at most " + MAX_PCT + "." };
+    out.pct = p;
+    const minT = typeof r.min === "string" ? r.min.trim() : r.min === undefined || r.min === null ? "" : String(r.min);
+    if (minT !== "") {
+      const m = decText(minT);
+      if (m === null) return { ok: false, error: "The minimum must be an amount (digits, one decimal point), or empty." };
+      if (!Dec.isZero(Dec.parse(m))) {
+        if (!CURS.includes(r.minCur)) return { ok: false, error: "Choose the currency of the minimum." };
+        out.min = m;
+        out.minCur = r.minCur;
+      }
+    }
+    return { ok: true, rule: out };
+  }
+
+  /** A payment as typed or stored → { ok, payment } or { ok: false, error }. */
+  function readPayment(x) {
+    if (!isObj(x)) return { ok: false, error: "A payment is damaged." };
+    if (!isIso(x.date)) return { ok: false, error: "The day of a payment must be a date (YYYY-MM-DD)." };
+    const a = decText(x.amount);
+    if (a === null || Dec.isZero(Dec.parse(a))) return { ok: false, error: "Enter the amount paid (digits, one decimal point), above zero." };
+    if (!CURS.includes(x.cur)) return { ok: false, error: "Choose the currency of the payment." };
+    return { ok: true, payment: { date: x.date, amount: a, cur: x.cur, oneOff: x.oneOff === true, note: cleanText(x.note, MAX_NOTE) } };
+  }
+
+  const ruleOrder = (a, b) => cmp(a.from, b.from);
+  const payOrder = (a, b) => cmp(a.date, b.date) || cmp(a.cur, b.cur) || cmp(a.amount, b.amount);
+
+  // ---------------------------------------------------------------- the book
+
+  /** A stored book → { ok, book } or { ok: false, error }. Fails closed: a damaged entry refuses the whole book, so nothing is lost silently. */
+  function normalize(p) {
+    if (p === null || p === undefined) return { ok: true, book: empty() };
+    if (!isObj(p) || p.kind !== KIND) return { ok: false, error: "This is not the Costs book of this tracker." };
+    if (typeof p.format !== "number" || p.format > FORMAT) return { ok: false, error: "The Costs book was made by a newer version of the tracker. Open the newer version of the page." };
+    if (!isObj(p.places)) return { ok: false, error: "The Costs book is damaged." };
+    const names = Object.keys(p.places);
+    if (names.length > MAX_PLACES) return { ok: false, error: "The Costs book has more than " + MAX_PLACES + " places." };
+    const out = empty();
+    for (const name of names.sort()) {
+      const v = p.places[name];
+      if (!okName(name) || !isObj(v)) return { ok: false, error: "A place of the Costs book is damaged." };
+      const rules = [];
+      const pays = [];
+      const rs = Array.isArray(v.rules) ? v.rules : [];
+      const ps = Array.isArray(v.payments) ? v.payments : [];
+      if (rs.length > MAX_RULES || ps.length > MAX_PAYMENTS) return { ok: false, error: "The place " + name.slice(0, 40) + " has too many rules or payments." };
+      const seen = new Set();
+      for (const r of rs) {
+        const x = readRule(r);
+        if (!x.ok) return { ok: false, error: name.slice(0, 40) + ": " + x.error };
+        if (seen.has(x.rule.from)) return { ok: false, error: name.slice(0, 40) + ": two rules start on the same day." };
+        seen.add(x.rule.from);
+        rules.push(x.rule);
+      }
+      for (const q of ps) {
+        const x = readPayment(q);
+        if (!x.ok) return { ok: false, error: name.slice(0, 40) + ": " + x.error };
+        pays.push(x.payment);
+      }
+      if (!rules.length && !pays.length) continue;
+      out.places[name] = { rules: rules.sort(ruleOrder), payments: pays.sort(payOrder) };
+    }
+    return { ok: true, book: out };
+  }
+
+  function toBackup(book, savedAt) {
+    return JSON.stringify({ kind: BACKUP_KIND, book: BOOK, format: FORMAT, savedAt: String(savedAt || ""), data: book }, null, 1);
+  }
+
+  /** { ok, book, savedAt } or { ok: false, error }: a backup of another book is refused with its name. */
+  function fromBackup(text) {
+    if (typeof text !== "string" || !text.trim()) return { ok: false, error: "The file is empty." };
+    let p;
+    try {
+      p = JSON.parse(text.replace(/^﻿/, ""));
+    } catch (e) {
+      return { ok: false, error: "This is not a backup file of this tracker (it is not readable as JSON)." };
+    }
+    if (isObj(p) && p.kind === "austria-tracker-all-backup") return { ok: false, error: "This file holds every book of the tracker. Restore it with “Restore everything” on the Data tab of Investments; the broker costs were not changed." };
+    if (isObj(p) && p.kind === "austria-tax-tracker-backup") return { ok: false, error: "This is a backup of the Investments book. Restore it on the Data tab of Investments; the broker costs were not changed." };
+    if (!isObj(p) || p.kind !== BACKUP_KIND) return { ok: false, error: "This is not a backup file of this tracker." };
+    if (p.book !== BOOK) return { ok: false, error: "This is a backup of the " + String(p.book).slice(0, 20) + " book, not of the broker costs. Nothing was changed." };
+    if (typeof p.format !== "number" || p.format > FORMAT) return { ok: false, error: "This backup was made by a newer version of the tracker. Open the newer version of the page." };
+    const n = normalize(p.data);
+    if (!n.ok) return { ok: false, error: n.error };
+    return { ok: true, book: n.book, savedAt: typeof p.savedAt === "string" ? p.savedAt : "" };
+  }
+
+  /** How many rules and payments the book holds (for a preview). */
+  function count(book) {
+    let rules = 0;
+    let payments = 0;
+    const ps = book && isObj(book.places) ? book.places : {};
+    for (const k of Object.keys(ps)) {
+      rules += ps[k].rules.length;
+      payments += ps[k].payments.length;
+    }
+    return { places: Object.keys(ps).length, rules, payments };
+  }
+
+  /** The places that have a rule or a payment, in the order of their names. */
+  function placesOf(book) {
+    return book && isObj(book.places) ? Object.keys(book.places).sort() : [];
+  }
+
+  /** True when a rule of the place needs its value (a fixed fee is charged only while the place holds something; a percent needs the value). */
+  function needsValue(book, place) {
+    const p = book && isObj(book.places) ? book.places[place] : null;
+    return !!(p && p.rules.some((r) => r.kind !== "NONE"));
+  }
+
+  // ---------------------------------------------------------------- edits (on a copy; the caller normalizes and saves)
+
+  const copy = (book) => JSON.parse(JSON.stringify(book && isObj(book.places) ? book : empty()));
+  const slot = (b, place) => (b.places[place] = b.places[place] || { rules: [], payments: [] });
+
+  /** The book with a rule added, or the rule at index i of the place replaced (i = null adds). { ok, book } or { ok: false, error }. */
+  function setRule(book, place, i, rule) {
+    if (!okName(place)) return { ok: false, error: "Choose the account the rule is for." };
+    const x = readRule(rule);
+    if (!x.ok) return x;
+    const b = copy(book);
+    const p = slot(b, place);
+    const others = p.rules.filter((r, k) => k !== i);
+    if (others.some((r) => r.from === x.rule.from)) return { ok: false, error: "This account has a rule that starts on that day already: change that one instead." };
+    if (i === null || i === undefined) p.rules.push(x.rule);
+    else if (p.rules[i]) p.rules[i] = x.rule;
+    else return { ok: false, error: "That rule is not there any more." };
+    return normalize(b);
+  }
+
+  /** The book with a payment added, or the payment at index i replaced (i = null adds). */
+  function setPayment(book, place, i, pay) {
+    if (!okName(place)) return { ok: false, error: "Choose the account the payment is for." };
+    const x = readPayment(pay);
+    if (!x.ok) return x;
+    const b = copy(book);
+    const p = slot(b, place);
+    if (i === null || i === undefined) p.payments.push(x.payment);
+    else if (p.payments[i]) p.payments[i] = x.payment;
+    else return { ok: false, error: "That payment is not there any more." };
+    return normalize(b);
+  }
+
+  /** The book without the rule (what = "rule") or the payment (what = "payment") at index i of the place. */
+  function remove(book, place, what, i) {
+    const b = copy(book);
+    const p = b.places[place];
+    if (!p) return { ok: false, error: "That account has no costs." };
+    const list = what === "rule" ? p.rules : p.payments;
+    if (!list[i]) return { ok: false, error: "That entry is not there any more." };
+    list.splice(i, 1);
+    return normalize(b);
+  }
+
+  // ---------------------------------------------------------------- the charges
+
+  const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m 1..12
+  const iso = (y, m, d) => y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+  /** The last day of the calendar period of rhythm `every` that the day falls in. */
+  function periodEnd(day, every) {
+    const len = EVERY[every] || 1;
+    const y = +day.slice(0, 4);
+    const m = Math.ceil(+day.slice(5, 7) / len) * len;
+    return iso(y, m, lastDay(y, m));
+  }
+  /** The rule in force on a day: the latest one that starts on or before it ("" counts from the start); null before the first. */
+  function ruleOn(rules, day) {
+    let r = null;
+    for (const x of rules) if (x.from === "" || x.from <= day) r = x;
+    return r;
+  }
+
+  /**
+   * The charges of one place between start and end (the days of the performance, "YYYY-MM-DD"), in euro.
+   * o: { start, end, valueOn: (day) => value in euro at that close (needed for the rules), fx: (cur, day) => { ok, rate } (units per euro) }.
+   * Returns { charges: [{ date, eur, what: "rule" | "paid" | "oneoff", text }], replaced: n, outside: n, noRate: [{ date, cur }] }, in date order.
+   */
+  function charges(book, place, o) {
+    const p = book && isObj(book.places) ? book.places[place] : null;
+    const out = { charges: [], replaced: 0, outside: 0, noRate: [] };
+    if (!p || !o || !isIso(o.start) || !isIso(o.end)) return out;
+    const toEur = (amount, cur, day) => {
+      const a = Number(amount);
+      if (cur === "EUR") return a;
+      const f = typeof o.fx === "function" ? o.fx(cur, day) : null;
+      if (!f || !f.ok || !(Number(f.rate) > 0)) {
+        out.noRate.push({ date: day, cur });
+        return null;
+      }
+      return a / Number(f.rate);
+    };
+    const rules = p.rules;
+    // the periods a real payment covers (the rule in force on its day, the calendar period of that rule's rhythm)
+    const covered = new Set();
+    for (const x of p.payments) {
+      if (x.oneOff) continue;
+      const r = ruleOn(rules, x.date);
+      if (r && r.kind !== "NONE") covered.add(periodEnd(x.date, r.every));
+    }
+    // the charges of the rules, on every month end in the days of the performance
+    if (rules.some((r) => r.kind !== "NONE")) {
+      let y = +o.start.slice(0, 4);
+      let m = +o.start.slice(5, 7);
+      for (;;) {
+        const e = iso(y, m, lastDay(y, m));
+        if (e > o.end) break;
+        if (e >= o.start) {
+          const r = ruleOn(rules, e);
+          if (r && r.kind !== "NONE" && m % EVERY[r.every] === 0) {
+            if (covered.has(e)) out.replaced++;
+            else {
+              const v = typeof o.valueOn === "function" ? Number(o.valueOn(e)) || 0 : 0;
+              if (v > 0) {
+                let eur = null;
+                let text = "";
+                if (r.kind === "FIXED") {
+                  eur = toEur(r.amount, r.cur, e);
+                  text = r.amount + " " + r.cur + " " + EVERY_LABEL[r.every];
+                } else {
+                  eur = (v * Number(r.pct) * EVERY[r.every]) / 1200;
+                  text = r.pct + " % a year of the value, " + EVERY_LABEL[r.every];
+                  if (r.min) {
+                    const mn = toEur(r.min, r.minCur, e);
+                    if (mn === null) eur = null;
+                    else if (mn > eur) {
+                      eur = mn;
+                      text += " (the minimum " + r.min + " " + r.minCur + ")";
+                    }
+                  }
+                }
+                if (eur !== null && eur > 0) out.charges.push({ date: e, eur, what: "rule", text });
+              }
+            }
+          }
+        }
+        m++;
+        if (m > 12) {
+          m = 1;
+          y++;
+        }
+      }
+    }
+    for (const x of p.payments) {
+      if (x.date < o.start || x.date > o.end) {
+        out.outside++;
+        continue;
+      }
+      const eur = toEur(x.amount, x.cur, x.date);
+      if (eur !== null && eur > 0) out.charges.push({ date: x.date, eur, what: x.oneOff ? "oneoff" : "paid", text: x.amount + " " + x.cur + (x.note ? " · " + x.note : "") });
+    }
+    out.charges.sort((a, b) => cmp(a.date, b.date));
+    return out;
+  }
+
+  /** The charges by year and place: { years: [y], places: [name], cell(place, year) -> eur, year(y) -> eur, total }. charges: [{ date, eur, place }]. */
+  function byYear(list) {
+    const ys = new Set();
+    const ps = new Set();
+    const map = new Map();
+    let total = 0;
+    for (const c of list || []) {
+      const y = String(c.date).slice(0, 4);
+      ys.add(y);
+      ps.add(c.place);
+      const k = c.place + "\u0001" + y;
+      map.set(k, (map.get(k) || 0) + c.eur);
+      total += c.eur;
+    }
+    const years = Array.from(ys).sort();
+    const places = Array.from(ps).sort();
+    return {
+      years,
+      places,
+      cell: (place, y) => map.get(place + "\u0001" + y) || 0,
+      year: (y) => places.reduce((a, p) => a + (map.get(p + "\u0001" + y) || 0), 0),
+      place: (p) => years.reduce((a, y) => a + (map.get(p + "\u0001" + y) || 0), 0),
+      total,
+    };
+  }
+
+  /** One rule in words, for a list on the screen. */
+  function ruleText(r) {
+    if (!r) return "";
+    if (r.kind === "NONE") return "no fee";
+    if (r.kind === "FIXED") return r.amount + " " + r.cur + " " + EVERY_LABEL[r.every];
+    return r.pct + " % a year of the value, charged " + EVERY_LABEL[r.every] + (r.min ? ", at least " + r.min + " " + r.minCur : "");
+  }
+
+  return { VERSION, KIND, FORMAT, BOOK, BACKUP_KIND, KINDS, KIND_LABEL, EVERY, EVERY_LABEL, CURS, empty, normalize, toBackup, fromBackup, count, placesOf, needsValue, readRule, readPayment, setRule, setPayment, remove, periodEnd, ruleOn, charges, byYear, ruleText };
+});
+
 /* ---- src/app/perf-input.js ---- */
 /*
  * PerfInput: puts together what the performance engine (perf.js) needs from the owner's document, the converted ledger and the
@@ -15046,15 +15557,21 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  * Views (architecture 25): placesOf lists the brokers, accounts and securities of the data for the choice of a view, scopeOf turns a choice
  * into the scope of Perf.scopeLines, runView runs the engine on the lines of one view.
  *
+ * Closed TBSZ accounts (architecture 48.3): placed() hands the engine the ledger lines with every closure that has happened put in: the
+ * account's lines after its closing day belong to the receiving place, and on the closing day a paired move carries the units held at the end
+ * of that day there. The whole portfolio does not change (a paired move is no flow); the views by place show where the money is.
+ *
+ * Broker costs (architecture 48.4): run and runView take args.costs (the Costs book) and put its charges into the model (Perf.withCharges).
+ *
  * Nothing here is calculated: it only hands things over. Pure functions apart from a small memory of ECB files already read.
  */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("../fx/ecb.js"), require("./pricebook.js"), require("../perf/perf.js"), require("../perf/inflation.js"));
-  else root.PerfInput = factory(root.EcbFx, root.PriceBook, root.Perf, root.Inflation);
-})(typeof self !== "undefined" ? self : this, function (Ecb, PriceBook, Perf, Inflation) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../fx/ecb.js"), require("./pricebook.js"), require("../perf/perf.js"), require("../perf/inflation.js"), require("../perf/costs.js"));
+  else root.PerfInput = factory(root.EcbFx, root.PriceBook, root.Perf, root.Inflation, root.BrokerCosts);
+})(typeof self !== "undefined" ? self : this, function (Ecb, PriceBook, Perf, Inflation, BrokerCosts) {
   "use strict";
 
-  const VERSION = "perfinput-0.4.0";
+  const VERSION = "perfinput-0.5.0";
   const MAX_LAG_DAYS = 3650; // a rate is always used, however old; the engine reports the ones that are far from their day
 
   const readers = new Map(); // "hash|ccy" -> ledger or null (the ECB file is large: read it once per currency)
@@ -15155,12 +15672,132 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return Inflation.deflator(args.data, args.country, todayDn, { eurhuf: args.country === "AT" ? null : eurhufOf(args.doc), firstDn: firstDn === null ? undefined : firstDn, move });
   }
 
+  // ---------------------------------------------------------------- closed TBSZ accounts in the lines (architecture 48.3)
+
+  const EPS = 1e-9;
+  const clean = (x) => Math.round(x * 1e9) / 1e9; // as the engine rounds the units (perf.js)
+  const cmpStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+  /**
+   * The closures that have happened, from the conversion: [{ account, date, place, broker, currency, made }]. place is the account of the file whose
+   * depot the closure names (the same currency first, then the first by name), or the depot's own name when no account of the file has it (made: true).
+   */
+  function closuresOf(conv) {
+    const accs = conv && conv.tables && Array.isArray(conv.tables.accounts) ? conv.tables.accounts : [];
+    const out = [];
+    for (const a of accs) {
+      const c = a && a.closure;
+      if (!c || c.state !== "OK" || typeof c.date !== "string" || !c.date || typeof c.to !== "string" || !c.to) continue;
+      const depotOf = (x) => (typeof x.depot === "string" && x.depot ? x.depot : x.name);
+      const cands = accs.filter((x) => x && x !== a && typeof x.name === "string" && depotOf(x) === c.to).sort((x, y) => (x.currency === a.currency ? 0 : 1) - (y.currency === a.currency ? 0 : 1) || cmpStr(x.name, y.name));
+      out.push({ account: a.name, date: c.date, place: cands.length ? cands[0].name : c.to, broker: a.broker || "", currency: a.currency || "", made: !cands.length });
+    }
+    return out.sort((x, y) => cmpStr(x.date, y.date) || cmpStr(x.account, y.account));
+  }
+
+  /**
+   * The units of each security held in one account at the end of a day, as the engine counts them: its purchases and sales (moves too) up to
+   * that day, the purchases of a day before its sales, the splits of the price file multiplied in on their day while something is held.
+   * splitsOf(ticker) => [{ date, num, den }] (or nothing). Returns Map ticker -> units.
+   */
+  function unitsAt(lines, account, day, splitsOf) {
+    const by = new Map();
+    for (const l of lines) {
+      if (!l || l.account !== account || (l.kind !== "BUY" && l.kind !== "SELL") || typeof l.ticker !== "string" || l.ticker === "") continue;
+      if (typeof l.date !== "string" || l.date === "" || l.date > day) continue;
+      const q = Number(l.qty);
+      if (l.qty === "" || l.qty === null || l.qty === undefined || !Number.isFinite(q) || q <= 0) continue;
+      if (!by.has(l.ticker)) by.set(l.ticker, []);
+      by.get(l.ticker).push({ date: l.date, buy: l.kind === "BUY", q });
+    }
+    const out = new Map();
+    for (const [t, rows] of by) {
+      rows.sort((a, b) => cmpStr(a.date, b.date) || (a.buy === b.buy ? 0 : a.buy ? -1 : 1));
+      const sp = (splitsOf ? splitsOf(t) || [] : []).filter((x) => x && typeof x.date === "string" && Number(x.num) > 0 && Number(x.den) > 0).slice().sort((a, b) => cmpStr(a.date, b.date));
+      let qty = 0;
+      let si = 0;
+      const splitsUpTo = (d) => {
+        while (si < sp.length && sp[si].date <= d) {
+          if (qty > EPS) qty = clean(qty * (Number(sp[si].num) / Number(sp[si].den)));
+          si++;
+        }
+      };
+      for (const r of rows) {
+        splitsUpTo(r.date);
+        qty = clean(r.buy ? qty + r.q : qty - r.q);
+      }
+      splitsUpTo(day);
+      out.set(t, qty);
+    }
+    return out;
+  }
+
+  /**
+   * The ledger lines with the closures put in (see the head of this file). splitsOf as for unitsAt (null: no splits, enough to know what is
+   * held where). The lines of the conversion are never changed: changed lines are copies. Without a closure the same array comes back.
+   */
+  function placed(conv, splitsOf) {
+    const lines = conv && conv.tables && Array.isArray(conv.tables.ledger) ? conv.tables.ledger : [];
+    const cs = closuresOf(conv);
+    if (!cs.length) return lines;
+    const byAcc = new Map(cs.map((c) => [c.account, c]));
+    const later = (c, d) => typeof d === "string" && d > c.date;
+    const out = [];
+    for (const l of lines) {
+      if (!l || typeof l !== "object") {
+        out.push(l);
+        continue;
+      }
+      const c = byAcc.get(l.account);
+      const w = typeof l.moveWith === "string" ? byAcc.get(l.moveWith) : null;
+      const moveDay = l.moveDate || l.date;
+      const acc2 = c && later(c, l.date) ? c.place : l.account;
+      const with2 = w && later(w, moveDay) ? w.place : l.moveWith;
+      out.push(acc2 !== l.account || with2 !== l.moveWith ? Object.assign({}, l, { account: acc2, moveWith: with2 }) : l);
+    }
+    const proto = new Map(); // ticker -> a line of it (name, ISIN, bond)
+    for (const l of lines) if (l && typeof l.ticker === "string" && l.ticker !== "" && !proto.has(l.ticker)) proto.set(l.ticker, l);
+    for (const c of cs) {
+      // the units held at the end of the closing day, counted on the lines as they are then (an earlier closure into this account is in already)
+      const held = unitsAt(out, c.account, c.date, splitsOf);
+      for (const t of Array.from(held.keys()).sort()) {
+        const u = held.get(t);
+        if (!(u > EPS)) continue;
+        const p = proto.get(t) || {};
+        const base = { src: "CLOSURE", entry: "", date: c.date, ticker: t, name: p.name || "", isin: p.isin || "", bond: p.bond === true, type: "TBSZ closure", totalPrice: false, rateClass: "", move: true, moveDate: c.date, qty: String(u), price: "", fee: "", ccy: c.currency || p.ccy || "", gross: "", withheld: "" };
+        out.push(Object.assign({ key: "closure-out:" + c.account + ":" + t, account: c.account, kind: "SELL", moveWith: c.place }, base));
+        out.push(Object.assign({ key: "closure-in:" + c.account + ":" + t, account: c.place, kind: "BUY", moveWith: c.account }, base));
+      }
+    }
+    return out;
+  }
+
+  const placedMemo = new WeakMap(); // conv -> { book, apply, lines }
+  /** placed() with the splits of the price book (as the engine applies them), read once per conversion and price book. */
+  function placedFor(args) {
+    const conv = args.conv;
+    if (!conv || typeof conv !== "object") return [];
+    const apply = !(args.options && args.options.applySplits === false);
+    const hit = placedMemo.get(conv);
+    if (hit && hit.book === args.book && hit.apply === apply && hit.map === JSON.stringify(mappingOf(args.doc))) return hit.lines;
+    const map = mappingOf(args.doc);
+    const book = args.book;
+    const splitsOf = apply ? (t) => {
+      const sym = map[t];
+      const e = sym && book && book.store && book.store.symbols ? book.store.symbols[sym] : null;
+      return e && Array.isArray(e.splits) ? e.splits : [];
+    } : null;
+    const lines = placed(conv, splitsOf);
+    placedMemo.set(conv, { book, apply, map: JSON.stringify(map), lines });
+    return lines;
+  }
+
   /** The input of Perf.compute. args: { doc, conv, book, today, options, deflate (optional: the factor of a day, for real figures) }. */
   function build(args) {
     const conv = args.conv;
     const book = args.book;
     return {
-      lines: conv && conv.tables && Array.isArray(conv.tables.ledger) ? conv.tables.ledger : [],
+      lines: placedFor(args),
       today: args.today,
       mapping: mappingOf(args.doc),
       bonds: bondsOf(conv),
@@ -15172,7 +15809,73 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   }
 
   function run(args) {
-    return Perf.compute(build(args));
+    return withCosts(Perf.compute(build(args)), args, null);
+  }
+
+  const DAY_MS = 86400000;
+  const dayNo = (iso) => (typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY_MS) : null);
+
+  const costMemo = new WeakMap(); // costs book -> { key, conv, book, map: place -> BrokerCosts.charges result }
+  /**
+   * The broker costs of a model (architecture 48.4): args.costs is the Costs book (or nothing: the model comes back as it is). scope: the scope of
+   * the view (null: the whole portfolio); a view of one security has no broker costs. The charges of a rule are worked from the value of the place
+   * itself (its own nominal view, ending where the model ends), the amounts in a currency at the ECB rate of their day; the real model deflates
+   * each charge with the factor of its day.
+   */
+  function withCosts(model, args, scope) {
+    if (!model || !model.ok || !args || !args.costs || !BrokerCosts) return model;
+    if (scope && scope.ticker) return model;
+    const all = BrokerCosts.placesOf(args.costs);
+    const want = scope && Array.isArray(scope.accounts) ? all.filter((p) => scope.accounts.indexOf(p) >= 0) : all;
+    if (!want.length) return model;
+    const list = [];
+    for (const r of costsOf(model, args, want)) for (const ch of r.charges) list.push(ch);
+    return Perf.withCharges(model, list, args.deflate);
+  }
+
+  /**
+   * The charges of the places (in euro of their day, nominal), one result per place: [{ place, charges: [{ date, eur, what, text, place }], replaced,
+   * outside, noRate }]. model: the whole model or a view (its first and last day bound the charges). Worked once per Costs book, conversion,
+   * price book and setting.
+   */
+  function costsOf(model, args, places) {
+    if (!model || !model.ok || !args || !args.costs || !BrokerCosts) return [];
+    const ecb = args.doc && args.doc.files && args.doc.files.ecb ? args.doc.files.ecb : {};
+    const key = [args.today, JSON.stringify(mappingOf(args.doc)), JSON.stringify(Object.keys(ecb).sort().map((c) => [c, ecb[c].hash || ""])), JSON.stringify(args.options || {})].join("|");
+    let box = costMemo.get(args.costs);
+    if (!box || box.key !== key || box.conv !== args.conv || box.book !== args.book) {
+      box = { key, conv: args.conv, book: args.book, map: new Map() };
+      costMemo.set(args.costs, box);
+    }
+    const fx = makeFx(args.doc);
+    const out = [];
+    for (const place of places || BrokerCosts.placesOf(args.costs)) {
+      const k = place + "|" + model.start + "|" + model.end;
+      if (!box.map.has(k)) {
+        if (box.map.size > 400) box.map.clear();
+        const valueOn = BrokerCosts.needsValue(args.costs, place) ? valueSeriesOf(args, place, model) : null;
+        const r = BrokerCosts.charges(args.costs, place, { start: model.start, end: model.end, valueOn, fx });
+        box.map.set(k, Object.assign({ place }, r, { charges: r.charges.map((c) => Object.assign({ place }, c)) }));
+      }
+      out.push(box.map.get(k));
+    }
+    return out;
+  }
+
+  /** (day) => the value in euro of one place at the close of that day (its own nominal view, ending where ref ends), or 0. */
+  function valueSeriesOf(args, place, ref) {
+    const input = build(Object.assign({}, args, { deflate: undefined }));
+    input.lines = Perf.scopeLines(input.lines, { accounts: [place], ticker: "" });
+    if (ref && typeof ref.end === "string") input.end = ref.end;
+    input.decided = Perf.decisions(ref);
+    const m = Perf.compute(input);
+    return (day) => {
+      if (!m || !m.ok) return 0;
+      const d = dayNo(day);
+      if (d === null) return 0;
+      const i = d - m.dn0;
+      return i < 0 || i >= m.N ? 0 : m.total.value[i];
+    };
   }
 
   // ---------------------------------------------------------------- views: one broker, one account, one security (architecture 25)
@@ -15191,7 +15894,8 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
    */
   function placesOf(conv) {
     const tables = conv && conv.tables ? conv.tables : {};
-    const lines = Array.isArray(tables.ledger) ? tables.ledger : [];
+    const lines = placed(conv, null);
+    const cs = closuresOf(conv);
     const held = new Map(); // account -> Set of tickers
     const tickers = new Set();
     for (const l of lines) {
@@ -15203,12 +15907,21 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     }
     const known = new Map();
     for (const a of Array.isArray(tables.accounts) ? tables.accounts : []) if (a && typeof a.name === "string") known.set(a.name, a);
+    // a place made up for a closure (the depot BROKER-REG-CCY when no account of the file has it): the broker and currency of the closed account
+    for (const c of cs) if (c.made && !known.has(c.place)) known.set(c.place, { name: c.place, broker: c.broker, kind: "REGULAR", year: "", currency: c.currency, made: true });
+    const closedOn = new Map(cs.map((c) => [c.account, c]));
+    const intoOf = new Map();
+    for (const c of cs) if (!intoOf.has(c.place)) intoOf.set(c.place, c.date);
     const byBroker = new Map();
     for (const name of Array.from(held.keys()).sort()) {
       const a = known.get(name) || {};
       const broker = typeof a.broker === "string" && a.broker !== "" ? a.broker : brokerOfName(name);
       if (!byBroker.has(broker)) byBroker.set(broker, { broker, accounts: [] });
-      byBroker.get(broker).accounts.push({ name, kind: a.kind || "", year: a.year || "", currency: a.currency || "", tickers: Array.from(held.get(name)).sort() });
+      const e = { name, kind: a.kind || "", year: a.year || "", currency: a.currency || "", tickers: Array.from(held.get(name)).sort() };
+      // only when a closure touches the account, so that the entries of every other account stay as they were
+      if (closedOn.has(name)) Object.assign(e, { closed: closedOn.get(name).date, into: closedOn.get(name).place });
+      if (intoOf.has(name)) Object.assign(e, { since: intoOf.get(name), made: a.made === true });
+      byBroker.get(broker).accounts.push(e);
     }
     return { brokers: Array.from(byBroker.values()).sort((x, y) => (x.broker < y.broker ? -1 : x.broker > y.broker ? 1 : 0)), tickers: Array.from(tickers).sort() };
   }
@@ -15260,7 +15973,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     input.lines = Perf.scopeLines(input.lines, scope);
     if (base && typeof base.end === "string") input.end = base.end;
     input.decided = Perf.decisions(base);
-    return Perf.compute(input);
+    return withCosts(Perf.compute(input), args, scope);
   }
 
   /** What the owner has loaded for the ECB rates, in words for the screen: { loaded, currencies: [...] }. */
@@ -15269,7 +15982,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return { loaded: names.length > 0, currencies: names };
   }
 
-  return { VERSION, makeFx, makeRateOn, mappingOf, bondsOf, build, run, ecbInfo, eurhufOf, deflatorOf, isWhole, viewKey, placesOf, tickersAt, scopeOf, runView };
+  return { VERSION, makeFx, makeRateOn, mappingOf, bondsOf, build, run, ecbInfo, eurhufOf, deflatorOf, isWhole, viewKey, placesOf, tickersAt, scopeOf, runView, closuresOf, unitsAt, placed, withCosts, costsOf };
 });
 
 /* ---- src/app/liquidate-input.js ---- */
@@ -16166,7 +16879,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     function gain(s, b) {
       return {
         t: "Gain",
-        r: [money("Gain", s.gain, true), money("Price gain not yet realised", b.unrealized, true), money("Price gain realised", b.realized, true), money("Dividends after tax at the source", b.dividendsNet, true), money("Fees", -b.fees, true), b.simple !== null ? pct("Share of the capital", b.simple, true) : row("Share of the capital", "–")],
+        r: [money("Gain", s.gain, true), money("Price gain not yet realised", b.unrealized, true), money("Price gain realised", b.realized, true), money("Dividends after tax at the source", b.dividendsNet, true), money("Fees", -b.fees, true)].concat(b.charges ? [money("Broker costs", -b.charges, true)] : [], [b.simple !== null ? pct("Share of the capital", b.simple, true) : row("Share of the capital", "–")]),
         n: "Value at the end, minus the value at the start, minus the money you put in, plus the money you took out, plus dividends. Before Austrian tax.",
       };
     }
@@ -16211,8 +16924,10 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
           return { t: "Dividends", r: [money("Before tax at the source", b.dividendsGross), money("Withheld at the source", b.withheld), money("After tax at the source", b.dividendsNet, true)], n: "Counted on the day they were paid." };
         case "fees":
           return { t: "Fees", r: [money("Paid on purchases and sales", b.fees)], n: "They are part of the money you paid in and took out and they lower the gain once." };
+        case "charges":
+          return { t: "Broker costs", r: [money("Custody and account fees", b.charges)], n: "From the rules and payments of the card “Broker costs”. They count as money you put in that bought nothing, like a fee, so they lower the gain and both returns. Not deductible for the Austrian tax (§ 20 (2) EStG), so the Tax tab never sees them." };
         case "gain":
-          return { t: "Gain", r: [money("Price gain", b.priceGain, true), money("Fees", -b.fees, true), money("Dividends", b.dividendsNet, true), money("Gain", b.gain, true), money("Capital", b.capital), b.simple !== null ? pct("Share of the capital", b.simple, true) : row("Share of the capital", "–")], n: "The capital is the value at the start plus what you paid for purchases, fees included." };
+          return { t: "Gain", r: [money("Price gain", b.priceGain, true), money("Fees", -b.fees, true)].concat(b.charges ? [money("Broker costs", -b.charges, true)] : [], [money("Dividends", b.dividendsNet, true), money("Gain", b.gain, true), money("Capital", b.capital), b.simple !== null ? pct("Share of the capital", b.simple, true) : row("Share of the capital", "–")]), n: "The capital is the value at the start plus what you paid for purchases, fees included." };
         case "v0":
           return { t: "Value at the start", r: [row("Close of", F.date(b.from)), money("Value", b.valueStart)], n: b.valueStart > 0 ? "" : "Nothing was held yet." };
         case "bought":
@@ -19369,7 +20084,8 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  * AllBackup: one file that holds every book of the tracker, and the warning when the last such file is old and something changed
  * since (architecture 47.3).
  *
- * The file carries each book as the text of that book's OWN backup (Investments, Spending, Poker, filed tax years), so each book is
+ * The file carries each book as the text of that book's OWN backup (Investments, Spending, Poker, filed tax years, and since format 2 the
+ * broker costs, architecture 48.4), so each book is
  * restored later by its own reader with its own checks. A hash over the whole content refuses a file that was cut short or edited.
  * Pure functions, no browser APIs, no clock (the page passes the time). Not on the tax side: it never reads or changes a figure.
  */
@@ -19379,11 +20095,13 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Hash) {
   "use strict";
 
-  const VERSION = "allbackup-0.1.0";
+  const VERSION = "allbackup-0.2.0";
   const KIND = "austria-tracker-all-backup";
-  const FORMAT = 1;
-  const BOOKS = ["invest", "spend", "poker", "filed"];
-  const NAMES = { invest: "Investments", spend: "Spending", poker: "Poker", filed: "Filed tax years" };
+  const FORMAT = 2;
+  const BOOKS = ["invest", "spend", "poker", "filed", "costs"];
+  /** The books a file of an older format did not know: such a file reads with them left out (kept as they are). */
+  const SINCE = { costs: 2 };
+  const NAMES = { invest: "Investments", spend: "Spending", poker: "Poker", filed: "Filed tax years", costs: "Broker costs" };
   const DUE_DAYS = 7;
   const DAY_MS = 86400000;
 
@@ -19406,7 +20124,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       if (typeof t === "string" && t.length) out[b] = t;
       else missing.push(b);
     }
-    if (!Object.keys(out).length) return { ok: false, error: "None of the four books could be read, so there is nothing to back up." };
+    if (!Object.keys(out).length) return { ok: false, error: "None of the books could be read, so there is nothing to back up." };
     const file = { kind: KIND, format: FORMAT, savedAt: String(savedAt || ""), parts: out, missing, contentHash: hashOf(out, missing) };
     return { ok: true, text: JSON.stringify(file), missing };
   }
@@ -19452,7 +20170,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     }
     for (const m of p.missing) if (BOOKS.indexOf(m) < 0 || parts[m] !== undefined) return { ok: false, error: "The list of books left out of this backup is damaged." };
     if (!Object.keys(parts).length) return { ok: false, error: "The backup has no books in it." };
-    if (BOOKS.some((b) => parts[b] === undefined && p.missing.indexOf(b) < 0)) return { ok: false, error: "A book is neither in this backup nor named as left out, so the file is damaged." };
+    const known = (b) => !SINCE[b] || p.format >= SINCE[b];
+    for (const k of Object.keys(parts)) if (!known(k)) return { ok: false, error: "The backup holds a book its format does not know, so the file is damaged." };
+    if (BOOKS.some((b) => known(b) && parts[b] === undefined && p.missing.indexOf(b) < 0)) return { ok: false, error: "A book is neither in this backup nor named as left out, so the file is damaged." };
     let h = "";
     try {
       h = hashOf(parts, p.missing);
@@ -19460,7 +20180,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       return { ok: false, error: "The data inside the backup could not be checked." };
     }
     if (h !== p.contentHash) return { ok: false, error: "The check code of this backup does not match its data. The file was changed or damaged, so nothing is restored." };
-    return { ok: true, savedAt: typeof p.savedAt === "string" ? p.savedAt : "", parts, missing: p.missing.slice() };
+    // a book the file's format did not know yet counts as left out (kept as it is)
+    const missing = p.missing.slice().concat(BOOKS.filter((b) => !known(b)));
+    return { ok: true, savedAt: typeof p.savedAt === "string" ? p.savedAt : "", parts, missing };
   }
 
   /** The fingerprint of a book (any JSON-like value; null for none). */
@@ -22520,12 +23242,16 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  *     years: { "YYYY": { expenses: [{ name, amt }], expSum, rake: [{ site, rake, rb }] } },
  *     sites: { <name>: { cur } },
  *     imports: [{ on, file, part, months }],
- *     typed: { "YYYY-MM": { bal?: { sites, rates }, inc?: { items: [{ name, amt, cur? }], cost, table, eur, hours, hands }, on, note? } } }
+ *     typed: { "YYYY-MM": { bal?: { sites, rates }, inc?: { items: [{ name, amt, cur? }], cost, table, eur, hours, hands }, on, note? } },
+ *     links: { <rakeback or promotion line name>: <site name> | "" } }
  * Every amount is an exact decimal text as the workbook had it (or as he typed it).
  *
  * Format 2 (architecture 44.3): the part `typed` holds the months he typed in or corrected in the page, kept apart from the imports. A typed
  * part (balances or income) takes the place of the imported part of the same month; a part he did not type falls back to the import.
  * `months` keeps the imports exactly as they were. Format 1 books and backups (no `typed`) still read.
+ *
+ * Format 3 (architecture 48.5): `links` ties each rakeback or promotion line (by its name) to a site of the balances, as he chose it ("" = not tied
+ * to a site); a line he did not choose for gets a proposal from its name (PokerStats.proposeLink). Formats 1 and 2 read with no links.
  *
  * The unit of replacement is (workbook part, month): a balances file replaces the balances of the months it holds, an income file the
  * income of its months and the lists of its years. Every other month stays as it was; the same file twice changes nothing.
@@ -22538,9 +23264,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Dec) {
   "use strict";
 
-  const VERSION = "pokerbook-0.3.0";
+  const VERSION = "pokerbook-0.4.0";
   const KIND = "austria-tracker-poker";
-  const FORMAT = 2;
+  const FORMAT = 3;
   const BACKUP_KIND = "austria-tracker-backup";
   const BOOK = "poker";
   const CURS = ["USD", "EUR", "GBP", "HUF"];
@@ -22557,7 +23283,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
   function empty() {
-    return { kind: KIND, format: FORMAT, base: "USD", months: {}, years: {}, sites: {}, imports: [], typed: {} };
+    return { kind: KIND, format: FORMAT, base: "USD", months: {}, years: {}, sites: {}, imports: [], typed: {}, links: {} };
   }
 
   // ---------------------------------------------------------------- checking a stored book
@@ -22669,6 +23395,14 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     for (const [m, r] of Object.entries(out.months).concat(Object.entries(out.typed))) {
       const b = r.bal;
       if (b) for (const s of b.sites) if (!out.sites[s.name]) return { ok: false, error: "The site '" + s.name.slice(0, 40) + "' of " + m + " has no currency in the Poker book." };
+    }
+    if (has(p, "links")) {
+      if (!isObj(p.links)) return { ok: false, error: "The sites of the rakeback lines in the Poker book are damaged." };
+      for (const k of Object.keys(p.links).sort()) {
+        const v = p.links[k];
+        if (!okName(k) || typeof v !== "string" || (v !== "" && !okName(v))) return { ok: false, error: "The sites of the rakeback lines in the Poker book are damaged." };
+        out.links[k] = v;
+      }
     }
     if (Array.isArray(p.imports))
       out.imports = p.imports
@@ -22996,7 +23730,21 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return { ok: true, book: n.book, savedAt: typeof p.savedAt === "string" ? p.savedAt : "" };
   }
 
-  return { VERSION, KIND, FORMAT, BOOK, BACKUP_KIND, CURS, empty, normalize, plan, apply, siteProposals, removePart, count, toBackup, fromBackup, typedNumber, setTyped, dropTyped };
+  /**
+   * The book with the site of a rakeback or promotion line chosen (architecture 48.5): site a site name, "" for "not tied to a site", or null to drop
+   * his choice (the proposal counts again). { ok, book } or { ok: false, error }. The book handed in is not changed.
+   */
+  function setLink(book, name, site) {
+    if (!okName(name)) return { ok: false, error: "That line has no usable name." };
+    if (site !== null && site !== "" && !okName(site)) return { ok: false, error: "Choose a site from the list." };
+    const b = JSON.parse(JSON.stringify(book));
+    b.links = isObj(b.links) ? b.links : {};
+    if (site === null) delete b.links[name];
+    else b.links[name] = site;
+    return normalize(b);
+  }
+
+  return { VERSION, KIND, FORMAT, BOOK, BACKUP_KIND, CURS, empty, normalize, plan, apply, siteProposals, removePart, count, toBackup, fromBackup, typedNumber, setTyped, dropTyped, setLink };
 });
 
 /* ---- src/poker/stats.js ---- */
@@ -23029,7 +23777,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Dec) {
   "use strict";
 
-  const VERSION = "pokerstats-0.4.0";
+  const VERSION = "pokerstats-0.5.0";
   const DP = 6;
   const Z = Dec.mk(0n, 0);
   const ONE = Dec.mk(1n, 0);
@@ -23577,6 +24325,99 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     };
   }
 
+  // ---------------------------------------------------------------- rakeback per site (architecture 48.5)
+
+  // words that name a kind of money, not a site: they never tie a line to a site
+  const STOP = new Set(["rakeback", "rake", "back", "promo", "promos", "promotion", "promotions", "bonus", "bonuses", "cashback", "cash", "race", "races", "leaderboard", "reward", "rewards", "chest", "chests", "points", "point", "vip", "the", "and", "for", "poker", "hunt", "card", "cards", "live", "event", "events", "freeroll", "deal", "weekly", "monthly"]);
+  const compact = (t) => String(t).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g, "");
+  const words = (t) => String(t).toLowerCase().normalize("NFKD").split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w));
+
+  /**
+   * The site a rakeback or promotion line probably belongs to, from its name: the ONE site whose name (letters and digits, lower case) is inside the
+   * line's name, or contains a word of the line's name of three or more letters that does not name a kind of money ("rakeback", "promo", ...).
+   * Several sites or none: "" (nothing is guessed; he chooses).
+   */
+  function proposeLink(name, siteNames) {
+    const k = compact(name);
+    const ws = words(name);
+    const hits = (siteNames || []).filter((sn) => {
+      const sk = compact(sn);
+      if (sk.length < 3) return false;
+      return k.indexOf(sk) >= 0 || ws.some((w) => sk.indexOf(w) >= 0);
+    });
+    return hits.length === 1 ? hits[0] : "";
+  }
+
+  /**
+   * Every rakeback or promotion line name of the rows, with the site it counts for: [{ name, site, chosen, proposed, total }] (chosen: his choice in
+   * book.links; otherwise the proposal; total: the sum in the currency shown, exact text), largest first. sites: the site names of the book.
+   */
+  function linkList(book, rs) {
+    const siteNames = Object.keys((book && book.sites) || {}).sort();
+    const links = (book && book.links) || {};
+    const tot = new Map();
+    for (const r of rs) for (const it of r.items) tot.set(it.name, Dec.add(tot.get(it.name) || Z, P(it.value)));
+    return Array.from(tot.keys())
+      .map((name) => {
+        const chosen = Object.prototype.hasOwnProperty.call(links, name);
+        const proposed = proposeLink(name, siteNames);
+        const site = chosen ? links[name] : proposed;
+        return { name, site: siteNames.indexOf(site) >= 0 ? site : "", chosen, proposed, total: txt(tot.get(name)) };
+      })
+      .sort((a, b) => f(P(b.total)) - f(P(a.total)) || (a.name < b.name ? -1 : 1));
+  }
+
+  /**
+   * Table result, rakeback and promotions, and both together, per site of a period (exact texts in the currency shown): { sites: [{ name, table,
+   * extra, both }] (by both, largest first), untied: { total, lines: [{ name, total }] }, table, extra, both }. A site that only has rakeback
+   * tied to it is listed too (table "0"). The sums are exact: Σ sites.both + untied.total = table + extra of the period.
+   */
+  function siteSplit(book, rs) {
+    const list = linkList(book, rs);
+    const siteOf = new Map(list.map((x) => [x.name, x.site]));
+    const map = new Map();
+    const get = (n) => {
+      if (!map.has(n)) map.set(n, { name: n, table: Z, extra: Z });
+      return map.get(n);
+    };
+    let table = Z;
+    let extra = Z;
+    for (const r of rs) {
+      for (const s of r.sites) {
+        get(s.name).table = Dec.add(get(s.name).table, P(s.netShown));
+        table = Dec.add(table, P(s.netShown));
+      }
+      // a month from the income workbook alone has no sites: its table result is not tied to a site
+      if (!r.sites.length) table = Dec.add(table, P(r.table));
+      for (const it of r.items) {
+        extra = Dec.add(extra, P(it.value));
+        const site = siteOf.get(it.name) || "";
+        if (site) get(site).extra = Dec.add(get(site).extra, P(it.value));
+      }
+    }
+    let tiedTable = Z;
+    let tiedExtra = Z;
+    const sites = Array.from(map.values()).map((x) => {
+      tiedTable = Dec.add(tiedTable, x.table);
+      tiedExtra = Dec.add(tiedExtra, x.extra);
+      return { name: x.name, table: txt(x.table), extra: txt(x.extra), both: txt(Dec.add(x.table, x.extra)) };
+    }).sort((a, b) => f(P(b.both)) - f(P(a.both)) || (a.name < b.name ? -1 : 1));
+    const untiedLines = list.filter((x) => !x.site).map((x) => {
+      let t = Z;
+      for (const r of rs) for (const it of r.items) if (it.name === x.name) t = Dec.add(t, P(it.value));
+      return { name: x.name, total: txt(t) };
+    });
+    const untiedTable = Dec.sub(table, tiedTable);
+    return {
+      sites,
+      untied: { total: txt(Dec.sub(extra, tiedExtra)), table: txt(untiedTable), lines: untiedLines },
+      table: txt(table),
+      extra: txt(extra),
+      both: txt(Dec.add(table, extra)),
+      links: list,
+    };
+  }
+
   /** Everything of one period in one call (the screens use this). */
   function view(book, cur, from, to, R) {
     const all = rows(book, cur, R);
@@ -23611,7 +24452,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return { months: ms, years: [...new Set(ms.map((m) => m.slice(0, 4)))].sort(), first: ms[0] || "", last: ms[ms.length - 1] || "" };
   }
 
-  return { VERSION, DP, record, monthsOf, rateOf, conv, netOf, rows, period, checks, totals, byYear, variance, ruin, downswings, streaks, sites, siteBalances, extras, view, span, phi };
+  return { VERSION, DP, record, monthsOf, rateOf, conv, netOf, rows, period, checks, totals, byYear, variance, ruin, downswings, streaks, sites, siteBalances, extras, view, span, phi, proposeLink, linkList, siteSplit };
 });
 
 /* ---- src/poker/insights.js ---- */
@@ -23972,6 +24813,8 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       const solver = Math.round(per * 12 * 0.5);
       book.years[y2] = { expenses: [{ name: "Tracker licence", amt: "-" + tracker }, { name: "Solver", amt: "-" + solver }, { name: "Coaching", amt: "-" + (per * 12 - tracker - solver) }], expSum: "-" + per * 12 };
     }
+    // the sites of some rakeback lines, as he would choose them (architecture 48.5); "Card hunt A", "Promotion D" and "Live event" are left untied
+    book.links = { "Rakeback A": "Site A $", "Points C": "Site C €", "Leaderboard C": "Site C €", "Rakeback B": "Site B" };
     const n = PokerBook.normalize(book);
     if (!n.ok) throw new Error("the Poker demo does not check out: " + n.error);
     return { book: n.book };
@@ -31353,6 +32196,227 @@ const RealUI = (function () {
   return { create, PREF_KEY, MODES };
 })();
 
+/* ---- src/app/ui-brokercosts.js ---- */
+/*
+ * "Broker costs" on the Performance tab (browser only; architecture section 48.4).
+ *
+ * The custody and account fees of each account, as rules with the day each starts (no fee, a fixed amount, a percent of the value) and as the payments
+ * he really made; what they came to, year by year and account by account, in a coloured table and a chart. The figures come from BrokerCosts (the
+ * rules) and PerfInput.costsOf (the charges in euro); the model of the Performance tab already counts them. This file only draws and collects what is
+ * typed. The book is kept apart from every other book (key "costs"), with its own backup; the tax never sees it. Text is put in with textContent.
+ *
+ * host: { mode(), costs(), costsReady(), costsProblem(), saveCosts(book) → { ok, durable, text }, download(name, text) → { ok, text },
+ *         places() → [{ name, sub }] (the accounts of the views by place, closed TBSZ and receiving places too), charges(m) → PerfInput.costsOf of the
+ *         whole model, today(), refresh() }
+ */
+const BrokerCostsUI = (function () {
+  "use strict";
+
+  const { el, listItem } = Dom;
+  const M = Model;
+  const C = Charts;
+  const BC = BrokerCosts;
+  const fd = M.fmtDate;
+  const money = (x) => (Number.isFinite(x) ? M.fmtMoney(x.toFixed(2)) : "–");
+  const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
+  const EVERY_OPTS = [["M", "every month"], ["Q", "every quarter"], ["H", "every half year"], ["Y", "every year"]];
+  const KIND_OPTS = [["FIXED", "A fixed amount"], ["PERCENT", "A percent of the value"], ["NONE", "No fee (from this day on)"]];
+
+  function heat(x, max) {
+    if (!(x > 0) || !(max > 0)) return "hm-0";
+    return "hm-l" + Math.min(5, Math.max(1, Math.ceil((x / max) * 5)));
+  }
+
+  function create(host) {
+    const st = { form: null, msg: null, restore: null, showAll: {} };
+    const isDemo = () => host.mode() === "demo";
+    const book = () => host.costs() || BC.empty();
+    const blankRule = (place) => ({ what: "rule", place, i: null, from: "", kind: "FIXED", amount: "", cur: "EUR", every: "Q", pct: "", min: "", minCur: "EUR" });
+    const blankPay = (place) => ({ what: "payment", place, i: null, date: host.today(), amount: "", cur: "EUR", oneOff: false, note: "" });
+
+    async function save(r, done) {
+      if (!r.ok) {
+        st.msg = { kind: "bad", text: r.error };
+        return host.refresh();
+      }
+      const x = await host.saveCosts(r.book);
+      st.msg = x.ok ? { kind: "ok", text: done + (x.durable ? "" : " (kept in this page only: this browser did not keep it)") } : { kind: "bad", text: "NOT SAVED: " + (x.text || "the browser refused") };
+      if (x.ok) st.form = null;
+      host.refresh();
+    }
+
+    function submit() {
+      const f = st.form;
+      if (!f) return;
+      if (f.what === "rule") return save(BC.setRule(book(), f.place, f.i, { from: f.from.trim(), kind: f.kind, amount: f.amount, cur: f.cur, every: f.every, pct: f.pct, min: f.min, minCur: f.minCur }), f.i === null ? "Rule added." : "Rule changed.");
+      return save(BC.setPayment(book(), f.place, f.i, { date: f.date.trim(), amount: f.amount, cur: f.cur, oneOff: f.oneOff, note: f.note }), f.i === null ? "Payment added." : "Payment changed.");
+    }
+
+    // ------------------------------------------------------------ pieces
+
+    const field = (label, id, input) => el("div", { class: "field" }, el("label", { for: id, text: label }), input);
+    const set = (k) => (e) => {
+      st.form[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+    };
+    const select = (id, opts, value, onchange) => el("select", { id, "data-key": id, onchange }, opts.map((o) => el("option", { value: o[0], text: o[1], selected: o[0] === value })));
+    const text = (id, value, k, extra) => el("input", Object.assign({ id, type: "text", "data-key": id, value, autocomplete: "off", spellcheck: "false", oninput: set(k) }, extra || {}));
+
+    function formNode(placeOpts) {
+      const f = st.form;
+      const kids = [];
+      if (f.what === "rule") {
+        kids.push(field("Account", "bc-place", select("bc-place", placeOpts, f.place, (e) => { st.form.place = e.target.value; })));
+        kids.push(field("From the day (empty: from the start)", "bc-from", text("bc-from", f.from, "from", { placeholder: "YYYY-MM-DD", maxlength: 10 })));
+        kids.push(field("What is charged", "bc-kind", select("bc-kind", KIND_OPTS, f.kind, (e) => { st.form.kind = e.target.value; host.refresh(); })));
+        if (f.kind === "FIXED") {
+          kids.push(field("Amount", "bc-amount", text("bc-amount", f.amount, "amount", { inputmode: "decimal", maxlength: 20 })));
+          kids.push(field("Currency", "bc-cur", select("bc-cur", BC.CURS.map((c) => [c, c]), f.cur, set("cur"))));
+        }
+        if (f.kind === "PERCENT") {
+          kids.push(field("Percent a year", "bc-pct", text("bc-pct", f.pct, "pct", { inputmode: "decimal", maxlength: 12, placeholder: "for example 0.2" })));
+          kids.push(field("At least per charge (optional)", "bc-min", text("bc-min", f.min, "min", { inputmode: "decimal", maxlength: 20 })));
+          kids.push(field("Currency of the minimum", "bc-mincur", select("bc-mincur", BC.CURS.map((c) => [c, c]), f.minCur, set("minCur"))));
+        }
+        if (f.kind !== "NONE") kids.push(field("Charged", "bc-every", select("bc-every", EVERY_OPTS, f.every, set("every"))));
+      } else {
+        kids.push(field("Account", "bc-place", select("bc-place", placeOpts, f.place, (e) => { st.form.place = e.target.value; })));
+        kids.push(field("Day paid", "bc-date", text("bc-date", f.date, "date", { placeholder: "YYYY-MM-DD", maxlength: 10 })));
+        kids.push(field("Amount", "bc-amount", text("bc-amount", f.amount, "amount", { inputmode: "decimal", maxlength: 20 })));
+        kids.push(field("Currency", "bc-cur", select("bc-cur", BC.CURS.map((c) => [c, c]), f.cur, set("cur"))));
+        kids.push(field("Note (optional)", "bc-note", text("bc-note", f.note, "note", { maxlength: 120 })));
+        kids.push(el("label", { class: "tick-row" }, el("input", { type: "checkbox", "data-key": "bc-oneoff", checked: f.oneOff, onchange: set("oneOff") }), el("span", { text: " One-off (a transfer or closing fee): on top of the rule, not in place of it" })));
+      }
+      return el("div", { class: "bc-form", "data-k": "bc-form" },
+        el("h3", { class: "sub-head", text: (f.i === null ? "Add a " : "Change the ") + (f.what === "rule" ? "rule" : "payment") }),
+        el("div", { class: "fields" }, kids),
+        el("p", { class: "note", text: f.what === "rule" ? "A rule holds from its day until the next rule of the account. Its fee falls on the last day of each month, quarter, half year or year while the account holds something; a percent is of the account's value on that day. To end a fee, add “No fee” from the day it stopped." : "A payment counts on its day. Unless it is one-off, it takes the place of the rule's fee for the period it falls in, so a fee is never counted twice." }),
+        el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn primary", "data-key": "bc-save", text: "Save", onclick: submit }), el("button", { type: "button", class: "btn", "data-key": "bc-cancel", text: "Cancel", onclick: () => { st.form = null; st.msg = null; host.refresh(); } })));
+    }
+
+    function placeBlock(name, p, total, sub) {
+      const all = st.showAll[name] === true;
+      const pays = p.payments.map((x, i) => ({ x, i })).reverse();
+      const shown = all ? pays : pays.slice(0, 6);
+      return el("div", { class: "bc-place", "data-k": "bc-p:" + name },
+        el("div", { class: "e-top" }, el("span", { class: "e-cat", text: name }), el("span", { class: "e-amt num tone-cost", text: total > 0 ? money(total) + " in all" : "nothing charged yet" })),
+        sub ? el("div", { class: "e-meta" }, el("span", { text: sub })) : null,
+        p.rules.length ? el("ul", { class: "list bc-rules", "aria-label": "The rules of " + name }, p.rules.map((r, i) => el("li", { class: "bc-row", "data-k": "bc-r:" + name + ":" + i },
+          el("span", { class: "bc-when", text: r.from ? "From " + fd(r.from) : "From the start" }), el("span", { class: "bc-what" + (r.kind === "NONE" ? " muted" : ""), text: BC.ruleText(r) }),
+          isDemo() ? null : el("span", { class: "btn-row tight" }, el("button", { type: "button", class: "btn small", "data-key": "bc-r-edit:" + name + ":" + i, text: "Change", onclick: () => { st.form = Object.assign(blankRule(name), r, { what: "rule", place: name, i, min: r.min || "", minCur: r.minCur || "EUR", cur: r.cur || "EUR", every: r.every || "Q" }); st.msg = null; host.refresh(); } }),
+            el("button", { type: "button", class: "btn small", "data-key": "bc-r-del:" + name + ":" + i, text: "Remove", onclick: () => save(BC.remove(book(), name, "rule", i), "Rule removed.") }))))) : null,
+        p.payments.length ? el("ul", { class: "list bc-pays", "aria-label": "The payments of " + name }, shown.map(({ x, i }) => el("li", { class: "bc-row", "data-k": "bc-y:" + name + ":" + i },
+          el("span", { class: "bc-when", text: fd(x.date) }), el("span", { class: "bc-what", text: x.amount + " " + x.cur + (x.oneOff ? " · one-off" : " · paid") + (x.note ? " · " + x.note : "") }),
+          isDemo() ? null : el("span", { class: "btn-row tight" }, el("button", { type: "button", class: "btn small", "data-key": "bc-y-edit:" + name + ":" + i, text: "Change", onclick: () => { st.form = Object.assign(blankPay(name), x, { what: "payment", place: name, i }); st.msg = null; host.refresh(); } }),
+            el("button", { type: "button", class: "btn small", "data-key": "bc-y-del:" + name + ":" + i, text: "Remove", onclick: () => save(BC.remove(book(), name, "payment", i), "Payment removed.") }))))) : null,
+        pays.length > 6 ? el("button", { type: "button", class: "btn small", "data-key": "bc-more:" + name, text: all ? "Show the latest 6" : "Show all " + pays.length + " payments", onclick: () => { st.showAll[name] = !all; host.refresh(); } }) : null);
+    }
+
+    /** The charges of the whole model, by year and account. */
+    function chargesOf(m) {
+      const rs = m && m.ok ? host.charges(m) : [];
+      const list = [];
+      const noRate = [];
+      let replaced = 0;
+      for (const r of rs) {
+        for (const c of r.charges) list.push(c);
+        for (const n of r.noRate) noRate.push(Object.assign({ place: r.place }, n));
+        replaced += r.replaced;
+      }
+      return { list, noRate, replaced, by: BC.byYear(list) };
+    }
+
+    /** One line for the shut card. */
+    function glance(m, s) {
+      const n = BC.count(book());
+      if (!n.places) return "none recorded";
+      return (s && s.charges > 0 ? money(s.charges) + " in this time-frame · " : "") + plural(n.places, "account") + " · " + plural(n.rules, "rule") + " · " + plural(n.payments, "payment");
+    }
+
+    function yearTable(by) {
+      const years = by.years;
+      const max = Math.max.apply(null, [0].concat(...by.places.map((p) => years.map((y) => by.cell(p, y)))));
+      const maxT = Math.max.apply(null, [0].concat(years.map((y) => by.year(y))));
+      const cellOf = (x, mx, k, tot) => el("td", { class: "r num tc" }, el("span", { class: "hc" + (tot ? " tot " : " ") + heat(x, mx), "data-k": k, text: x > 0 ? money(x) : "–" }));
+      const head = el("tr", {}, [el("th", { scope: "col", text: "Account" })].concat(years.map((y) => el("th", { scope: "col", class: "r", text: y })), [el("th", { scope: "col", class: "r", text: "All years" })]));
+      const body = by.places.map((p) => el("tr", { "data-k": "bc-t:" + p }, [el("th", { scope: "row", text: p })].concat(years.map((y) => cellOf(by.cell(p, y), max, "bc-c:" + p + ":" + y)), [cellOf(by.place(p), 0, "bc-c:" + p + ":all", true)])));
+      body.push(el("tr", { class: "total", "data-k": "bc-t:total" }, [el("th", { scope: "row", text: "All accounts" })].concat(years.map((y) => cellOf(by.year(y), maxT, "bc-c:total:" + y, true)), [cellOf(by.total, 0, "bc-c:total:all", true)])));
+      return el("div", { class: "tbl-wrap", "data-k": "bc-table-wrap" }, el("table", { class: "tbl mtable bc-table" }, el("caption", { class: "sr-only", text: "Broker costs by account and year, in euro" }), el("thead", {}, head), el("tbody", {}, body)));
+    }
+
+    function chart(by) {
+      const series = by.places.map((p, k) => ({ id: "bc" + k, name: p, color: "var(--c-sec-" + ((k % 12) + 1) + ")", values: by.years.map((y) => by.cell(p, y)), texts: by.years.map((y) => money(by.cell(p, y))) }));
+      return C.bars({ categories: by.years, series, mode: "stacked", legend: series.length > 1, toggle: series.length > 1, key: "bc-years", skipZero: true, totalTexts: by.years.map((y) => money(by.year(y))), format: (v) => M.fmtMoney(String(Math.round(v))), height: 200, ariaLabel: "Broker costs per year, stacked by account, in euro" });
+    }
+
+    /** The body of the card. m: the whole model of the tab (nominal), s: the stats of the time-frame. */
+    function body(m, s) {
+      const kids = [];
+      kids.push(el("p", { class: "note", text: "The custody and account fees of your brokers. They count as money you put in that bought nothing, like a fee, so they lower the gain and both returns on this tab (the line “Broker costs” in “Where the result came from”). The tax never sees them: they are not deductible from capital income in Austria, also not under the normal tax scale (§ 20 (2) EStG)." }));
+      if (!host.costsReady()) return kids.concat([el("p", { class: "note", text: "Reading what this browser saved …" })]);
+      const problem = host.costsProblem();
+      if (problem) kids.push(el("div", { class: "banner bad", "data-k": "bc-problem" }, el("strong", { text: "The broker costs saved in this browser could not be read" }), el("span", { text: problem + " Restore them from a backup below." })));
+      if (st.msg) kids.push(el("div", { class: "banner " + st.msg.kind, "data-k": "bc-msg", role: "status" }, el("strong", { text: st.msg.kind === "ok" ? "Done" : "Not done" }), el("span", { text: st.msg.text })));
+      const b = book();
+      const places = host.places();
+      const known = new Map(places.map((p) => [p.name, p]));
+      const names = Array.from(new Set(places.map((p) => p.name).concat(BC.placesOf(b))));
+      const placeOpts = names.map((n) => [n, n + (known.has(n) && known.get(n).sub ? " · " + known.get(n).sub : known.has(n) ? "" : " · not in your data now")]);
+      const ch = chargesOf(m);
+      if (ch.list.length) {
+        kids.push(el("h3", { class: "sub-head", text: "What they came to" }));
+        kids.push(chart(ch.by));
+        kids.push(yearTable(ch.by));
+        kids.push(el("p", { class: "note", text: "In euro at the ECB rate of each day. The darker a cell, the larger the cost. A year that is still running holds the fees charged so far." + (ch.replaced ? " " + plural(ch.replaced, "fee of a rule was", "fees of a rule were") + " replaced by a payment you typed." : "") }));
+      }
+      if (ch.noRate.length) kids.push(el("ul", { class: "list", "data-k": "bc-norate" }, listItem("warn", plural(ch.noRate.length, "fee") + " in a currency without an ECB rate on its day (first " + ch.noRate[0].cur + " on " + fd(ch.noRate[0].date) + ", " + ch.noRate[0].place + ") " + (ch.noRate.length === 1 ? "is" : "are") + " left out. Load the ECB file of that currency on the Data tab.")));
+      const ps = BC.placesOf(b);
+      if (ps.length) {
+        kids.push(el("h3", { class: "sub-head", text: "Your rules and payments" }));
+        for (const n of ps) kids.push(placeBlock(n, b.places[n], ch.by.place(n), known.has(n) ? known.get(n).sub : "not in your data now"));
+      } else kids.push(el("p", { class: "note", "data-k": "bc-none", text: "Nothing recorded yet. Add a rule for each account that charges a fee (and “No fee” from the day a fee stopped), or type the payments from your statements." }));
+      if (!isDemo() && !problem) {
+        if (st.form) kids.push(formNode(placeOpts));
+        else if (names.length) kids.push(el("div", { class: "btn-row" },
+          el("button", { type: "button", class: "btn primary", "data-key": "bc-add-rule", text: "Add a rule", onclick: () => { st.form = blankRule(names[0]); st.msg = null; host.refresh(); } }),
+          el("button", { type: "button", class: "btn", "data-key": "bc-add-pay", text: "Add a payment", onclick: () => { st.form = blankPay(names[0]); st.msg = null; host.refresh(); } })));
+      }
+      // the backup of this book alone
+      if (!isDemo()) {
+        kids.push(el("h3", { class: "sub-head", text: "Backup of the broker costs" }));
+        kids.push(el("p", { class: "note", text: "“Back up everything” on the Data tab already holds them. This file holds the broker costs alone." }));
+        kids.push(el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn", "data-key": "bc-download", text: "Download (.json)", onclick: async () => {
+          const r = await host.download("austria-tracker-broker-costs-" + host.today() + ".json", BC.toBackup(b, new Date().toISOString()));
+          st.msg = r && r.ok ? { kind: "ok", text: "The backup was handed to your device." } : { kind: "bad", text: (r && r.text) || "The file was not handed over." };
+          host.refresh();
+        } })));
+        kids.push(el("div", { class: "field wide", style: "grid-template-columns:minmax(0,1fr)" }, el("label", { for: "bc-file", text: "Restore the broker costs from a file" }), el("input", { id: "bc-file", type: "file", style: "max-width:100%;width:100%", accept: ".json,application/json", "data-key": "bc-file", onchange: async (e) => {
+          const f = e.target.files && e.target.files[0];
+          let t = null;
+          try {
+            t = f ? await f.text() : null;
+          } catch (er) {
+            t = null;
+          }
+          const r = t === null ? { ok: false, error: "The file could not be read." } : BC.fromBackup(t);
+          st.restore = r.ok ? r : null;
+          st.msg = r.ok ? null : { kind: "bad", text: r.error };
+          host.refresh();
+        } })));
+        if (st.restore) {
+          const c = BC.count(st.restore.book);
+          kids.push(el("div", { class: "banner", "data-k": "bc-restore-preview" }, el("strong", { text: "Check before you restore" }), el("span", { text: plural(c.places, "account") + ", " + plural(c.rules, "rule") + ", " + plural(c.payments, "payment") + (st.restore.savedAt ? ", made " + st.restore.savedAt.slice(0, 10) : "") + ". This replaces the broker costs this browser holds now." }),
+            el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn primary", "data-key": "bc-restore", text: "Restore", onclick: () => { const r = st.restore; st.restore = null; save({ ok: true, book: r.book }, "Restored."); } }), el("button", { type: "button", class: "btn", "data-key": "bc-restore-cancel", text: "Cancel", onclick: () => { st.restore = null; host.refresh(); } }))));
+        }
+      }
+      return kids;
+    }
+
+    return { body, glance, state: st };
+  }
+
+  return { create };
+})();
+
 /* ---- src/app/ui-perf.js ---- */
 /*
  * The Performance tab (browser only).
@@ -31637,19 +32701,22 @@ const PerfUI = (function () {
     const modelKey = (d) => host.today() + "|" + JSON.stringify(PerfInput.mappingOf(d)) + "|" + JSON.stringify(Object.keys(d.files.ecb).sort().map((c) => [c, d.files.ecb[c].hash])) + "|" + st.unpriced;
     const optionsNow = () => ({ unpriced: st.unpriced ? "trade" : "exclude" });
 
-    let memo = { conv: null, book: null, key: "", model: null };
-    /** The model of the whole portfolio in the euros of each day (nominal). */
+    // the broker costs (architecture 48.4): a book of their own, read here; null before it is loaded
+    const costsNow = () => (host.costs ? host.costs() : null);
+    let memo = { conv: null, book: null, costs: null, key: "", model: null };
+    /** The model of the whole portfolio in the euros of each day (nominal), broker costs included. */
     function nominalModel() {
       const conv = cv();
       const d = doc();
       const key = modelKey(d);
-      if (memo.conv === conv && memo.book === st.book && memo.key === key) return memo.model;
-      const m = PerfInput.run({ doc: d, conv, book: st.book, today: host.today(), options: optionsNow() });
-      memo = { conv, book: st.book, key, model: m };
+      const costs = costsNow();
+      if (memo.conv === conv && memo.book === st.book && memo.costs === costs && memo.key === key) return memo.model;
+      const m = PerfInput.run({ doc: d, conv, book: st.book, today: host.today(), options: optionsNow(), costs });
+      memo = { conv, book: st.book, costs, key, model: m };
       return m;
     }
 
-    let rmemo = { conv: null, book: null, key: "", model: null };
+    let rmemo = { conv: null, book: null, costs: null, key: "", model: null };
     /** The model of the whole portfolio in today's euros (real), or null when real figures are not shown (the choice is nominal, or they are not possible). */
     function realModel() {
       const f = real.deflate();
@@ -31657,9 +32724,10 @@ const PerfUI = (function () {
       const conv = cv();
       const d = doc();
       const key = modelKey(d) + "|" + real.key();
-      if (rmemo.conv === conv && rmemo.book === st.book && rmemo.key === key) return rmemo.model;
-      const m = PerfInput.run({ doc: d, conv, book: st.book, today: host.today(), options: optionsNow(), deflate: f });
-      rmemo = { conv, book: st.book, key, model: m };
+      const costs = costsNow();
+      if (rmemo.conv === conv && rmemo.book === st.book && rmemo.costs === costs && rmemo.key === key) return rmemo.model;
+      const m = PerfInput.run({ doc: d, conv, book: st.book, today: host.today(), options: optionsNow(), deflate: f, costs });
+      rmemo = { conv, book: st.book, costs, key, model: m };
       return m;
     }
 
@@ -31699,7 +32767,7 @@ const PerfUI = (function () {
       const key = PerfInput.viewKey(sel);
       if (!box.map.has(key)) {
         if (box.map.size > 200) box.map.clear();
-        box.map.set(key, PerfInput.runView({ doc: doc(), conv, book: st.book, today: host.today(), options: optionsNow(), base, sel, deflate: asReal ? real.deflate() : undefined }));
+        box.map.set(key, PerfInput.runView({ doc: doc(), conv, book: st.book, today: host.today(), options: optionsNow(), base, sel, deflate: asReal ? real.deflate() : undefined, costs: costsNow() }));
       }
       return box.map.get(key);
     }
@@ -31708,7 +32776,9 @@ const PerfUI = (function () {
     /** "Your history" for the whole portfolio, "This view's history" for a view: the first words of what a time-frame that is out of reach says. */
     const histOf = () => (isWhole() ? "Your history" : "This view's history");
     const kindText = (a) => (a.kind === "TBSZ" ? "TBSZ" + (a.year ? " 20" + a.year : "") : a.kind ? "regular" : "");
-    const accountLabel = (a) => [a.name, kindText(a), a.currency].filter(Boolean).join(" · ");
+    // a closed TBSZ account and the place its holdings went to (architecture 48.3)
+    const closeText = (a) => (a.closed ? "closed " + M.fmtDate(a.closed) : a.since ? "since " + M.fmtDate(a.since) : "");
+    const accountLabel = (a) => [a.name, kindText(a), a.currency, closeText(a)].filter(Boolean).join(" · ");
 
     function windowOf(m) {
       let w = Perf.resolve(m, st.win === "CUSTOM" ? { from: st.from || m.start, to: st.to || m.end } : st.win);
@@ -32058,6 +33128,8 @@ const PerfUI = (function () {
         { k: "div", label: "Dividends", sub: "after tax withheld at the source (before: " + money(b.dividendsGross) + (b.withheld ? ", tax " + money(b.withheld) : "") + ")", v: b.dividendsNet },
         { k: "fees", label: "Fees", sub: "paid on purchases and sales", v: -b.fees },
       ];
+      // broker costs (architecture 48.4): only when the time-frame has any, so that the card is as before without them
+      if (b.charges > 0) gainRows.push({ k: "charges", label: "Broker costs", sub: "custody and account fees (card “Broker costs”)", v: -b.charges });
       const lo = Math.min.apply(null, gainRows.map((r) => r.v));
       const hi = Math.max.apply(null, gainRows.map((r) => r.v));
       const valueRows = [
@@ -32216,6 +33288,90 @@ const PerfUI = (function () {
       return el("section", { class: "card", "data-k": "pf-sec" }, el("div", { class: "card-head" }, el("h2", { text: real.tag("Securities") }), el("span", { class: "sub", text: "same time-frame · hover a name for its ISIN and Yahoo ticker · press a name to look at that security alone" })), gainChart ? el("div", { class: "stack", "data-k": "pf-contrib" }, el("h3", { text: "Gain by security" }), gainChart, rows.length > big.length ? el("p", { class: "note", text: "The " + big.length + " with the largest gain or loss. All of them are listed below." }) : null) : null, el("div", { class: "sec-table" }, table), list, el("p", { class: "note", text: "The return of a security is its own time-weighted return over the time-frame, from the day you bought it if that was later. A sold security shows what it earned while you held it." }));
     }
 
+    // ------------------------------------------------------------ folding cards (architecture 48.8)
+
+    const folds = host.perfFolds || null;
+    const foldSeen = new Map(); // the folding cards on the screen now, and whether each is open (for the bar above them)
+    const foldOpen = (key) => (folds ? folds.isOpen(key, true) : true);
+    function setFold(key, want) {
+      if (folds) folds.set(key, want);
+      host.refresh();
+    }
+    /**
+     * A card that folds. Shut: its head and one line of its figures (glance); the body is not built. Open: the card as it always was, with a button in
+     * its head that shuts it. when: false leaves the card out (as the card itself would). The card's own data-k stays its key.
+     */
+    function folding(key, title, sub, glance, build, when) {
+      if (when === false) return null;
+      // when: "probe" — whether the card exists depends on more than the figures at hand (the benchmarks): a shut card is built once to know
+      if (!foldOpen(key) && when === "probe" && !build()) return null;
+      if (!foldOpen(key)) {
+        foldSeen.set(key, false);
+        return Dom.foldCard({ key, title: real.tag(title), sub, glance, open: false, onToggle: (want) => setFold(key, want) }, null);
+      }
+      const node = build();
+      if (!node) return null;
+      foldSeen.set(key, true);
+      const h = node.querySelector(":scope > .card-head > h2");
+      if (h) {
+        const t = h.textContent;
+        h.textContent = "";
+        h.appendChild(el("button", { type: "button", class: "fold-btn", "aria-expanded": "true", "data-key": "fold:" + key, onclick: () => setFold(key, false) }, el("span", { class: "fold-title", text: t })));
+      }
+      node.classList.add("fold-card", "is-open", "pf-fold");
+      node.setAttribute("data-open", "true");
+      return node;
+    }
+    /** How many cards are open, and the two buttons that open or shut all of them. */
+    function foldBar() {
+      const keys = Array.from(foldSeen.keys());
+      const open = keys.filter((k) => foldSeen.get(k));
+      const all = (want) => () => {
+        if (folds) folds.setAll(keys, want);
+        host.refresh();
+      };
+      return el("div", { class: "fold-bar", "data-k": "pf-fold-bar" },
+        el("span", { class: "fold-count", "data-k": "pf-fold-count", text: open.length + " of " + keys.length + " cards open" }),
+        el("button", { type: "button", class: "btn small", "data-key": "pf-fold-expand", disabled: open.length === keys.length, onclick: all(true), text: "Expand all" }),
+        el("button", { type: "button", class: "btn small", "data-key": "pf-fold-collapse", disabled: open.length === 0, onclick: all(false), text: "Collapse all" }));
+    }
+    function breakGlance(m, w) {
+      const b = bridgeOf(m, w);
+      return "Gain " + money(b.gain, true) + " = price gain " + money(b.priceGain, true) + (b.dividendsNet ? " + dividends " + money(b.dividendsNet) : "") + (b.fees ? " − fees " + money(b.fees) : "") + (b.charges ? " − broker costs " + money(b.charges) : "");
+    }
+    function riskGlance(m, w) {
+      const { rw } = riskWindow(m, w);
+      const mx = Perf.drawdown(m, rw, 60).max;
+      return mx ? "Largest fall " + pct(mx.depth) + ", " + fd(mx.peak) + " to " + fd(mx.trough) : "no fall in this time-frame";
+    }
+    function secGlance(rows) {
+      if (!rows.length) return "";
+      const top = rows[0];
+      return plural(rows.length, "security", "securities") + " · largest " + inText(top.ticker, top.name) + " " + (top.weight * 100).toFixed(1) + " %";
+    }
+    function placesGlance() {
+      const n = placeList(st.sel).length;
+      return plural(n, "place") + " · press to see what each holds";
+    }
+
+    // the broker costs (architecture 48.4): the card's body and its line when shut
+    const costsUI = BrokerCostsUI.create({
+      mode: () => (host.mode ? host.mode() : "mine"),
+      costs: () => (host.costs ? host.costs() : null),
+      costsReady: () => (host.costsReady ? host.costsReady() : false),
+      costsProblem: () => (host.costsProblem ? host.costsProblem() : null),
+      saveCosts: (b) => (host.saveCosts ? host.saveCosts(b) : Promise.resolve({ ok: false, text: "not available here" })),
+      download: (n, t) => (host.download ? host.download(n, t) : Promise.resolve({ ok: false })),
+      places: () => {
+        const out = [];
+        for (const b of placesOf().brokers) for (const a of b.accounts) out.push({ name: a.name, sub: [b.broker, kindText(a), a.currency, closeText(a)].filter(Boolean).join(" · ") });
+        return out;
+      },
+      charges: (mm) => PerfInput.costsOf(mm, { doc: doc(), conv: cv(), book: st.book, today: host.today(), options: optionsNow(), costs: costsNow() }, null),
+      today: () => host.today(),
+      refresh: () => host.refresh(),
+    });
+
     // ------------------------------------------------------------ where it is held (architecture 25)
 
     /**
@@ -32226,7 +33382,7 @@ const PerfUI = (function () {
       if (sel.where.startsWith("a:")) return [];
       const holds = (a) => !sel.ticker || a.tickers.includes(sel.ticker);
       const brokers = placesOf().brokers.filter((b) => !sel.where || sel.where === "b:" + b.broker).map((b) => ({ b, accs: b.accounts.filter(holds) })).filter((x) => x.accs.length > 0);
-      const acct = (a) => ({ kind: "account", where: "a:" + a.name, label: a.name, sub: [kindText(a), a.currency].filter(Boolean).join(" · "), children: [] });
+      const acct = (a) => ({ kind: "account", where: "a:" + a.name, label: a.name, sub: [kindText(a), a.currency, closeText(a)].filter(Boolean).join(" · "), children: [] });
       if (brokers.length === 1) return brokers[0].accs.length > 1 ? brokers[0].accs.map(acct) : [];
       return brokers.map((x) => {
         const one = x.accs.length === 1 ? x.accs[0] : null;
@@ -32534,17 +33690,25 @@ const PerfUI = (function () {
         }
       }
       root.appendChild(topCard(m, wv, viewBar(), s, sn));
+      // Every card below the top one folds (architecture 48.8); a shut card is one line of its figures and is not built at all.
+      foldSeen.clear();
+      const w = wv.w;
+      const cards = [];
+      const placesFold = () => folding("pf-places", "Where it is held", "same time-frame", placesGlance(), () => placesCard(w, s), placeList(st.sel).length >= 2);
       // With a security chosen, where it is held comes first; otherwise the places stand next to the securities, which are the other parts.
-      const places = placesCard(wv.w, s);
-      if (st.sel.ticker) add(root, places);
-      root.appendChild(valueCard(m, wv.w));
-      root.appendChild(returnsCard(m, wv.w));
-      add(root, cmp.holdingsCard(m, wv.w)); // every holding as a line next to the others (34.4)
-      add(root, cmp.quiltCard(m)); // winners and losers by calendar year (34.5)
-      root.appendChild(breakdownCard(m, wv.w));
-      root.appendChild(riskCard(m, wv.w));
-      if (!st.sel.ticker) add(root, places);
-      add(root, securitiesCard(m, wv.w));
+      if (st.sel.ticker) cards.push(placesFold());
+      cards.push(folding("pc:value", "Value and money put in", "", "Value " + money(s.valueEnd) + " · put in, net " + money(s.net, true) + " · gain " + money(s.gain, true), () => valueCard(m, w)));
+      cards.push(folding("pf-returns", "Returns", "", "Time-weighted " + pct(s.twr, true) + " · money-weighted " + pct(s.moneyWeighted, true), () => returnsCard(m, w)));
+      const held = Perf.byTicker(m, w);
+      cards.push(folding("pc:holdings", "Holdings side by side", "", (held.length > 1 ? plural(held.length, "holding") + " as lines next to each other" : "your holding next to the benchmarks"), () => cmp.holdingsCard(m, w), "probe"));
+      cards.push(folding("pc:quilt", "Winners and losers by year", "", "the best and worst holding of each calendar year", () => cmp.quiltCard(m), "probe"));
+      cards.push(folding("pf-break", "Where the result came from", "same time-frame", breakGlance(m, w), () => breakdownCard(m, w)));
+      cards.push(folding("pf-risk", "Risk and falls", "its own time-frame", riskGlance(m, w), () => riskCard(m, w)));
+      if (!st.sel.ticker) cards.push(placesFold());
+      cards.push(folding("pf-sec", "Securities", "same time-frame", secGlance(held), () => securitiesCard(m, w), !st.sel.ticker && held.length > 0));
+      if (!st.sel.ticker) cards.push(folding("pf-costs", "Broker costs", "custody and account fees", costsUI.glance(m, s), () => el("section", { class: "card", "data-k": "pf-costs" }, el("div", { class: "card-head" }, el("h2", { text: "Broker costs" }), el("span", { class: "sub", text: "custody and account fees" })), costsUI.body(nominalModel(), s))));
+      if (foldSeen.size > 1) root.appendChild(foldBar());
+      for (const c of cards) add(root, c);
       add(root, checksCard(m));
       root.appendChild(setupCard(base));
       root.appendChild(howCard());
@@ -35012,6 +36176,8 @@ const PokerUI = (function () {
     const st = {
       cur: "USD",
       period: "all",
+      pFrom: "", // his own period (architecture 48.7): the first and the last month, "YYYY-MM"
+      pTo: "",
       site: "", // the site of "One site, month by month" (architecture 40.13)
       basis: "income", // the monthly bars and the downswings: poker income or the table result
       pending: null, // { items: [{ name, res }], sites: { name: cur }, confirm }
@@ -35048,6 +36214,14 @@ const PokerUI = (function () {
 
     function range(sp) {
       if (!sp.last || st.period === "all") return { from: "", to: "" };
+      if (st.period === "custom") {
+        // his own period (architecture 48.7): both ends among the months of the book; a "to" before the "from" is swapped
+        const ms = sp.months;
+        let a = ms.indexOf(st.pFrom) >= 0 ? st.pFrom : ms[0];
+        let b = ms.indexOf(st.pTo) >= 0 ? st.pTo : ms[ms.length - 1];
+        if (b < a) [a, b] = [b, a];
+        return { from: a, to: b };
+      }
       if (st.period.indexOf("year:") === 0) {
         const y = st.period.slice(5);
         return { from: y + "-01", to: y + "-12" };
@@ -35233,13 +36407,31 @@ const PokerUI = (function () {
 
     // ---------------------------------------------------------------- the strip and the tiles
 
+    /** The two month boxes of his own period (architecture 48.7): the months of the book, newest first. */
+    function customPicks(sp) {
+      const r = range(sp);
+      const opts = sp.months.slice().reverse();
+      const pick = (label, k, value, onchange) => el("label", { class: "pick" }, el("span", { text: label + " " }), el("select", { "aria-label": label + " month", "data-key": k, onchange }, opts.map((x) => el("option", { value: x, text: monthName(x), selected: x === value }))));
+      return el("span", { class: "btn-row tight", "data-k": "poker-custom" },
+        pick("From", "poker-from", r.from, (e) => { st.pFrom = e.target.value; host.render(); }),
+        pick("To", "poker-to", r.to, (e) => { st.pTo = e.target.value; host.render(); }));
+    }
+
     function controls(v) {
       const sp = S.span(book());
       const years = sp.years.slice().reverse();
       const yearVal = st.period.indexOf("year:") === 0 ? st.period.slice(5) : "";
       return el("div", { class: "spendbar pokerbar", "data-k": "pokerbar" },
-        seg("poker-period", [["all", "All"], ["year", "Calendar year"], ["12m", "Last 12 months"]], st.period.indexOf("year:") === 0 ? "year" : st.period, (x) => { st.period = x === "year" ? "year:" + (yearVal || years[0]) : x; host.render(); }),
+        seg("poker-period", [["all", "All"], ["year", "Calendar year"], ["12m", "Last 12 months"], ["custom", "From – to"]], st.period.indexOf("year:") === 0 ? "year" : st.period, (x) => {
+          st.period = x === "year" ? "year:" + (yearVal || years[0]) : x;
+          if (x === "custom" && !st.pFrom && sp.months.length) {
+            st.pFrom = sp.months[Math.max(0, sp.months.length - 12)];
+            st.pTo = sp.months[sp.months.length - 1];
+          }
+          host.render();
+        }),
         st.period.indexOf("year:") === 0 ? el("select", { "aria-label": "Year", "data-key": "poker-year", onchange: (e) => { st.period = "year:" + e.target.value; host.render(); } }, years.map((y) => el("option", { value: y, text: y, selected: y === yearVal }))) : null,
+        st.period === "custom" ? customPicks(sp) : null,
         seg("poker-cur", CURRENCIES.map((c) => [c, c]), st.cur, (x) => { st.cur = x; host.render(); }),
         rateSelect(v),
         el("span", { class: "sub", "data-k": "poker-span", text: v.rows.length ? monthName(v.rows[0].month) + " to " + monthName(v.rows[v.rows.length - 1].month) + " · " + plural(v.rows.length, "month") : "" }));
@@ -35703,21 +36895,92 @@ const PokerUI = (function () {
         table(["Year", "Site", "Rake", "Rakeback", "Share"], ys.flatMap((y) => b.years[y].rake.map((r) => [y, r.site, cell(r.rake ? Number(r.rake).toFixed(2) : "–", "r num"), cell(r.rb ? Number(r.rb).toFixed(2) : "–", "r num"), cell(r.rake && r.rb && num(r.rake) > 0 ? pct(num(r.rb) / num(r.rake), 1) : "–", "r num")])), "Rake and rakeback per site and year", "dlrrr", "poker-rake-table"));
     }
 
+    /**
+     * The Sites card (architecture 48.5): per site the table result, the rakeback and promotions tied to it and both together, in a chart (table won
+     * green up, table lost red down, rakeback light orange on top, "both" as a white line with dots) and in numbers; the lines not tied to a site
+     * have a column of their own; below, the site of each rakeback line (proposed from its name, his choice wins).
+     */
     function sitesCard(v) {
       if (!v.sites.length) return null;
       const cur = v.cur;
       const b = book();
+      const x = S.siteSplit(b, v.rows);
+      const byName = new Map(v.sites.map((s) => [s.name, s]));
+      const cats = x.sites.slice();
+      const untied = num(x.untied.total) !== 0;
+      if (untied) cats.push({ name: "Not tied to a site", table: "0", extra: x.untied.total, both: x.untied.total, untied: true });
+      const tv = cats.map((c) => num(c.table));
+      const ev = cats.map((c) => num(c.extra));
+      const bv = cats.map((c) => num(c.both));
       const kids = () => [
-        C.bars({ categories: v.sites.map((s) => s.name), series: [{ id: "net", name: "Table result", values: v.sites.map((s) => num(s.netShown)), texts: v.sites.map((s) => money(s.netShown, cur, { plus: true })) }], mode: "split", colorPos: "var(--c-gain)", colorNeg: "var(--c-more)", splitLegend: [{ name: "Gain", color: "var(--c-gain)" }, { name: "Loss", color: "var(--c-more)" }], format: compact(cur), details: v.sites.map((s) => [["In its currency", money(s.net, s.cur, { plus: true })], ["Bonuses", money(s.bonusShown, cur)]]), height: 200, ariaLabel: "The table result of each site in the period, in " + cur }),
-        el("ul", { class: "entries", "data-k": "poker-sites" }, v.sites.map((s) => el("li", { class: "entry", "data-k": "psl:" + s.name },
-          el("div", { class: "e-top" }, el("span", { class: "e-cat", text: s.name }), el("span", { class: "e-amt num " + tone(num(s.netShown)), text: money(s.netShown, cur, { plus: true }) })),
-          el("div", { class: "e-meta" }, el("span", { text: (s.cur !== cur ? money(s.net, s.cur, { plus: true }) + " in " + s.cur + " · " : "") + "bonuses " + money(s.bonus, s.cur) + " · in " + money(s.inn, s.cur) + " · out " + money(s.out, s.cur) })),
-          el("div", { class: "e-meta" }, el("span", { text: "On the site at the end of " + monthName(s.last) + ": " + money(s.close, s.cur) + " · " + plural(s.months, "month") }),
-            isDemo() ? null : el("select", { "aria-label": "Currency of " + s.name, "data-key": "pscur:" + s.name, onchange: (e) => changeSiteCur(s.name, e.target.value) }, SITE_CURS.map((c) => el("option", { value: c, text: c, selected: (b.sites[s.name] || {}).cur === c }))))))),
+        C.bars({
+          categories: cats.map((c) => c.name),
+          series: [
+            { id: "won", name: "Table won", color: "var(--c-gain)", values: tv.map((t) => Math.max(0, t)), texts: cats.map((c) => money(c.table, cur, { plus: true })) },
+            { id: "lost", name: "Table lost", color: "var(--c-more)", values: tv.map((t) => Math.min(0, t)), texts: cats.map((c) => money(c.table, cur, { plus: true })) },
+            { id: "extra", name: "Rakeback and promotions", color: "var(--c-real)", values: ev, texts: cats.map((c) => money(c.extra, cur, { plus: true })) },
+          ],
+          mode: "stacked",
+          diverge: true,
+          legend: true,
+          toggle: true,
+          key: "poker-site-split",
+          skipZero: true,
+          totalTexts: cats.map((c) => money(c.both, cur, { plus: true })),
+          netLine: { name: "Both together", values: bv, texts: cats.map((c) => money(c.both, cur, { plus: true })), color: "var(--fg)" },
+          format: compact(cur),
+          height: 230,
+          ariaLabel: "Per site in the period: the table result, the rakeback and promotions tied to it, and both together, in " + cur,
+        }),
+        note("Green: the table result of a site when it won, red when it lost; light orange: the rakeback and promotions tied to the site; the white line with dots: both together. A press on a name in the legend hides or shows it."),
+        table(["Site", "Table result", "Rakeback and promotions", "Both together"], cats.map((c) => ({
+          cells: [c.name, cell(money(c.table, cur, { plus: true }), "r num " + tone(num(c.table))), cell(money(c.extra, cur, { plus: true }), "r num " + (num(c.extra) > 0 ? "tone-extra" : "")), cell(money(c.both, cur, { plus: true }), "r num strong " + tone(num(c.both)))],
+          cls: c.untied ? "muted-row" : "",
+        })).concat([{ cells: ["All sites", cell(money(x.table, cur, { plus: true }), "r num strong " + tone(num(x.table))), cell(money(x.extra, cur, { plus: true }), "r num strong tone-extra"), cell(money(x.both, cur, { plus: true }), "r num strong " + tone(num(x.both)))], cls: "total" }]), "Per site: table result, rakeback and promotions, both together, in " + cur, "lrrr", "poker-site-split-table"),
+        num(x.untied.table) !== 0 ? note("The table result of " + money(x.untied.table, cur, { plus: true }) + " comes from months that only the income workbook has, so it has no site; it is in the total row.", "poker-untied-table") : null,
+        el("ul", { class: "entries", "data-k": "poker-sites" }, v.sites.map((s) => {
+          const sp = x.sites.find((y) => y.name === s.name) || { table: s.netShown, extra: "0", both: s.netShown };
+          return el("li", { class: "entry", "data-k": "psl:" + s.name },
+            el("div", { class: "e-top" }, el("span", { class: "e-cat", text: s.name }), el("span", { class: "e-amt num " + tone(num(sp.both)), text: money(sp.both, cur, { plus: true }) })),
+            el("div", { class: "e-meta" }, el("span", {}, el("span", { class: tone(num(sp.table)), text: "table " + money(sp.table, cur, { plus: true }) }), el("span", { text: " · " }), el("span", { class: num(sp.extra) > 0 ? "tone-extra" : "", text: "rakeback and promotions " + money(sp.extra, cur, { plus: true }) }))),
+            el("div", { class: "e-meta" }, el("span", { text: (s.cur !== cur ? money(s.net, s.cur, { plus: true }) + " in " + s.cur + " · " : "") + "bonuses " + money(s.bonus, s.cur) + " · in " + money(s.inn, s.cur) + " · out " + money(s.out, s.cur) })),
+            el("div", { class: "e-meta" }, el("span", { text: "On the site at the end of " + monthName(s.last) + ": " + money(s.close, s.cur) + " · " + plural(s.months, "month") }),
+              isDemo() ? null : el("select", { "aria-label": "Currency of " + s.name, "data-key": "pscur:" + s.name, onchange: (e) => changeSiteCur(s.name, e.target.value) }, SITE_CURS.map((c) => el("option", { value: c, text: c, selected: (b.sites[s.name] || {}).cur === c })))));
+        })),
         st.msg.sites ? banner(st.msg.sites.kind, st.msg.sites.kind === "ok" ? "Done" : "Not done", el("span", { text: st.msg.sites.text })) : null,
-        note("Net = closing − bonuses − transfers − opening, from your balances. The currency of a site can be changed with its box; every figure follows."),
+        note("Table result = closing − bonuses − transfers − opening, from your balances. The currency of a site can be changed with its box; every figure follows."),
+        linksBlock(b, x.links),
       ];
-      return fcard({ key: "poker-sites-card", title: "Sites", sub: plural(v.sites.length, "site"), glance: v.sites.slice(0, 3).map((s) => s.name + " " + money(s.netShown, cur, { plus: true })).join(" · "), busy: !!st.msg.sites, stop: () => { st.msg.sites = null; } }, kids);
+      const top = x.sites.slice(0, 3).map((s) => s.name + " " + money(s.both, cur, { plus: true })).join(" · ");
+      return fcard({ key: "poker-sites-card", title: "Sites", sub: plural(v.sites.length, "site") + " · table, rakeback, both", glance: top, busy: !!st.msg.sites, stop: () => { st.msg.sites = null; } }, kids);
+    }
+
+    /** Which site each rakeback or promotion line belongs to (architecture 48.5): a box per line; a proposal from the name is marked, his choice wins. */
+    function linksBlock(b, list) {
+      if (!list.length) return null;
+      const sites = Object.keys(b.sites || {}).sort();
+      const label = (l) => (l.chosen ? "" : l.proposed ? "proposed from its name" : "no site found in its name");
+      return el("div", { class: "poker-links", "data-k": "poker-links" },
+        el("h3", { class: "sub-head", text: "Which site does each rakeback line belong to?" }),
+        note("A line you have not chosen for is tied to the one site whose name is in the line's name, when there is exactly one; otherwise it stays “Not tied to a site” until you choose. Your choice is kept in the Poker book and in its backup; your workbooks are never changed."),
+        el("ul", { class: "list poker-link-list" }, list.map((l) => el("li", { class: "bc-row", "data-k": "plink:" + l.name },
+          el("span", { class: "bc-what", text: l.name }),
+          el("span", { class: "bc-when", text: label(l) }),
+          el("select", { "aria-label": "The site of " + l.name, "data-key": "plink:" + l.name, onchange: (e) => changeLink(l.name, e.target.value) },
+            [el("option", { value: "auto", text: l.proposed ? "Proposed: " + l.proposed : "Proposed: none", selected: !l.chosen })].concat(sites.map((sn) => el("option", { value: "s:" + sn, text: sn, selected: l.chosen && l.site === sn })), [el("option", { value: "none", text: "Not tied to a site", selected: l.chosen && l.site === "" })]))))));
+    }
+
+    /** value: "auto" (follow the proposal), "none" (not tied to a site) or "s:" + a site name. */
+    async function changeLink(name, value) {
+      const site = value === "auto" ? null : value === "none" ? "" : String(value).slice(2);
+      const r = PokerBook.setLink(book(), name, site);
+      if (!r.ok) {
+        st.msg.sites = { kind: "bad", text: r.error };
+        return host.render();
+      }
+      const x = await host.save(r.book);
+      st.msg.sites = x && x.ok ? { kind: "ok", text: name + (site === null ? " follows the proposal again." : site ? " is now counted for " + site + "." : " is now not tied to a site.") } : { kind: "bad", text: "NOT SAVED: " + ((x && x.text) || "the browser refused") };
+      host.render();
     }
 
     async function changeSiteCur(name, cur) {
@@ -35747,8 +37010,24 @@ const PokerUI = (function () {
       const groups = yearly ? [...new Set(rs.map((r) => r.month.slice(0, 4)))] : rs.map((r) => r.month);
       const gOut = groups.map((g) => rs.reduce((a, r, k) => a + (r.month.startsWith(g) ? out[k] : 0), 0));
       const gIn = groups.map((g) => rs.reduce((a, r, k) => a + (r.month.startsWith(g) ? inn[k] : 0), 0));
+      // one line per site in its colour of "Balances per site" (the rest as "Other"), and all sites together as the widest, glowing line in front
+      // (architecture 48.6); a line pressed in the legend goes dim, its words stay
+      const B = v.balances;
+      const slot = siteSlots();
+      const siteLines = [];
+      if (B && B.months.length === rs.length && B.sites.length > 1) {
+        const top = B.sites.filter((x) => slot.has(x.name)).sort((a, b) => slot.get(a.name) - slot.get(b.name));
+        const rest = B.sites.filter((x) => !slot.has(x.name));
+        for (const x of top) siteLines.push({ name: x.name, color: "var(--c-sec-" + (slot.get(x.name) + 1) + ")", values: x.series, texts: x.series.map((y) => fm(y, cur)), width: 1.6, glow: false, noPill: true });
+        if (rest.length) {
+          const vals = B.months.map((m, k) => rest.reduce((a, x) => a + x.series[k], 0));
+          siteLines.push({ name: "Other (" + rest.length + ")", color: "var(--c-pie-other)", values: vals, texts: vals.map((y) => fm(y, cur)), width: 1.6, glow: false, noPill: true });
+        }
+      }
+      const allLine = { name: "All sites", color: "var(--fg)", values: rs.map((r) => num(r.bankroll)), texts: rs.map((r) => money(r.bankroll, cur)), area: true, width: 3.2, front: true };
       return fcard({ key: "poker-bank", title: "Money on the sites", sub: "and what you took out", glance: "Now " + money(rs[rs.length - 1].bankroll, cur) + " · taken out " + fm(tOut - tIn, cur) + " net" }, () => [
-        C.timeLines({ days: rs.map((r) => r.month + "-01"), series: [{ name: "On the sites", color: "var(--c-austria)", values: rs.map((r) => num(r.bankroll)), texts: rs.map((r) => money(r.bankroll, cur)), area: true }], format: compact(cur), zero: true, dateText: (d) => monthName(d.slice(0, 7)), key: "poker-bankroll", ariaLabel: "The money on all sites at the end of each month, in " + cur, height: 180 }),
+        C.timeLines({ days: rs.map((r) => r.month + "-01"), series: [allLine].concat(siteLines), format: compact(cur), zero: true, dateText: (d) => monthName(d.slice(0, 7)), key: "poker-bankroll", dense: siteLines.length > 4, ariaLabel: "The money on all sites together and on each site at the end of each month, in " + cur, height: siteLines.length ? 240 : 180 }),
+        siteLines.length ? note("The wide line is all sites together; each thin line is one site, in its colour of “Balances per site”. A press on a name in the legend dims or shows that line.") : null,
         C.bars({ categories: yearly ? groups : groups.map(monthName), tickLabels: yearly ? null : rs.map((r, k) => tick(r.month, k, rs.length)), series: [{ id: "out", name: "Taken out", color: "var(--c-real)", values: gOut, texts: gOut.map((x) => fm(x, cur)) }, { id: "in", name: "Put in", color: "var(--c-put)", values: gIn, texts: gIn.map((x) => fm(x, cur)) }], mode: "grouped", legend: true, toggle: true, key: "poker-moved", format: compact(cur), height: 180, ariaLabel: "Money taken out of and put into the sites each " + (yearly ? "year" : "month") + ", in " + cur }),
         note((yearly ? "Per year, from each month's" : "A month's") + " transfers of all sites added up: taken out when the sum is below zero, put in when above. Moving money between two of your sites cancels out in the sum when both are in the same month. Taken out in the period: " + fm(tOut, cur) + ", put in " + fm(tIn, cur) + "."),
       ]);
@@ -35767,6 +37046,12 @@ const PokerUI = (function () {
         siteSlot = { book: b, map: new Map(order.slice(0, 7).map((n, k) => [n, k])) };
       }
       return siteSlot.map;
+    }
+
+    /** The shade of a balance by its share of all sites (architecture 48.6). */
+    function shareClass(share) {
+      if (share === null || !(share > 0)) return "hm-0";
+      return "hm-s" + Math.min(5, Math.max(1, Math.ceil(share * 5 / 0.6)));
     }
 
     function balancesCard(v) {
@@ -35809,7 +37094,15 @@ const PokerUI = (function () {
         }),
         note((idx.length < B.months.length ? "The end of each quarter (and the last month), so the bars stay readable. " : "The end of each month. ") + "Each colour is one site; the bar is the money on all sites. A press on a name in the legend hides or shows it."),
         table(["Site", "Now", "Share", "Average", "Lowest", "Highest", "Worst month", "Swing a month", "Covers worst month"], B.sites.map((x) => ({
-          cells: [x.name, cell(money(x.nowShown, cur) + (x.cur !== cur ? " (" + money(x.now, x.cur) + ")" : ""), "r num"), cell(x.share === null ? "–" : pct(x.share, 0), "r num"), cell(fm(x.avg, cur), "r num"), cell(fm(x.min, cur) + " · " + monthName(x.minMonth), "r num"), cell(fm(x.max, cur) + " · " + monthName(x.maxMonth), "r num"), cell(x.worst === null ? "–" : fm(x.worst, cur) + " · " + monthName(x.worstMonth), "r num"), cell(x.sd === null ? "–" : "± " + fm(x.sd, cur), "r num"), cell(x.cover === null ? "–" : "× " + x.cover.toFixed(1), "r num")],
+          // colour (architecture 48.6): the site's own colour by its name; the balance now and its share shaded by the share; the worst month a loss (red);
+          // the cover green from × 2, orange below × 1
+          cells: [el("span", { class: "site-name" }, el("i", { class: "site-dot", style: "background:" + (slot.has(x.name) ? "var(--c-sec-" + (slot.get(x.name) + 1) + ")" : "var(--c-pie-other)") }), el("span", { text: x.name })),
+            cell(el("span", { class: "hc tot " + shareClass(x.share), text: money(x.nowShown, cur) + (x.cur !== cur ? " (" + money(x.now, x.cur) + ")" : "") }), "r num tc"),
+            cell(el("span", { class: "hc " + shareClass(x.share), text: x.share === null ? "–" : pct(x.share, 0) }), "r num tc"),
+            cell(fm(x.avg, cur), "r num"), cell(fm(x.min, cur) + " · " + monthName(x.minMonth), "r num"), cell(fm(x.max, cur) + " · " + monthName(x.maxMonth), "r num"),
+            cell(x.worst === null ? "–" : fm(x.worst, cur) + " · " + monthName(x.worstMonth), "r num" + (x.worst === null ? "" : " neg")),
+            cell(x.sd === null ? "–" : "± " + fm(x.sd, cur), "r num"),
+            cell(x.cover === null ? "–" : "× " + x.cover.toFixed(1), "r num" + (x.cover === null ? "" : x.cover >= 2 ? " pos" : x.cover < 1 ? " warn-text" : ""))],
           tip: tip(x.name, [["Now (end of " + monthName(now.month) + ")", money(x.nowShown, cur)], ["In " + x.cur, money(x.now, x.cur)], ["Average since " + monthName(x.first), fm(x.avg, cur)], ["Worst month at play", x.worst === null ? "none lost" : fm(x.worst, cur)], ["Swing of a month (1 σ)", x.sd === null ? "–" : fm(x.sd, cur)]], "Average, lowest and highest: the end-of-month balances from the site's first month in the period on (a month it is not in counts as nothing on it). Worst month: its most negative net at play. Swing: the standard deviation of its monthly nets."),
         })), "Balance of each site: now, share, average, lowest, highest, worst month, swing, cover", "lrrrrrrrr", "poker-site-bal-table"),
         note("“Covers worst month” is the balance now divided by the loss of that site's worst month: × 2.0 means it could take that month twice. A help to plan withdrawals, not advice: the page does not tell you what to take out."),
@@ -36857,7 +38150,7 @@ const CashUI = (function () {
       }
     }
 
-    const st = { cur: "EUR", period: "12m", only: true, tab: "overview", allMonths: false, flowBy: "role" };
+    const st = { cur: "EUR", period: "12m", only: true, tab: "overview", allMonths: false, flowBy: "role", cFrom: "", cTo: "" };
     try {
       const f = host.flowStore ? host.flowStore.get() : "";
       if (f === "role" || f === "group") st.flowBy = f;
@@ -36924,9 +38217,22 @@ const CashUI = (function () {
         const x = st.period.slice(6);
         return { from: x, to: x };
       }
+      if (st.period === "custom") return customRange(ms.map((r) => r.month));
       const y = +last.slice(0, 4);
       const mo = +last.slice(5, 7);
       return { from: mo === 12 ? y + "-01" : y - 1 + "-" + String(mo + 1).padStart(2, "0"), to: last };
+    }
+
+    /**
+     * His own period (architecture 48.7): from one month to another, both among the counted months; an empty or unknown end is the first or last
+     * month, and a "to" before the "from" is swapped, so the choice always means a period.
+     */
+    function customRange(all) {
+      if (!all.length) return { from: "", to: "" };
+      let a = all.indexOf(st.cFrom) >= 0 ? st.cFrom : all[0];
+      let b = all.indexOf(st.cTo) >= 0 ? st.cTo : all[all.length - 1];
+      if (b < a) [a, b] = [b, a];
+      return { from: a, to: b };
     }
 
     function figures() {
@@ -36946,10 +38252,16 @@ const CashUI = (function () {
       const ms = counted(v.m);
       const years = [...new Set(ms.map((r) => r.month.slice(0, 4)))].sort().reverse();
       const months = ms.map((r) => r.month).reverse().slice(0, 36);
-      const opts = [["12m", "Last 12 months"], ["all", "All months"]].concat(years.map((y) => ["year:" + y, "Year " + y])).concat(months.map((x) => ["month:" + x, monthLong(x)]));
+      const opts = [["12m", "Last 12 months"], ["all", "All months"], ["custom", "From – to …"]].concat(years.map((y) => ["year:" + y, "Year " + y])).concat(months.map((x) => ["month:" + x, monthLong(x)]));
       if (!opts.some((o) => o[0] === st.period)) st.period = "12m";
+      // his own period: two month boxes, the months of the data newest first (architecture 48.7)
+      const all = ms.map((r) => r.month);
+      const cr = st.period === "custom" ? customRange(all) : null;
+      const monthPick = (label, keyName, value, onchange) => el("label", { class: "pick" }, el("span", { text: label + " " }), el("select", { "aria-label": label + " month", "data-key": keyName, onchange }, all.slice().reverse().map((x) => el("option", { value: x, text: monthName(x), selected: x === value }))));
       return el("div", { class: "spendbar cashbar", "data-k": "cashbar" },
-        el("label", { class: "pick" }, el("span", { text: "Period " }), el("select", { "aria-label": "Period", "data-key": "cash-period", onchange: (e) => { st.period = e.target.value; host.render(); } }, opts.map((o) => el("option", { value: o[0], text: o[1], selected: o[0] === st.period })))),
+        el("label", { class: "pick" }, el("span", { text: "Period " }), el("select", { "aria-label": "Period", "data-key": "cash-period", onchange: (e) => { st.period = e.target.value; if (st.period === "custom" && !st.cFrom && all.length) { st.cFrom = all[Math.max(0, all.length - 12)]; st.cTo = all[all.length - 1]; } host.render(); } }, opts.map((o) => el("option", { value: o[0], text: o[1], selected: o[0] === st.period })))),
+        cr ? monthPick("From", "cash-from", cr.from, (e) => { st.cFrom = e.target.value; host.render(); }) : null,
+        cr ? monthPick("To", "cash-to", cr.to, (e) => { st.cTo = e.target.value; host.render(); }) : null,
         seg("cash-cur", CURRENCIES.map((c) => [c, c]), st.cur, (x) => { st.cur = x; host.render(); }),
         v.m.has.spend ? seg("cash-only", [["spend", "Months with spending"], ["every", "Every month"]], st.only ? "spend" : "every", (x) => { st.only = x === "spend"; host.render(); }) : null,
         el("span", { class: "sub", "data-k": "cash-span", text: v.p.n ? (v.p.n === 1 ? monthLong(v.p.from) : monthName(v.p.from) + " to " + monthName(v.p.to)) + " · " + plural(v.p.n, "month") : "no months" }));
@@ -37974,6 +39286,41 @@ const PackUI = (function () {
   // reads it; the pack only reads the tax figures.
   const filedPersist = Persist.create({ env: window, navigator: window.navigator, key: "filed" });
   const filed = { book: Filed.empty(), loaded: false, problem: "", demoBook: null };
+  // The broker costs (architecture 48.4): a book of its own (key "costs"), read by the performance only; the tax never sees it.
+  const costsPersist = Persist.create({ env: window, navigator: window.navigator, key: "costs" });
+  const costs = { book: BrokerCosts.empty(), loaded: false, problem: null, lastSave: null, demoBook: null };
+  const costsBook = () => (ui.mode === "demo" ? costs.demoBook || BrokerCosts.empty() : costs.book); // the demo has no Performance tab of its own
+  async function costsSave(book) {
+    if (ui.mode === "demo") {
+      costs.demoBook = book;
+      return { ok: true, durable: false };
+    }
+    let r = null;
+    try {
+      r = await costsPersist.save(book);
+    } catch (e) {
+      r = { ok: false, problems: [e && e.message ? e.message : String(e)] };
+    }
+    costs.lastSave = r;
+    if (r.ok) {
+      costs.book = book;
+      costs.problem = null;
+    }
+    return { ok: !!r.ok, durable: !!r.durable, text: r.ok ? "" : (r.problems || []).join("; ").slice(0, 300) || "the browser refused" };
+  }
+  async function loadCosts() {
+    let r = null;
+    try {
+      r = await costsPersist.load();
+    } catch (e) {
+      r = { payload: null, problems: [e && e.message ? e.message : String(e)] };
+    }
+    const n = BrokerCosts.normalize(r && r.payload);
+    if (n.ok) costs.book = n.book;
+    else costs.problem = n.error;
+    costs.loaded = true;
+    render();
+  }
 
   // Which cards of the Holdings tab are open (architecture 37). What the owner chose is kept in the browser (a way of looking, not part of the document); a browser that
   // does not let the page keep things (blocked storage) still lets it open and shut cards for as long as the page is open.
@@ -39435,11 +40782,11 @@ const PackUI = (function () {
   }
 
   // ---------------------------------------------------------------- back up everything (architecture 47.3)
-  // One file with the four books, each as the text of its own backup; the warning when the last such file is old and a book changed.
+  // One file with every book, each as the text of its own backup; the warning when the last such file is old and a book changed.
 
   const ALLB_KEY = "att-allbackup-v1";
   const allb = { msg: null, preview: null, busy: false, memo: new Map() };
-  const allReady = () => ui.loaded && spend.loaded && poker.loaded && filed.loaded;
+  const allReady = () => ui.loaded && spend.loaded && poker.loaded && filed.loaded && costs.loaded;
   function readAllRec() {
     try {
       return AllBackup.readRecord(JSON.parse(localStorage.getItem(ALLB_KEY) || "null"));
@@ -39469,8 +40816,8 @@ const PackUI = (function () {
     }
     return allb.memo.get(b);
   }
-  const allFps = () => ({ invest: fpOf(doc), spend: bookFp(spend.book), poker: bookFp(poker.book), filed: bookFp(filed.book) });
-  const allHasData = () => hasData() || SpendBook.count(spend.book) > 0 || SpendBalances.count((spend.book && spend.book.balances) || SpendBalances.empty()) > 0 || PokerBook.count(poker.book).months > 0 || Filed.count(filed.book) > 0;
+  const allFps = () => ({ invest: fpOf(doc), spend: bookFp(spend.book), poker: bookFp(poker.book), filed: bookFp(filed.book), costs: bookFp(costs.book) });
+  const allHasData = () => hasData() || SpendBook.count(spend.book) > 0 || SpendBalances.count((spend.book && spend.book.balances) || SpendBalances.empty()) > 0 || PokerBook.count(poker.book).months > 0 || BrokerCosts.count(costs.book).places > 0 || Filed.count(filed.book) > 0;
   const allStatus = () => AllBackup.status({ now: new Date().toISOString(), rec: readAllRec(), fps: allFps(), hasData: allHasData() });
 
   async function makeAll() {
@@ -39487,6 +40834,7 @@ const PackUI = (function () {
       spend: spend.problem ? null : SpendBook.toBackup(spend.book, now),
       poker: poker.problem ? null : PokerBook.toBackup(poker.book, now),
       filed: filed.problem ? null : Filed.toBackup(filed.book, now),
+      costs: costs.problem ? null : BrokerCosts.toBackup(costs.book, now),
     }, now);
     if (!made.ok) {
       allb.busy = false;
@@ -39504,7 +40852,7 @@ const PackUI = (function () {
     try {
       await dl.save({ filename: name, data: made.text, type: "application/json" });
       writeAllRec({ at: now, name, fps: allFps() });
-      allb.msg = { kind: made.missing.length ? "bad" : "ok", text: "The file " + name + " with " + (made.missing.length ? "every book except " + left + " (its saved data could not be read here)" : "all four books") + " was handed to your device. Keep it somewhere private, never on GitHub. To be sure it works, choose it under “Restore everything”: you see a preview first, nothing changes until you confirm." };
+      allb.msg = { kind: made.missing.length ? "bad" : "ok", text: "The file " + name + " with " + (made.missing.length ? "every book except " + left + " (its saved data could not be read here)" : "every book") + " was handed to your device. Keep it somewhere private, never on GitHub. To be sure it works, choose it under “Restore everything”: you see a preview first, nothing changes until you confirm." };
     } catch (e) {
       allb.msg = { kind: "bad", text: e && e.code === "declined" ? "The file was not saved because you declined. Nothing was changed." : "The file could not be saved (" + (e && e.code ? e.code : "unknown reason") + ")." };
     }
@@ -39520,6 +40868,10 @@ const PackUI = (function () {
     }
     if (b === "spend") return plural(Object.keys(x.book.wallets).length, "wallet") + " · " + plural(SpendBook.count(x.book), "row") + (x.book.balances && SpendBalances.count(x.book.balances) ? " · " + plural(SpendBalances.count(x.book.balances), "month") + " of bank balances" : "");
     if (b === "poker") return plural(PokerBook.count(x.book).months, "month");
+    if (b === "costs") {
+      const c = BrokerCosts.count(x.book);
+      return plural(c.places, "account") + " · " + plural(c.rules, "rule") + " · " + plural(c.payments, "payment");
+    }
     return plural(Filed.count(x.book), "filed tax year");
   }
 
@@ -39539,7 +40891,7 @@ const PackUI = (function () {
       return render();
     }
     const read = {};
-    const readers = { invest: (t) => Store.parseBackup(t), spend: SpendBook.fromBackup, poker: PokerBook.fromBackup, filed: Filed.fromBackup };
+    const readers = { invest: (t) => Store.parseBackup(t), spend: SpendBook.fromBackup, poker: PokerBook.fromBackup, filed: Filed.fromBackup, costs: BrokerCosts.fromBackup };
     for (const b of AllBackup.BOOKS) {
       if (r.parts[b] === undefined) continue;
       const x = readers[b](r.parts[b]);
@@ -39569,6 +40921,10 @@ const PackUI = (function () {
     if (pv.read.filed) {
       const x = await filedSave(pv.read.filed.book);
       if (!x.ok) bad.push("Filed tax years (" + x.text + ")");
+    }
+    if (pv.read.costs) {
+      const x = await costsSave(pv.read.costs.book);
+      if (!x.ok) bad.push("Broker costs (" + x.text + ")");
     }
     if (pv.read.invest) {
       await restoreDoc(pv.read.invest.doc, { savedAt: pv.read.invest.savedAt, name: pv.name });
@@ -39601,7 +40957,7 @@ const PackUI = (function () {
     const s = allReady() ? allStatus() : null;
     const pv = allb.preview;
     const kids = [
-      el("p", { class: "note", text: "One file with all four books: Investments, Spending, Poker and the filed tax years. Your data lives in this browser only, so this file is the safe copy. Keep it somewhere private, never on GitHub. The backups of single books further down still work." }),
+      el("p", { class: "note", text: "One file with every book: Investments, Spending, Poker, the filed tax years and the broker costs. Your data lives in this browser only, so this file is the safe copy. Keep it somewhere private, never on GitHub. The backups of single books further down still work." }),
       s && s.text ? el("p", { class: "note", "data-k": "allb-last", text: s.kind === "never" ? "No full backup made in this browser yet." : s.text }) : null,
       el("div", { class: "btn-row" }, btn("Back up everything", () => makeAll(), "primary", "allb-make")),
       el("div", { class: "field wide" }, el("label", { for: "allb-file", text: "Restore everything from a file" }), el("input", { id: "allb-file", type: "file", accept: ".json,application/json", "data-key": "allb-file", onchange: (e) => pickAll(e.target.files && e.target.files[0]) })),
@@ -39841,6 +41197,13 @@ const PackUI = (function () {
     saveFile,
     copyToClipboard,
     names: () => names(),
+    mode: () => ui.mode,
+    costs: costsBook, // the broker costs (architecture 48.4): read by the performance, saved through costsSave
+    costsReady: () => ui.mode === "demo" || costs.loaded,
+    costsProblem: () => (ui.mode === "demo" ? null : costs.problem),
+    saveCosts: costsSave,
+    download: spendDownload,
+    perfFolds: Folds.create({ storage: foldStorage, key: "att-perf-folds-v1" }), // which Performance cards are open (architecture 48.8)
   });
 
   // The comparison with the normal tax scale. What was typed goes through commitLight(); in the demo it stays in the page.
@@ -40006,6 +41369,7 @@ const PackUI = (function () {
     loadSpend();
     loadPoker();
     loadFiled();
+    loadCosts();
   }
 
   init();
