@@ -744,6 +744,17 @@ input.invalid, select.invalid { border-color: var(--bad) !important; box-shadow:
 .hm-l4 { background-color: color-mix(in srgb, var(--c-sec-13) 58%, var(--surface-2)); color: #fff; }
 .hm-l5 { background-color: color-mix(in srgb, var(--c-sec-13) 72%, var(--surface-2)); color: #fff; }
 .tone-cost { color: var(--c-sec-13); }
+/* batch G (architecture 49): the all-in cost table, the year-end loss check */
+.ai-table th.indent { padding-left: 18px; font-weight: 400; }
+.kv-rows { display: grid; gap: 4px; margin-top: 8px; }
+.kv-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 14px; flex-wrap: wrap; }
+.kv-row .lab { color: var(--muted); min-width: 0; }
+.kv-row .num { text-align: right; margin-left: auto; }
+.kv-row .pos { color: var(--ok); }
+.kv-row .neg { color: var(--bad); }
+.kv-row .warn-text, .kpi .value.warn-text { color: var(--warn); }
+.lead-text { font-size: 15px; line-height: 1.45; margin: 12px 0 8px; }
+.ye-cand { margin-top: 10px; }
 /* rakeback per site (architecture 48.5): rakeback and promotions light orange, never red */
 .tone-extra { color: var(--c-real); }
 .tbl td.strong { font-weight: 700; }
@@ -15158,7 +15169,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  * deductible from capital income at the special rate, also not under the normal-scale option (§ 20 (2) EStG; BMF, read 1 Dec 2026), so they are
  * a performance figure only.
  *   { kind: KIND, format: FORMAT,
- *     places: { <place name>: { rules: [{ from, kind, amount, cur, every, pct, min, minCur }], payments: [{ date, amount, cur, oneOff, note }] } } }
+ *     places: { <place name>: { rules: [{ from, kind, amount, cur, every, pct, min, minCur }], payments: [{ date, amount, cur, oneOff, note }],
+ *                               cash: [{ date, amount, cur, note }] } } }
+ * FORMAT 2 (architecture 49.5) added `cash`: the cash balances he types from a statement (a balance may be below zero); a format-1 book reads with none.
  * A place is an account of the data (or the regular place a TBSZ closure made, 48.3), named as the Performance tab names it.
  *
  * Rules, each from its day ("" = from the start) until the next rule of the place:
@@ -15181,9 +15194,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Dec) {
   "use strict";
 
-  const VERSION = "brokercosts-0.1.0";
+  const VERSION = "brokercosts-0.2.0";
   const KIND = "austria-tracker-costs";
-  const FORMAT = 1;
+  const FORMAT = 2;
   const BOOK = "costs";
   const BACKUP_KIND = "austria-tracker-backup";
   const KINDS = ["NONE", "FIXED", "PERCENT"];
@@ -15194,6 +15207,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   const MAX_PLACES = 100;
   const MAX_RULES = 60;
   const MAX_PAYMENTS = 3000;
+  const MAX_CASH = 2000;
   const MAX_NAME = 80;
   const MAX_NOTE = 120;
   const MAX_PCT = 10;
@@ -15221,6 +15235,14 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     if (!/^\d{1,12}(\.\d{1,8})?$/.test(t)) return null;
     const d = Dec.parse(t);
     return d === null ? null : Dec.str(d);
+  }
+  /** A decimal that may be below zero ("-12.5"), as text, or null (the same reading as decText otherwise). */
+  function signedDecText(v) {
+    const raw = typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v.trim().replace(/^\u2212/, "-") : "";
+    const neg = raw.startsWith("-");
+    const t = decText(neg ? raw.slice(1) : raw);
+    if (t === null) return null;
+    return neg && !Dec.isZero(Dec.parse(t)) ? "-" + t : t;
   }
   const cleanText = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max) : "");
   const okName = (t) => typeof t === "string" && t.trim() !== "" && t.length <= MAX_NAME && !/[\u0000-\u001f\u007f]/.test(t) && !has(Object.prototype, t);
@@ -15275,7 +15297,18 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return { ok: true, payment: { date: x.date, amount: a, cur: x.cur, oneOff: x.oneOff === true, note: cleanText(x.note, MAX_NOTE) } };
   }
 
+  /** A cash balance as typed or stored → { ok, cash } or { ok: false, error }. */
+  function readCash(x) {
+    if (!isObj(x)) return { ok: false, error: "A cash balance is damaged." };
+    if (!isIso(x.date)) return { ok: false, error: "The day of a cash balance must be a date (YYYY-MM-DD)." };
+    const a = signedDecText(x.amount);
+    if (a === null) return { ok: false, error: "Enter the cash balance (digits, one decimal point, a minus sign in front when it is below zero)." };
+    if (!CURS.includes(x.cur)) return { ok: false, error: "Choose the currency of the cash." };
+    return { ok: true, cash: { date: x.date, amount: a, cur: x.cur, note: cleanText(x.note, MAX_NOTE) } };
+  }
+
   const ruleOrder = (a, b) => cmp(a.from, b.from);
+  const cashOrder = (a, b) => cmp(a.date, b.date) || cmp(a.cur, b.cur);
   const payOrder = (a, b) => cmp(a.date, b.date) || cmp(a.cur, b.cur) || cmp(a.amount, b.amount);
 
   // ---------------------------------------------------------------- the book
@@ -15296,7 +15329,8 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       const pays = [];
       const rs = Array.isArray(v.rules) ? v.rules : [];
       const ps = Array.isArray(v.payments) ? v.payments : [];
-      if (rs.length > MAX_RULES || ps.length > MAX_PAYMENTS) return { ok: false, error: "The place " + name.slice(0, 40) + " has too many rules or payments." };
+      const cs = Array.isArray(v.cash) ? v.cash : [];
+      if (rs.length > MAX_RULES || ps.length > MAX_PAYMENTS || cs.length > MAX_CASH) return { ok: false, error: "The place " + name.slice(0, 40) + " has too many rules, payments or cash balances." };
       const seen = new Set();
       for (const r of rs) {
         const x = readRule(r);
@@ -15310,8 +15344,18 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         if (!x.ok) return { ok: false, error: name.slice(0, 40) + ": " + x.error };
         pays.push(x.payment);
       }
-      if (!rules.length && !pays.length) continue;
-      out.places[name] = { rules: rules.sort(ruleOrder), payments: pays.sort(payOrder) };
+      const cash = [];
+      const days = new Set();
+      for (const q of cs) {
+        const x = readCash(q);
+        if (!x.ok) return { ok: false, error: name.slice(0, 40) + ": " + x.error };
+        const k = x.cash.date + "|" + x.cash.cur;
+        if (days.has(k)) return { ok: false, error: name.slice(0, 40) + ": two cash balances in " + x.cash.cur + " on the same day." };
+        days.add(k);
+        cash.push(x.cash);
+      }
+      if (!rules.length && !pays.length && !cash.length) continue;
+      out.places[name] = { rules: rules.sort(ruleOrder), payments: pays.sort(payOrder), cash: cash.sort(cashOrder) };
     }
     return { ok: true, book: out };
   }
@@ -15343,17 +15387,23 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   function count(book) {
     let rules = 0;
     let payments = 0;
+    let cash = 0;
     const ps = book && isObj(book.places) ? book.places : {};
     for (const k of Object.keys(ps)) {
       rules += ps[k].rules.length;
       payments += ps[k].payments.length;
+      cash += (ps[k].cash || []).length;
     }
-    return { places: Object.keys(ps).length, rules, payments };
+    return { places: Object.keys(ps).length, rules, payments, cash };
   }
 
-  /** The places that have a rule or a payment, in the order of their names. */
+  /** The places that have a rule or a payment, in the order of their names (a place with only cash balances is not one of them). */
   function placesOf(book) {
-    return book && isObj(book.places) ? Object.keys(book.places).sort() : [];
+    return book && isObj(book.places) ? Object.keys(book.places).filter((k) => book.places[k].rules.length || book.places[k].payments.length).sort() : [];
+  }
+  /** The places that have a cash balance, in the order of their names. */
+  function cashPlacesOf(book) {
+    return book && isObj(book.places) ? Object.keys(book.places).filter((k) => (book.places[k].cash || []).length > 0).sort() : [];
   }
 
   /** True when a rule of the place needs its value (a fixed fee is charged only while the place holds something; a percent needs the value). */
@@ -15365,7 +15415,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   // ---------------------------------------------------------------- edits (on a copy; the caller normalizes and saves)
 
   const copy = (book) => JSON.parse(JSON.stringify(book && isObj(book.places) ? book : empty()));
-  const slot = (b, place) => (b.places[place] = b.places[place] || { rules: [], payments: [] });
+  const slot = (b, place) => (b.places[place] = b.places[place] || { rules: [], payments: [], cash: [] });
 
   /** The book with a rule added, or the rule at index i of the place replaced (i = null adds). { ok, book } or { ok: false, error }. */
   function setRule(book, place, i, rule) {
@@ -15395,12 +15445,27 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return normalize(b);
   }
 
-  /** The book without the rule (what = "rule") or the payment (what = "payment") at index i of the place. */
+  /** The book with a cash balance added, or the one at index i replaced (i = null adds). One balance per day and currency. */
+  function setCash(book, place, i, entry) {
+    if (!okName(place)) return { ok: false, error: "Choose the account the cash is in." };
+    const x = readCash(entry);
+    if (!x.ok) return x;
+    const b = copy(book);
+    const p = slot(b, place);
+    p.cash = p.cash || [];
+    if (p.cash.some((c, k) => k !== i && c.date === x.cash.date && c.cur === x.cash.cur)) return { ok: false, error: "This account has a balance in " + x.cash.cur + " on that day already: change that one instead." };
+    if (i === null || i === undefined) p.cash.push(x.cash);
+    else if (p.cash[i]) p.cash[i] = x.cash;
+    else return { ok: false, error: "That balance is not there any more." };
+    return normalize(b);
+  }
+
+  /** The book without the rule (what = "rule"), the payment (what = "payment") or the cash balance (what = "cash") at index i of the place. */
   function remove(book, place, what, i) {
     const b = copy(book);
     const p = b.places[place];
-    if (!p) return { ok: false, error: "That account has no costs." };
-    const list = what === "rule" ? p.rules : p.payments;
+    if (!p) return { ok: false, error: "That account has nothing recorded." };
+    const list = what === "rule" ? p.rules : what === "cash" ? p.cash || [] : p.payments;
     if (!list[i]) return { ok: false, error: "That entry is not there any more." };
     list.splice(i, 1);
     return normalize(b);
@@ -15540,7 +15605,283 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return r.pct + " % a year of the value, charged " + EVERY_LABEL[r.every] + (r.min ? ", at least " + r.min + " " + r.minCur : "");
   }
 
-  return { VERSION, KIND, FORMAT, BOOK, BACKUP_KIND, KINDS, KIND_LABEL, EVERY, EVERY_LABEL, CURS, empty, normalize, toBackup, fromBackup, count, placesOf, needsValue, readRule, readPayment, setRule, setPayment, remove, periodEnd, ruleOn, charges, byYear, ruleText };
+  return { VERSION, KIND, FORMAT, BOOK, BACKUP_KIND, KINDS, KIND_LABEL, EVERY, EVERY_LABEL, CURS, empty, normalize, toBackup, fromBackup, count, placesOf, cashPlacesOf, needsValue, readRule, readPayment, readCash, signedDecText, setRule, setPayment, setCash, remove, periodEnd, ruleOn, charges, byYear, ruleText };
+});
+
+/* ---- src/perf/brokercash.js ---- */
+/*
+ * BrokerCash: the cash at the brokers (architecture 49.5), from the balances he types into the Costs book (format 2, `cash`).
+ *
+ * The balance of an account in a currency on a day is the newest balance he typed on or before that day, MINUS the broker charges of that account
+ * (PerfInput.costsOf: the rules and payments of "Broker costs") dated after the balance's day and on or before the day: the fees are taken from that
+ * cash (his words, 1 Dec 2026). The charges are in euro of their day; they are turned back into the cash's currency at the ECB rate of their day.
+ *
+ * Which cash pays the fees: the account's own currency when it has a balance in it, else the only currency it has a balance in; with several and
+ * none of them the account's currency, nobody knows, so no fee is taken off and the line says so (fail closed: never guessed).
+ *
+ * In euro at the ECB rate of the day (at most maxLag days old, 14 by default; an older rate makes the euro figure unknown, with the reason).
+ * "Since": how many of his rows of the account (purchases, sales, dividends) are dated after the balance's day: the cash has probably moved.
+ *
+ * Not tax: the currency result of foreign cash (section 13, EStR Rz 6201 to 6202) is not built; nothing here enters the tax. Floats, like the
+ * performance. Pure functions, no DOM, no clock. Runs in Node (tests) and in the page. Nothing here contains real data.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.BrokerCash = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const VERSION = "brokercash-0.1.0";
+  const MAX_LAG = 14;
+  const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+  const lastDay = (m) => {
+    const y = +m.slice(0, 4);
+    const mo = +m.slice(5, 7);
+    return m + "-" + String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, "0");
+  };
+
+  /** The newest balance of each currency on or before day: Map(cur -> entry). entries are in the order of their days (the book keeps them so). */
+  function latest(entries, day) {
+    const out = new Map();
+    for (const e of entries || []) if (e.date <= day) out.set(e.cur, e);
+    return out;
+  }
+
+  /** The currency that pays the fees: the account's own when it has a balance in it, else the only one, else "" (unknown). */
+  function payerOf(curs, placeCur) {
+    if (placeCur && curs.indexOf(placeCur) >= 0) return placeCur;
+    return curs.length === 1 ? curs[0] : "";
+  }
+
+  /**
+   * The cash of one account on a day.
+   * o: { entries: the account's cash balances, placeCur: the account's currency ("" when unknown), day: "YYYY-MM-DD",
+   *      charges: [{ date, eur }] of the account, fx: (cur, day) => { ok, rate (units per euro), lagDays }, rows: [the days of his rows of the account],
+   *      maxLag (days, default 14) }
+   * Returns { started, lines: [{ cur, date, amount (the typed text), note, payer, fees: n, feesOwn, own, eur (number or null), why, since }],
+   *           eur (the sum, or null when a line has none), why: [texts], feesUnpaid: n (fees after a balance that no cash was known to pay) }.
+   */
+  function at(o) {
+    const day = o.day;
+    const maxLag = Number.isFinite(o.maxLag) ? o.maxLag : MAX_LAG;
+    const last = latest(o.entries, day);
+    const curs = Array.from(last.keys()).sort();
+    const out = { started: curs.length > 0, lines: [], eur: null, why: [], feesUnpaid: 0 };
+    if (!curs.length) return out;
+    const payer = payerOf(curs, o.placeCur || "");
+    const rate = (cur, d) => {
+      if (cur === "EUR") return 1;
+      const f = typeof o.fx === "function" ? o.fx(cur, d) : null;
+      if (!f || !f.ok || !(Number(f.rate) > 0)) return null;
+      if (Number.isFinite(f.lagDays) && f.lagDays > maxLag) return null;
+      return Number(f.rate);
+    };
+    let sum = 0;
+    let known = true;
+    for (const cur of curs) {
+      const b = last.get(cur);
+      const line = { cur, date: b.date, amount: b.amount, note: b.note || "", payer: cur === payer, fees: 0, feesOwn: 0, own: Number(b.amount), eur: null, why: "", since: 0 };
+      const after = (o.charges || []).filter((c) => c.date > b.date && c.date <= day);
+      if (cur === payer) {
+        for (const c of after) {
+          const r = rate(cur, c.date);
+          if (r === null) {
+            line.why = "no ECB rate for " + cur + " on " + c.date + " (a fee of that day)";
+            break;
+          }
+          line.fees++;
+          line.feesOwn += c.eur * r;
+        }
+        if (!line.why) line.own = Number(b.amount) - line.feesOwn;
+      } else if (!payer) out.feesUnpaid = Math.max(out.feesUnpaid, after.length);
+      line.since = (o.rows || []).filter((d) => d > b.date && d <= day).length;
+      if (!line.why) {
+        const r = rate(cur, day);
+        if (r === null) line.why = "no ECB rate for " + cur + " within " + maxLag + " days of " + day;
+        else line.eur = line.own / r;
+      }
+      if (line.eur === null) {
+        known = false;
+        out.why.push(cur + ": " + line.why);
+      } else sum += line.eur;
+      out.lines.push(line);
+    }
+    if (!payer && out.feesUnpaid > 0) out.why.push("fees after the newest balance are not taken off: the account holds several currencies and none is its own");
+    out.eur = known ? sum : null;
+    return out;
+  }
+
+  /**
+   * The cash of several accounts at the end of each month, for Net worth. places: [{ name, entries, placeCur, charges, rows }];
+   * months: ["YYYY-MM"] (months that are over). An account counts from the month of its first balance.
+   * Returns { value: Map(month -> euro), why: Map(month -> text), lines: Map(month -> [{ name, eur }]), first }.
+   */
+  function monthly(places, months, fx, maxLag) {
+    const out = { value: new Map(), why: new Map(), lines: new Map(), first: "" };
+    for (const m of months || []) {
+      if (!MONTH_RE.test(m)) continue;
+      const d = lastDay(m);
+      let any = false;
+      let sum = 0;
+      let bad = "";
+      const lines = [];
+      for (const p of places || []) {
+        const r = at({ entries: p.entries, placeCur: p.placeCur, day: d, charges: p.charges, fx, rows: [], maxLag: Number.isFinite(maxLag) ? maxLag : 3650 });
+        if (!r.started) continue;
+        any = true;
+        if (r.eur === null) {
+          bad = p.name + ": " + r.why.join("; ");
+          break;
+        }
+        sum += r.eur;
+        lines.push({ name: p.name, eur: r.eur });
+      }
+      if (!any) {
+        out.why.set(m, "no cash balance at a broker typed in yet for this month or before");
+        continue;
+      }
+      if (bad) {
+        out.why.set(m, bad);
+        continue;
+      }
+      if (!out.first) out.first = m;
+      out.value.set(m, sum);
+      out.lines.set(m, lines);
+    }
+    return out;
+  }
+
+  return { VERSION, MAX_LAG, latest, payerOf, at, monthly, lastDay };
+});
+
+/* ---- src/perf/allin.js ---- */
+/*
+ * AllIn: the all-in yearly cost of each account (architecture 49.4): its broker fees plus its funds' running costs (TER), as a percent of its value.
+ *
+ * For one account (a place of the views by place) it takes the account's own nominal model (PerfInput.runView), its broker charges (PerfInput.costsOf,
+ * in euro of their day) and the TER records of the document, and works out, for each calendar year and for the last 12 months:
+ *   value-years V = Σ value at the close of the day before ÷ 365 over the days of the window      (the base Ter.estimate uses)
+ *   TER cost      = Ter.estimate over the same window (the value of each fund the day before × its figure that day ÷ 365)
+ *   broker cost   = the charges dated in the window
+ *   percents      = cost ÷ V  (so the TER percent is the value-weighted TER exactly, and a part of a year counts as that part)
+ * A window with V = 0 has no percent. Funds held in the window without a TER figure are listed (missing); bonds and holdings valued by his own trades
+ * have no TER and count with none. Sums over several accounts (a broker, everything) add V and the costs, then divide.
+ *
+ * The TER is inside the fund's price; only the broker part is negotiable. None of this is tax. Floats, like the performance. Pure functions, no DOM,
+ * no clock. Runs in Node (tests) and in the page. Nothing here contains real data.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./ter.js"));
+  else root.AllIn = factory(root.Ter);
+})(typeof self !== "undefined" ? self : this, function (Ter) {
+  "use strict";
+
+  const VERSION = "allin-0.1.0";
+  const DAYS = 365;
+  const EPS = 1e-9;
+
+  /** The figures of one window { s, e } (indexes of the model's days; the costs of the days s+1..e). charges are those dated in it. */
+  function windowOf(model, ters, s, e, charges) {
+    let v = 0;
+    for (let i = s + 1; i <= e; i++) {
+      const b = model.total.value[i - 1];
+      if (b > EPS) v += b;
+    }
+    const valueYears = v / DAYS;
+    const t = Ter.estimate(model, ters, { s, e });
+    const ter = t.totals.cost;
+    let broker = 0;
+    for (const c of charges) broker += c.eur;
+    const missing = t.rows.filter((r) => r.uncoveredDays > 0).map((r) => r.ticker);
+    return figures({ valueYears, ter, broker, missing, from: model.days[s + 1] || model.days[s], to: model.days[e] });
+  }
+
+  /** Adds the percents to { valueYears, ter, broker }. */
+  function figures(x) {
+    const total = x.ter + x.broker;
+    const has = x.valueYears > EPS;
+    return Object.assign({}, x, { total, terPct: has ? (x.ter / x.valueYears) * 100 : null, brokerPct: has ? (x.broker / x.valueYears) * 100 : null, totalPct: has ? (total / x.valueYears) * 100 : null });
+  }
+
+  /**
+   * One account. model: its nominal Perf model (ok); charges: [{ date, eur }]; ters: { ticker: record }.
+   * Returns { years: [{ year, valueYears, ter, broker, total, terPct, brokerPct, totalPct, missing, from, to }] (years with something held or charged),
+   *           last12: the same for the 365 days that end on the model's last day (null when the model is shorter than that), valueEnd }.
+   */
+  function place(model, charges, ters) {
+    const out = { years: [], last12: null, valueEnd: 0 };
+    if (!model || !model.ok || !(model.N > 1)) return out;
+    const days = model.days;
+    const N = model.N;
+    const list = (charges || []).filter((c) => c && typeof c.date === "string" && Number.isFinite(c.eur));
+    out.valueEnd = model.total.value[N - 1] || 0;
+    // calendar years: s is the last day of the year before (or the first day of the model), e the last day of the year (or of the model)
+    const y0 = +days[1].slice(0, 4);
+    const y1 = +days[N - 1].slice(0, 4);
+    let s = 0;
+    for (let y = y0; y <= y1; y++) {
+      let e = s;
+      while (e + 1 < N && days[e + 1].slice(0, 4) === String(y)) e++;
+      if (e > s) {
+        const ch = list.filter((c) => c.date > days[s] && c.date <= days[e]);
+        const w = windowOf(model, ters, s, e, ch);
+        if (w.valueYears > EPS || w.broker > 0) out.years.push(Object.assign({ year: String(y) }, w));
+      }
+      s = e;
+    }
+    if (N - 1 >= DAYS) {
+      const e = N - 1;
+      const s12 = e - DAYS;
+      const ch = list.filter((c) => c.date > days[s12] && c.date <= days[e]);
+      out.last12 = windowOf(model, ters, s12, e, ch);
+    }
+    return out;
+  }
+
+  /** The sum of several windows (accounts of a broker, or all): V and the costs added, the percents worked out again; missing joined. */
+  function sum(list) {
+    let valueYears = 0;
+    let ter = 0;
+    let broker = 0;
+    const missing = new Set();
+    let any = false;
+    for (const x of list) {
+      if (!x) continue;
+      any = true;
+      valueYears += x.valueYears;
+      ter += x.ter;
+      broker += x.broker;
+      for (const t of x.missing || []) missing.add(t);
+    }
+    return any ? figures({ valueYears, ter, broker, missing: Array.from(missing).sort() }) : null;
+  }
+
+  /**
+   * Accounts grouped by broker: places [{ name, broker, result: place(...) }] → { years: [y], brokers: [{ broker, accounts: [{ name, byYear: Map(y -> w),
+   * last12 }], byYear, last12 }], byYear (all), last12 (all), dearest: { name, pct } of the last 12 months (null when none) }.
+   */
+  function table(places) {
+    const ys = new Set();
+    for (const p of places) for (const w of p.result.years) ys.add(w.year);
+    const years = Array.from(ys).sort();
+    const byBroker = new Map();
+    for (const p of places) {
+      if (!p.result.years.length && !p.result.last12) continue;
+      if (!byBroker.has(p.broker)) byBroker.set(p.broker, []);
+      byBroker.get(p.broker).push({ name: p.name, byYear: new Map(p.result.years.map((w) => [w.year, w])), last12: p.result.last12 && (p.result.last12.valueYears > EPS || p.result.last12.broker > 0) ? p.result.last12 : null, valueEnd: p.result.valueEnd });
+    }
+    const brokers = Array.from(byBroker.keys()).sort().map((b) => {
+      const accounts = byBroker.get(b).sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+      return { broker: b, accounts, byYear: new Map(years.map((y) => [y, sum(accounts.map((a) => a.byYear.get(y)))])), last12: sum(accounts.map((a) => a.last12)) };
+    });
+    const all = brokers.flatMap((b) => b.accounts);
+    let dearest = null;
+    for (const a of all) if (a.last12 && a.last12.totalPct !== null && (!dearest || a.last12.totalPct > dearest.pct)) dearest = { name: a.name, pct: a.last12.totalPct };
+    return { years, brokers, byYear: new Map(years.map((y) => [y, sum(all.map((a) => a.byYear.get(y)))])), last12: sum(all.map((a) => a.last12)), dearest };
+  }
+
+  return { VERSION, DAYS, place, sum, table, figures };
 });
 
 /* ---- src/app/perf-input.js ---- */
@@ -16153,6 +16494,217 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   }
 
   return { VERSION, MAX_PRICE_LAG_DAYS, MAX_RATE_LAG_DAYS, UNITS_TOLERANCE, lastClose, quotes };
+});
+
+/* ---- src/app/yearend.js ---- */
+/*
+ * YearEnd: the year-end loss check (architecture 49.7). A read-only what-if on the position AS FILED: what this year has realised so far, the loss
+ * that would expire at the end of the year, and what to sell so that it is used (or, in a year with a taxable gain, which loss could be taken).
+ *
+ * It reads the result of "If you sold everything today" (Liquidate.compute: the price, the rate and the taxable gain of every open position at the
+ * last close) and lets the same engine decide every figure: a planned sale of the proposed units, built exactly as Liquidate builds its sales (after
+ * every row of the day, at the same price and rate), runs through Scenarios.evaluate with the filed data. Nothing is saved; the filed data is copied.
+ *
+ * The law (49.3): a loss of the year offsets the year's positive income at the special rate (gains, fund income, dividends), not bank interest; it
+ * cannot be carried forward (TaxYear: lossForfeitedEur). The year of a sale is the year its money is credited (§ 19 EStG): lastSafeDay names the
+ * latest trading day whose settlement (two business days) still ends by 30 December.
+ *
+ *   mode "use"   a loss would expire (L > 0): positions with a taxable gain, target L: the gain realised uses the loss, the tax stays as it is
+ *   mode "take"  the year's base is above zero (B > 0): positions with a taxable loss, target B: every euro of loss up to B saves the special rate
+ *   mode "none"  neither
+ * Per position: gain per unit g = taxable gain ÷ units; units u = target ÷ |g| rounded DOWN (whole units when the position is in whole units, else to
+ * its decimals, at most 6), at most all units (then exactly the units held). The engine runs the sale; if the realised gain (or loss) goes past the target by rounding, u is lowered
+ * by one step and run again (at most 3 times). u = 0: one step is already past the target; then one step is shown, marked `over`.
+ * Self-check: the change of the year's realised result equals the sale's gain; otherwise the position says so and shows no figures.
+ *
+ * Exact decimal text. Pure functions, no clock (the day comes from Liquidate's result). Runs in Node (tests) and in the page.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../lib/decimal.js"), require("../engine/scenarios.js"));
+  else root.YearEnd = factory(root.Dec, root.Scenarios);
+})(typeof self !== "undefined" ? self : this, function (Dec, Scenarios) {
+  "use strict";
+
+  const VERSION = "yearend-0.1.0";
+  const DP = 2;
+  const MAX_DP = 6;
+  const Z = Dec.mk(0n, DP);
+  const M = (d) => Dec.str(d, DP);
+  const LAST_OF_DAY = 1000; // as Liquidate: the sale comes after every row of its day
+  const SEQ0 = 5000000;
+  const ID_PREFIX = "YEAREND~";
+  const P10 = (n) => 10n ** BigInt(n);
+  const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+
+  /** a ÷ b rounded down to dp decimals, for a, b above zero. */
+  function floorDiv(a, b, dp) {
+    const num = a.u * P10(b.s) * P10(dp);
+    const den = b.u * P10(a.s);
+    return Dec.mk(num / den, dp);
+  }
+
+  /** The year's figures at the special rate, from a tax-year row (TaxYear), or zeros when the year has none. */
+  function yearFigures(yr) {
+    const s = yr && yr.special ? yr.special : null;
+    const z = "0.00";
+    return {
+      present: !!s,
+      gainsEur: s ? s.realizedGainsEur : z,
+      lossesEur: s ? s.realizedLossesEur : z,
+      realizedNetEur: s ? s.realizedNetEur : z,
+      ageEur: s ? s.ageEur : z,
+      dividendsEur: s ? s.dividendsEur : z,
+      otherEur: s ? M(Dec.add(Dec.parse(s.interestOtherEur || z), Dec.parse(s.otherSpecialEur || z))) : z,
+      netBaseEur: s ? s.netBaseEur : z,
+      lossForfeitedEur: s ? s.lossForfeitedEur : z,
+      kestSpecialEur: s ? s.kestBeforeCreditEur : z,
+      kestBeforeCreditEur: yr ? yr.kestBeforeCreditEur : z,
+      kestDueLowEur: yr ? yr.kestDueLowEur : z,
+      kestDueHighEur: yr ? yr.kestDueHighEur : z,
+      complete: yr ? yr.complete !== false : true,
+      provisional: yr ? yr.provisional === true : false,
+      reasons: yr && Array.isArray(yr.reasons) ? yr.reasons.slice() : [],
+    };
+  }
+
+  /**
+   * The latest trading day of December of year y whose money is credited by 30 December: two settlement days after it, counting Monday to Friday
+   * and not 24, 25, 26 or 31 December (most exchanges and many banks are closed then). A trading day itself is such a day too.
+   */
+  function lastSafeDay(y) {
+    const ok = (d) => {
+      const wd = new Date(Date.UTC(y, 11, d)).getUTCDay();
+      return wd !== 0 && wd !== 6 && d !== 24 && d !== 25 && d !== 26 && d !== 31;
+    };
+    for (let d = 30; d >= 1; d--) {
+      if (!ok(d)) continue;
+      let k = d;
+      let n = 0;
+      while (n < 2 && k < 31) {
+        k++;
+        if (ok(k)) n++;
+      }
+      if (n === 2 && k <= 30) return y + "-12-" + String(d).padStart(2, "0");
+    }
+    return y + "-12-01";
+  }
+
+  /** The decimals of a units text (at most 6). */
+  const dpOf = (t) => Math.min(MAX_DP, (String(t).split(".")[1] || "").replace(/0+$/, "").length);
+
+  /**
+   * args: { base (the engine input as filed), liq (a Liquidate.compute result for everything), max (how many positions to work out, default 6),
+   *         want (optional: a list of "depot|isin" to work out whatever their place) }
+   * Returns { ok, why, year, day, safeDay, kestRate, figures, mode, target, candidates: [ ... ], more (positions not worked out), left (positions that
+   * could not be valued: Liquidate's list), indicative, reasons }.
+   * A candidate: { key, depot, isin, qtyHeld, units, all, over, step, priceText, ccy, rate, symbol, valueEur, gainEur, after: figures of the year with
+   *   the sale, kestDeltaEur, dueDeltaLowEur, dueDeltaHighEur, error }.
+   */
+  function compute(args) {
+    const out = { ok: false, why: "", year: null, day: null, safeDay: null, kestRate: null, figures: null, mode: "none", target: "0.00", candidates: [], more: [], left: [], indicative: false, reasons: [] };
+    if (!isObj(args) || !isObj(args.base) || !Array.isArray(args.base.events)) return Object.assign(out, { why: "There is no data as filed." });
+    const liq = args.liq;
+    if (!isObj(liq) || liq.ok !== true) return Object.assign(out, { why: liq && liq.errors && liq.errors[0] ? liq.errors[0].text : "“If you sold everything today” could not be worked out, so neither can this check." });
+    const base = args.base;
+    const Y = liq.saleYear;
+    out.year = Y;
+    out.day = liq.date;
+    out.safeDay = lastSafeDay(+Y);
+    out.kestRate = liq.kestRate;
+    out.left = (liq.left || []).slice();
+    const filed = Scenarios.evaluate(base, null);
+    if (!filed.ok || !filed.summary || !filed.summary.ok) return Object.assign(out, { why: "The position as filed cannot be calculated. See the Tax tab." });
+    const f = yearFigures(filed.summary.years[Y]);
+    out.figures = f;
+    out.indicative = !f.complete || f.provisional;
+    out.reasons = f.reasons;
+    const L = Dec.parse(f.lossForfeitedEur);
+    const B = Dec.parse(f.netBaseEur);
+    if (Dec.cmp(L, Z) > 0) {
+      out.mode = "use";
+      out.target = M(L);
+    } else if (Dec.cmp(B, Z) > 0) {
+      out.mode = "take";
+      out.target = M(B);
+    }
+    out.ok = true;
+    if (out.mode === "none") return out;
+    const T = Dec.parse(out.target);
+    const wantGain = out.mode === "use";
+    const pos = (liq.positions || []).filter((p) => p.status === "OK" && p.taxGainEur !== null && (wantGain ? Dec.cmp(Dec.parse(p.taxGainEur), Z) > 0 : Dec.isNeg(Dec.parse(p.taxGainEur))));
+    // the units each needs on its own, and the money that sale brings: smallest first
+    const plans = pos.map((p) => {
+      const qty = Dec.parse(p.qty);
+      const g = Dec.abs(Dec.parse(p.taxGainEur));
+      const dp = dpOf(p.qty);
+      let u = floorDiv(Dec.mul(T, qty), g, dp); // T × units ÷ |gain|
+      if (Dec.cmp(u, qty) > 0) u = qty; // all units, exactly as held (a position may hold more decimals than the proposal's 6)
+      const step = Dec.mk(1n, dp);
+      const over = Dec.isZero(u);
+      if (over) u = step;
+      const price = Dec.parse(p.price);
+      const fx = p.ccy === "EUR" ? Dec.parse("1") : Dec.parse(p.rate);
+      return { p, qty, u, dp, step, over, price, fx, value: Dec.divRound(Dec.mul(u, price), fx, DP) };
+    });
+    plans.sort((a, b) => Dec.cmp(a.value, b.value) || (a.p.isin < b.p.isin ? -1 : a.p.isin > b.p.isin ? 1 : 0) || (a.p.depot < b.p.depot ? -1 : 1));
+    const max = Number.isFinite(args.max) ? args.max : 6;
+    const want = new Set(Array.isArray(args.want) ? args.want : []);
+    const used = new Set();
+    for (const e of base.events) if (isObj(e) && typeof e.id === "string") used.add(e.id);
+    let seq = 0;
+    const before = Dec.parse(f.kestBeforeCreditEur);
+    const run = (pl, u) => {
+      let id;
+      do id = ID_PREFIX + ++seq; while (used.has(id));
+      used.add(id);
+      const gross = Dec.mul(u, pl.price);
+      const proceeds = Dec.divRound(gross, pl.fx, DP);
+      const ev = { id, type: "DISPOSE", date: liq.date, depot: pl.p.depot, isin: pl.p.isin, qty: Dec.str(u), proceedsEur: M(proceeds), feeEur: "0.00", seq: SEQ0 + seq, priority: LAST_OF_DAY, native: { ccy: pl.p.ccy, qty: Dec.str(u), price: pl.p.price, gross: Dec.str(gross), fee: "0", rate: pl.p.ccy === "EUR" ? "1" : pl.p.rate, rateDate: pl.p.rateDate || null }, src: "year-end loss check", planned: true };
+      const data = clone(base);
+      data.events = data.events.concat([ev]);
+      const ev2 = Scenarios.evaluate(data, { id: "YEAREND", label: "Year-end loss check", switches: { includePlanned: [id] } });
+      if (!ev2.ok || !ev2.engine || !ev2.summary || !ev2.summary.ok) return { error: "The sale could not be calculated." };
+      const r = ev2.engine.realizations.find((x) => x.id === id);
+      if (!r || r.status !== "OK" || r.taxGainEur === null || r.taxGainEur === undefined) return { error: "The sale did not come out as a calculated sale." };
+      const a = yearFigures(ev2.summary.years[Y]);
+      const gain = Dec.parse(r.taxGainEur);
+      if (Dec.cmp(Dec.sub(Dec.parse(a.realizedNetEur), Dec.parse(f.realizedNetEur)), gain) !== 0) return { error: "The year's realised result did not move by the sale's gain. Nothing is shown rather than a wrong figure." };
+      return { proceeds, gain, after: a };
+    };
+    for (const pl of plans) {
+      const key = pl.p.depot + "|" + pl.p.isin;
+      if (out.candidates.length >= max && !want.has(key)) {
+        out.more.push({ key, depot: pl.p.depot, isin: pl.p.isin, valueEur: M(pl.value) });
+        continue;
+      }
+      let u = pl.u;
+      let res = run(pl, u);
+      let tries = 0;
+      // rounding may carry the gain (or the loss) a little past the target: one step less, at most three times
+      while (!res.error && !pl.over && Dec.cmp(Dec.abs(res.gain), T) > 0 && tries < 3 && Dec.cmp(u, pl.step) > 0) {
+        u = Dec.sub(u, pl.step);
+        res = run(pl, u);
+        tries++;
+      }
+      const c = { key, depot: pl.p.depot, isin: pl.p.isin, qtyHeld: pl.p.qty, units: Dec.str(u), all: Dec.cmp(u, pl.qty) >= 0, over: pl.over, step: Dec.str(pl.step), priceText: pl.p.price, ccy: pl.p.ccy, rate: pl.p.ccy === "EUR" ? "1" : pl.p.rate, symbol: pl.p.symbol, priceDate: pl.p.priceDate, error: res.error || "" };
+      if (!res.error) {
+        const a = res.after;
+        Object.assign(c, {
+          valueEur: M(res.proceeds),
+          gainEur: M(res.gain),
+          after: a,
+          kestDeltaEur: M(Dec.sub(Dec.parse(a.kestBeforeCreditEur), before)),
+          dueDeltaLowEur: M(Dec.sub(Dec.parse(a.kestDueLowEur), Dec.parse(f.kestDueLowEur))),
+          dueDeltaHighEur: M(Dec.sub(Dec.parse(a.kestDueHighEur), Dec.parse(f.kestDueHighEur))),
+        });
+      }
+      out.candidates.push(c);
+    }
+    return out;
+  }
+
+  return { VERSION, lastSafeDay, yearFigures, floorDiv, compute };
 });
 
 /* ---- src/app/sell-view.js ---- */
@@ -25383,7 +25935,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  * It reads the other parts and stores nothing:
  *   - investments: the month-end value of the whole portfolio from the performance model (Perf.months), before tax, in euro;
  *   - poker sites: the sum of the closing balances of the month (PokerStats.rows in euro, `bankroll`);
- *   - bank accounts: the balances he types in (the Spending book's `balances`, SpendBalances), at the ECB rate of the month's last day.
+ *   - bank accounts: the balances he types in (the Spending book's `balances`, SpendBalances), at the ECB rate of the month's last day;
+ *   - cash at the brokers (49.6): BrokerCash.monthly of the balances typed into the Costs book, less the broker fees since each balance.
+ * After tax (49.6): the newest total minus the extra tax of this year if every investment were sold today (Liquidate's B), see afterTax.
  * A month where a part he counts is unknown has no total, and the reason is kept (fail closed: nothing is filled in or carried forward).
  *
  *   runway(m)      = total(m) ÷ (Σ spending(k), k = m-11..m) / 12        only when the 12 months are in the Spending book and the mean is > 0
@@ -25400,11 +25954,12 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Dec, SpendBalances) {
   "use strict";
 
-  const VERSION = "networth-0.1.0";
+  const VERSION = "networth-0.2.0";
   const PARTS = [
     { id: "invest", name: "Investments" },
     { id: "poker", name: "Poker sites" },
     { id: "bank", name: "Bank accounts" },
+    { id: "cash", name: "Cash at the brokers" },
   ];
   const DIVS = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13"];
   const MIN_BASE_MONTHS = 10;
@@ -25646,7 +26201,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         row.parts[u] = v;
         if (v === null) {
           known = false;
-          row.why.push({ part: u, why: (p && p.why && p.why.get(m)) || (u === "invest" ? "no month-end value of the investments" : u === "poker" ? "no poker month" : "no bank balances") });
+          row.why.push({ part: u, why: (p && p.why && p.why.get(m)) || (u === "invest" ? "no month-end value of the investments" : u === "poker" ? "no poker month" : u === "cash" ? "no cash at the brokers" : "no bank balances") });
         } else total += v;
       }
       if (known) row.total = total;
@@ -25700,6 +26255,30 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return out;
   }
 
+  /**
+   * Net worth after tax (49.6): a row of build() (the newest with a total) and the result of "If you sold everything today" (Liquidate.compute for
+   * everything). The tax is B, the change of this year's KESt before credit when every valued position is sold today; it is taken as it is (a
+   * negative B, a tax that falls, lowers nothing and adds). Only when the investments are counted.
+   * { ok, why, tax, after, runwayAfter, day, left (positions that could not be valued), indicative, positions }.
+   */
+  function afterTax(row, liq, use) {
+    const out = { ok: false, why: "", tax: null, after: null, runwayAfter: null, day: "", left: 0, indicative: false, positions: 0 };
+    if (!row || row.total === null || row.total === undefined) return Object.assign(out, { why: "no month with a total yet" });
+    if (!Array.isArray(use) || use.indexOf("invest") < 0) return Object.assign(out, { why: "the investments are not counted" });
+    if (!liq || liq.ok !== true) return Object.assign(out, { why: "“If you sold everything today” could not be worked out" });
+    if (!liq.yearChange) return Object.assign(out, { why: "no position could be valued today" });
+    const tax = Number(Dec.str(Dec.parse(liq.yearChange.kestBeforeCreditDeltaEur)));
+    out.ok = true;
+    out.tax = tax;
+    out.after = row.total - tax;
+    out.runwayAfter = row.spend12 > 0 ? out.after / row.spend12 : null;
+    out.day = liq.date;
+    out.left = liq.totals ? liq.totals.left : 0;
+    out.positions = liq.totals ? liq.totals.positions : 0;
+    out.indicative = liq.yearChange.indicative === true;
+    return out;
+  }
+
   /** The row of a month, or null. */
   const rowOf = (nw, m) => nw.rows.find((r) => r.month === m) || null;
 
@@ -25718,7 +26297,17 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return { first: "2021-01", last, value, why: new Map(), left: [] };
   }
 
-  return { VERSION, PARTS, MIN_BASE_MONTHS, mIdx, mTxt, addM, lastDay, lastDone, countryOf, investOf, pokerOf, bankOf, level, build, rowOf, demoInvest };
+  /** Invented month-end cash at the brokers from 2022-03 to `last`. */
+  function demoCash(last) {
+    const value = new Map();
+    for (let i = mIdx("2022-03"); i <= mIdx(last); i++) {
+      const k = i - mIdx("2022-03");
+      value.set(mTxt(i), Math.round((1800 + 600 * Math.sin(k * 0.5) - 4 * k) * 100) / 100);
+    }
+    return { first: "2022-03", last, value, why: new Map() };
+  }
+
+  return { VERSION, PARTS, MIN_BASE_MONTHS, mIdx, mTxt, addM, lastDay, lastDone, countryOf, investOf, pokerOf, bankOf, level, build, rowOf, afterTax, demoInvest, demoCash };
 });
 
 /* ---- src/cash/review.js ---- */
@@ -32417,6 +33006,346 @@ const BrokerCostsUI = (function () {
   return { create };
 })();
 
+/* ---- src/app/ui-allin.js ---- */
+/*
+ * "All-in yearly cost per account" on the Performance tab (browser only; architecture 49.4).
+ *
+ * For each account: what its broker charged (the card "Broker costs") plus what its funds kept for their running costs (TER, the Holdings tab), as a
+ * percent of the account's value, year by year and over the last 12 months, grouped by broker (the negotiation is with the broker). The figures come
+ * from AllIn (src/perf/allin.js) on each account's own nominal view; this file only draws. Text goes in with textContent. Not tax.
+ *
+ * host: { conv(), doc(), places() → [{ name, broker, sub }], viewOf(name) → the account's nominal model (or null), refresh() }
+ */
+const AllInUI = (function () {
+  "use strict";
+
+  const { el } = Dom;
+  const C = Charts;
+  const M = Model;
+  const money = (x) => (Number.isFinite(x) ? M.fmtMoney(x.toFixed(2)) : "–");
+  const pct = (x, dp) => (x === null || x === undefined || !Number.isFinite(x) ? "–" : x.toFixed(dp === undefined ? 2 : dp) + " %");
+  const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
+  const COL = { ter: "var(--c-pie-5)", broker: "var(--c-sec-13)" };
+  const tip = (t, rows, n) => Tip.attr({ t, r: rows, n }) || false;
+
+  function heat(x, max) {
+    if (!(x > 0) || !(max > 0)) return "hm-0";
+    return "hm-l" + Math.min(5, Math.max(1, Math.ceil((x / max) * 5)));
+  }
+
+  function create(host) {
+    const st = { years: false };
+    let memo = { key: null, table: null };
+
+    /** The TER records by ticker and the tickers that are funds (as the TER card has them: a share or a bond without a figure is no fund). */
+    function fundsOf() {
+      const c = host.conv();
+      const d = host.doc();
+      const tickers = c && c.tables && Array.isArray(c.tables.tickers) ? c.tables.tickers : [];
+      const byKey = new Map();
+      for (const t of tickers) {
+        if (t.needed === false) continue;
+        const sec = d && d.securities && d.securities[t.ticker] ? d.securities[t.ticker] : null;
+        const ter = sec && sec.ter ? sec.ter : null;
+        if ((t.type === "SHARE" || t.type === "BOND") && !ter) continue;
+        const key = t.isin && t.isinStatus === "OK" ? "i:" + t.isin : "t:" + t.ticker;
+        if (!byKey.has(key)) byKey.set(key, { tickers: [], ter: null });
+        const g = byKey.get(key);
+        g.tickers.push(t.ticker);
+        if (ter && !g.ter) g.ter = ter;
+      }
+      const ters = {};
+      for (const g of byKey.values()) for (const t of g.tickers) ters[t] = g.ter;
+      return { ters, funds: new Set(Object.keys(ters)) };
+    }
+
+    /** AllIn.table of every account, kept until the models change. null while there is nothing. */
+    function table() {
+      const places = host.places();
+      const views = places.map((p) => ({ p, m: host.viewOf(p.name) }));
+      const f = fundsOf();
+      const key = views.map((v) => v.m).concat([JSON.stringify(f.ters)]);
+      if (memo.key && memo.key.length === key.length && memo.key.every((k, i) => k === key[i])) return memo.table;
+      const rows = [];
+      for (const v of views) {
+        if (!v.m || !v.m.ok) continue;
+        const charges = v.m.total.charges ? chargesOf(v.m) : []; // a typed array of the days (Perf.withCharges)
+        // only the funds count for the TER; the value-years are of everything the account holds
+        const fundsOnly = Object.assign({}, v.m, { per: v.m.per.filter((A) => f.funds.has(A.ticker)) });
+        rows.push({ name: v.p.name, broker: v.p.broker, result: AllIn.place(fundsOnly, charges, f.ters) });
+      }
+      const t = rows.length ? AllIn.table(rows) : null;
+      memo = { key, table: t };
+      return t;
+    }
+    /** The broker charges a model carries (Perf.withCharges: total.charges by day) as [{ date, eur }]. */
+    function chargesOf(m) {
+      const out = [];
+      for (let i = 0; i < m.N; i++) if (m.total.charges[i] > 0) out.push({ date: m.days[i], eur: m.total.charges[i] });
+      return out;
+    }
+
+    function glance() {
+      const t = table();
+      if (!t || !t.last12) return "needs 12 months of prices";
+      return "all accounts " + pct(t.last12.totalPct) + " a year" + (t.dearest ? " · dearest " + t.dearest.name + " " + pct(t.dearest.pct) : "");
+    }
+
+    function cellText(w) {
+      return w && w.totalPct !== null ? pct(w.totalPct) : "–";
+    }
+    function cellTip(name, label, w) {
+      if (!w) return false;
+      return tip(name + ", " + label, [["Funds' running costs (TER)", money(w.ter) + " · " + pct(w.terPct)], ["Broker fees", money(w.broker) + " · " + pct(w.brokerPct)], ["All in", money(w.total) + " · " + pct(w.totalPct)], ["Average value", money(w.valueYears) + " a year"]], w.missing && w.missing.length ? "Without a TER figure: " + w.missing.join(", ") + "." : "");
+    }
+
+    function body() {
+      const kids = [];
+      kids.push(el("p", { class: "note", text: "What each account costs you in a year, as a percent of its value: the broker's fees (from “Broker costs”) plus what the funds kept for their running costs (TER, typed on the Holdings tab). The broker part is the one you can negotiate; the TER is inside the fund's price and changes only with another fund. Not tax." }));
+      const t = table();
+      if (!t) return kids.concat([el("p", { class: "note", "data-k": "ai-none", text: "Nothing to show yet: the accounts need prices to be valued." })]);
+      // the last 12 months: a bar per account, TER and broker stacked
+      const accounts = t.brokers.flatMap((b) => b.accounts.map((a) => Object.assign({ broker: b.broker }, a))).filter((a) => a.last12 && a.last12.totalPct !== null);
+      if (accounts.length) {
+        accounts.sort((a, b) => b.last12.totalPct - a.last12.totalPct || (a.name < b.name ? -1 : 1));
+        kids.push(el("h3", { class: "sub-head", text: "The last 12 months" }));
+        kids.push(C.sbars({
+          items: accounts.map((a) => ({
+            key: "ai:" + a.name,
+            label: a.name,
+            title: a.name + " · " + a.broker,
+            text: pct(a.last12.totalPct),
+            segments: [{ name: "Funds' running costs (TER)", color: COL.ter, value: a.last12.terPct || 0, text: pct(a.last12.terPct) + " · " + money(a.last12.ter) }, { name: "Broker fees", color: COL.broker, value: a.last12.brokerPct || 0, text: pct(a.last12.brokerPct) + " · " + money(a.last12.broker) }],
+            details: [["Average value", money(a.last12.valueYears)], ["All in", money(a.last12.total)]].concat(a.last12.missing.length ? [["Without a TER figure", a.last12.missing.join(", ")]] : []),
+          })),
+          legend: [{ name: "Funds' running costs (TER)", color: COL.ter }, { name: "Broker fees", color: COL.broker }],
+          ariaLabel: "All-in yearly cost per account over the last 12 months, in percent of its value",
+        }));
+        const all = t.last12;
+        const kpi = (k, label, value, sub, t, cls) => el("div", { class: "kpi", tabindex: "0", "data-tip": t || false, "data-k": "ai-k-" + k }, el("span", { class: "label", text: label }), el("span", { class: "value " + (cls || ""), "data-k": "ai-v-" + k, text: value }), sub ? el("span", { class: "subline", text: sub }) : null);
+        if (all) kids.push(el("div", { class: "kpis", "data-k": "ai-kpis" },
+          kpi("all", "All accounts, a year", pct(all.totalPct), money(all.total) + " on an average value of " + money(all.valueYears), cellTip("All accounts", "the last 12 months", all)),
+          kpi("ter", "Of it the funds (TER)", pct(all.terPct), money(all.ter)),
+          kpi("broker", "Of it the brokers", pct(all.brokerPct), money(all.broker), false, "tone-cost"),
+          t.dearest ? kpi("dear", "Dearest account", pct(t.dearest.pct), t.dearest.name) : null));
+      } else kids.push(el("p", { class: "note", "data-k": "ai-short", text: "The last 12 months need a year of prices. The years below are there already." }));
+      // the table: brokers, their accounts, the years
+      const years = st.years ? t.years : t.years.slice(-4);
+      const maxPct = Math.max.apply(null, [0].concat(...t.brokers.flatMap((b) => b.accounts.map((a) => years.map((y) => (a.byYear.get(y) && a.byYear.get(y).totalPct) || 0).concat([a.last12 && a.last12.totalPct ? a.last12.totalPct : 0])))));
+      const cell = (w, k, label, name, tot) => el("td", { class: "r num tc" }, el("span", { class: "hc" + (tot ? " tot " : " ") + heat(w && w.totalPct !== null ? w.totalPct : 0, maxPct), "data-k": k, "data-tip": cellTip(name, label, w), tabindex: w ? "0" : false, text: cellText(w) }));
+      const head = el("tr", {}, [el("th", { scope: "col", text: "Account" })].concat(years.map((y) => el("th", { scope: "col", class: "r", text: y })), [el("th", { scope: "col", class: "r", text: "Last 12 months" })]));
+      const body = [];
+      for (const b of t.brokers) {
+        const many = b.accounts.length > 1;
+        if (many) body.push(el("tr", { class: "total", "data-k": "ai-b:" + b.broker }, [el("th", { scope: "row", text: b.broker })].concat(years.map((y) => cell(b.byYear.get(y), "ai-c:" + b.broker + ":" + y, y, b.broker, true)), [cell(b.last12, "ai-c:" + b.broker + ":12", "the last 12 months", b.broker, true)])));
+        for (const a of b.accounts) body.push(el("tr", { "data-k": "ai-a:" + a.name }, [el("th", { scope: "row", class: many ? "indent" : "", text: a.name })].concat(years.map((y) => cell(a.byYear.get(y), "ai-c:" + a.name + ":" + y, y, a.name)), [cell(a.last12, "ai-c:" + a.name + ":12", "the last 12 months", a.name)])));
+      }
+      body.push(el("tr", { class: "total", "data-k": "ai-t:all" }, [el("th", { scope: "row", text: "All accounts" })].concat(years.map((y) => cell(t.byYear.get(y), "ai-c:all:" + y, y, "All accounts", true)), [cell(t.last12, "ai-c:all:12", "the last 12 months", "All accounts", true)])));
+      kids.push(el("h3", { class: "sub-head", text: "Year by year" }));
+      kids.push(el("div", { class: "tbl-wrap", "data-k": "ai-table-wrap" }, el("table", { class: "tbl mtable bc-table ai-table" }, el("caption", { class: "sr-only", text: "All-in yearly cost per account and year, in percent of its value" }), el("thead", {}, head), el("tbody", {}, body))));
+      if (t.years.length > 4) kids.push(el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn small", "data-key": "ai-years", text: st.years ? "Show the last 4 years" : "Show all " + t.years.length + " years", onclick: () => { st.years = !st.years; host.refresh(); } })));
+      const missing = new Set();
+      for (const b of t.brokers) for (const a of b.accounts) for (const w of [a.last12].concat(Array.from(a.byYear.values()))) if (w) for (const x of w.missing) missing.add(x);
+      kids.push(el("p", { class: "note", text: "Hover or tap a figure for the euro amounts. A year is the percent of the value the account held in it: a year it held money for only part of has the same scale as a full one. A year still running holds what was charged so far. The darker a cell, the dearer." + (missing.size ? " " + plural(missing.size, "fund has", "funds have") + " no TER figure and count" + (missing.size === 1 ? "s" : "") + " with none: " + Array.from(missing).sort().join(", ") + " (type it on the Holdings tab)." : "") }));
+      return kids;
+    }
+
+    return { body, glance, table, state: st };
+  }
+
+  return { create };
+})();
+
+/* ---- src/app/ui-brokercash.js ---- */
+/*
+ * "Cash at the brokers" on the Performance tab (browser only; architecture 49.5).
+ *
+ * The cash balance of each account as he types it from a statement (the Costs book, format 2, `cash`), less the broker fees charged since (the card
+ * "Broker costs": the fees are taken from that cash), in its currency and in euro; how many of his transactions came after the balance (the cash has
+ * probably moved: type a new one); the month-end cash per account in a chart. Not part of the performance (that is the securities) and not tax: the
+ * currency result of foreign cash (architecture 13) is not built. The figures come from BrokerCash; this file only draws and collects what is typed.
+ * Text goes in with textContent.
+ *
+ * host: { mode(), costs(), costsReady(), costsProblem(), saveCosts(book) → { ok, durable, text }, places() → [{ name, sub, currency }],
+ *         chargesOf(name) → [{ date, eur }], rowsOf(name) → [days of his rows of the account], fx(cur, day), today(), refresh(),
+ *         modelRef(), docRef() (what the month ends depend on, for keeping them) }
+ * It also gives Net worth the month ends: monthly(months).
+ */
+const BrokerCashUI = (function () {
+  "use strict";
+
+  const { el, listItem } = Dom;
+  const M = Model;
+  const C = Charts;
+  const BC = BrokerCosts;
+  const fd = M.fmtDate;
+  const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
+  const eur = (x) => (Number.isFinite(x) ? M.fmtMoney(x.toFixed(2)) : "–");
+  /** An amount in its own currency, the way the page writes money elsewhere (EUR €, USD $, HUF Ft). */
+  function own(x, cur) {
+    if (!Number.isFinite(x)) return "–";
+    if (typeof SpendUI !== "undefined" && SpendUI.money) return SpendUI.money(x.toFixed(cur === "HUF" ? 0 : 2), cur);
+    return x.toFixed(2) + " " + cur;
+  }
+  const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const addM = (m, k) => {
+    const i = +m.slice(0, 4) * 12 + (+m.slice(5, 7) - 1) + k;
+    return Math.floor(i / 12) + "-" + String((i % 12) + 1).padStart(2, "0");
+  };
+
+  function create(host) {
+    const st = { form: null, msg: null, hist: {}, removing: "" };
+    const isDemo = () => host.mode() === "demo";
+    const book = () => host.costs() || BC.empty();
+    const known = () => new Map(host.places().map((p) => [p.name, p]));
+
+    /** The accounts with cash, as BrokerCash wants them. */
+    function placesWithCash() {
+      const b = book();
+      const k = known();
+      return BC.cashPlacesOf(b).map((name) => ({ name, entries: b.places[name].cash, placeCur: k.has(name) ? k.get(name).currency || "" : "", charges: host.chargesOf(name), rows: host.rowsOf(name) }));
+    }
+
+    /** Month ends for Net worth: BrokerCash.monthly of every account with cash. */
+    let mMemo = { key: null, res: null };
+    function monthly(months) {
+      if (!host.costsReady() || host.costsProblem()) return { value: new Map(), why: new Map(), lines: new Map(), first: "" };
+      // kept while the book, the model, the data and the months are the same (Net worth asks on every drawing)
+      const key = [book(), host.modelRef ? host.modelRef() : null, host.docRef ? host.docRef() : null, months.length, months[0], months[months.length - 1]];
+      if (mMemo.key && mMemo.key.every((x, i) => x === key[i])) return mMemo.res;
+      mMemo = { key, res: BrokerCash.monthly(placesWithCash(), months, host.fx) };
+      return mMemo.res;
+    }
+
+    async function save(r, done) {
+      if (!r.ok) {
+        st.msg = { kind: "bad", text: r.error };
+        return host.refresh();
+      }
+      const x = await host.saveCosts(r.book);
+      st.msg = x.ok ? { kind: "ok", text: done + (x.durable ? "" : " (kept in this page only: this browser did not keep it)") } : { kind: "bad", text: "NOT SAVED: " + (x.text || "the browser refused") };
+      if (x.ok) st.form = null;
+      host.refresh();
+    }
+
+    const field = (label, id, input) => el("div", { class: "field" }, el("label", { for: id, text: label }), input);
+    const setF = (k) => (e) => {
+      st.form[k] = e.target.value;
+    };
+
+    function formNode(opts) {
+      const f = st.form;
+      return el("div", { class: "bc-form", "data-k": "bk-form" },
+        el("h3", { class: "sub-head", text: f.i === null ? "Type a cash balance" : "Change the balance" }),
+        el("div", { class: "fields" },
+          field("Account", "bk-place", el("select", { id: "bk-place", "data-key": "bk-place", onchange: (e) => { st.form.place = e.target.value; const p = known().get(e.target.value); if (p && p.currency && BC.CURS.includes(p.currency)) st.form.cur = p.currency; host.refresh(); } }, opts.map((o) => el("option", { value: o[0], text: o[1], selected: o[0] === f.place })))),
+          field("Day of the statement", "bk-date", el("input", { id: "bk-date", type: "text", "data-key": "bk-date", value: f.date, placeholder: "YYYY-MM-DD", maxlength: 10, autocomplete: "off", oninput: setF("date") })),
+          field("Cash (a minus in front when it is below zero)", "bk-amount", el("input", { id: "bk-amount", type: "text", inputmode: "decimal", "data-key": "bk-amount", value: f.amount, maxlength: 22, autocomplete: "off", oninput: setF("amount") })),
+          field("Currency", "bk-cur", el("select", { id: "bk-cur", "data-key": "bk-cur", onchange: setF("cur") }, BC.CURS.map((c) => el("option", { value: c, text: c, selected: c === f.cur })))),
+          field("Note (optional)", "bk-note", el("input", { id: "bk-note", type: "text", "data-key": "bk-note", value: f.note, maxlength: 120, autocomplete: "off", oninput: setF("note") }))),
+        el("p", { class: "note", text: "The balance on that day as the statement shows it. The broker fees charged after it are taken off by themselves; when you buy, sell or receive a dividend, type a new balance." }),
+        el("div", { class: "btn-row" },
+          el("button", { type: "button", class: "btn primary", "data-key": "bk-save", text: "Save", onclick: () => save(BC.setCash(book(), f.place, f.i, { date: f.date.trim(), amount: f.amount, cur: f.cur, note: f.note }), f.i === null ? "Balance saved." : "Balance changed.") }),
+          el("button", { type: "button", class: "btn", "data-key": "bk-cancel", text: "Cancel", onclick: () => { st.form = null; st.msg = null; host.refresh(); } })));
+    }
+
+    /** The figures now: BrokerCash.at for every account with cash. */
+    function now() {
+      const day = host.today();
+      return placesWithCash().map((p) => ({ p, r: BrokerCash.at({ entries: p.entries, placeCur: p.placeCur, day, charges: p.charges, fx: host.fx, rows: p.rows }) }));
+    }
+
+    function glance() {
+      if (!host.costsReady()) return "";
+      const xs = now();
+      if (!xs.length) return "none typed yet";
+      const known = xs.every((x) => x.r.eur !== null);
+      const sum = xs.reduce((a, x) => a + (x.r.eur || 0), 0);
+      return (known ? eur(sum) : "unknown") + " in " + plural(xs.length, "account");
+    }
+
+    function accountBlock(x, sub) {
+      const { p, r } = x;
+      const name = p.name;
+      const all = st.hist[name] === true;
+      const lines = r.lines.map((l) => {
+        const parts = [own(Number(l.amount), l.cur) + " on " + fd(l.date)];
+        if (l.payer && l.fees) parts.push("less " + plural(l.fees, "fee") + " since: " + own(l.feesOwn, l.cur));
+        return el("li", { class: "bc-row", "data-k": "bk-l:" + name + ":" + l.cur },
+          el("span", { class: "bc-when", text: l.cur }),
+          el("span", { class: "bc-what", text: parts.join(" · ") }),
+          el("span", { class: "num strong", "data-k": "bk-own:" + name + ":" + l.cur, text: l.why ? "unknown" : own(l.own, l.cur) + (l.cur !== "EUR" && l.eur !== null ? " · " + eur(l.eur) : "") }),
+          l.since ? el("span", { class: "warn-text e-meta", "data-k": "bk-since:" + name + ":" + l.cur, text: plural(l.since, "transaction") + " after this balance: the cash has probably moved, type a new one." }) : null,
+          l.why ? el("span", { class: "e-meta", text: l.why }) : null);
+      });
+      const hist = p.entries.map((e, i) => ({ e, i })).reverse();
+      return el("div", { class: "bc-place", "data-k": "bk-p:" + name },
+        el("div", { class: "e-top" }, el("span", { class: "e-cat", text: name }), el("span", { class: "e-amt num", "data-k": "bk-eur:" + name, text: r.eur === null ? "unknown" : eur(r.eur) })),
+        sub ? el("div", { class: "e-meta" }, el("span", { text: sub })) : null,
+        r.started ? el("ul", { class: "list bc-rules", "aria-label": "The cash of " + name + " now" }, lines) : el("p", { class: "note", text: "The first balance is dated after today." }),
+        r.feesUnpaid ? el("p", { class: "note", text: plural(r.feesUnpaid, "fee") + " after the newest balance " + (r.feesUnpaid === 1 ? "is" : "are") + " not taken off: the account holds several currencies and none is its own." }) : null,
+        el("button", { type: "button", class: "btn small", "data-key": "bk-hist:" + name, text: all ? "Hide the balances" : "All " + plural(hist.length, "balance"), onclick: () => { st.hist[name] = !all; host.refresh(); } }),
+        all ? el("ul", { class: "list bc-pays", "data-k": "bk-hist-list:" + name }, hist.map(({ e, i }) => el("li", { class: "bc-row", "data-k": "bk-h:" + name + ":" + i },
+          el("span", { class: "bc-when", text: fd(e.date) }), el("span", { class: "bc-what", text: own(Number(e.amount), e.cur) + (e.note ? " · " + e.note : "") }),
+          isDemo() ? null : el("span", { class: "btn-row tight" },
+            el("button", { type: "button", class: "btn small", "data-key": "bk-edit:" + name + ":" + i, text: "Change", onclick: () => { st.form = { place: name, i, date: e.date, amount: e.amount, cur: e.cur, note: e.note || "" }; st.msg = null; host.refresh(); } }),
+            el("button", { type: "button", class: "btn small", "data-key": "bk-del:" + name + ":" + i, text: st.removing === name + ":" + i ? "Press again to remove it" : "Remove", onclick: () => { if (st.removing !== name + ":" + i) { st.removing = name + ":" + i; return host.refresh(); } st.removing = ""; save(BC.remove(book(), name, "cash", i), "Balance removed."); } }))))) : null);
+    }
+
+    function chart() {
+      const ps = placesWithCash();
+      if (!ps.length) return null;
+      const first = ps.map((p) => p.entries[0].date.slice(0, 7)).sort()[0];
+      const last = addM(host.today().slice(0, 7), -1);
+      const months = [];
+      for (let m = first; m <= last && MONTH_RE.test(m); m = addM(m, 1)) months.push(m);
+      const shown = months.slice(-24);
+      if (shown.length < 2) return null;
+      const series = ps.map((p, k) => {
+        const mm = BrokerCash.monthly([p], shown, host.fx);
+        return { id: "bk" + k, name: p.name, color: "var(--c-sec-" + ((k % 12) + 1) + ")", values: shown.map((m) => (mm.value.has(m) ? mm.value.get(m) : 0)), texts: shown.map((m) => (mm.value.has(m) ? eur(mm.value.get(m)) : mm.why.get(m) || "–")) };
+      });
+      const totals = shown.map((m, i) => series.reduce((a, s) => a + s.values[i], 0));
+      return C.bars({ categories: shown.map((m) => MONTHS[+m.slice(5, 7) - 1] + " " + m.slice(0, 4)), tickLabels: shown.map((m, i) => (i === 0 || m.slice(5) === "01" ? MONTHS[+m.slice(5, 7) - 1] + "\n" + m.slice(0, 4) : (+m.slice(5, 7) - 1) % 3 === 0 ? MONTHS[+m.slice(5, 7) - 1] : "")), diverge: true, series, mode: "stacked", legend: series.length > 1, toggle: series.length > 1, key: "bk-months", skipZero: true, totalTexts: totals.map((x) => eur(x)), format: (v) => M.fmtMoney(String(Math.round(v))), height: 200, ariaLabel: "Cash at the brokers at the end of each month, stacked by account, in euro" });
+    }
+
+    function body() {
+      const kids = [];
+      kids.push(el("p", { class: "note", text: "The cash in each account, from the balances you type from your statements. The broker fees charged after a balance (card “Broker costs”) are taken off it, because they come out of that cash. It is not part of the returns above (they are the securities) and it is not tax: the exchange result of foreign cash is not worked out (ask your tax adviser if you hold much)." }));
+      if (!host.costsReady()) return kids.concat([el("p", { class: "note", text: "Reading what this browser saved …" })]);
+      const problem = host.costsProblem();
+      if (problem) kids.push(el("div", { class: "banner bad", "data-k": "bk-problem" }, el("strong", { text: "The broker book saved in this browser could not be read" }), el("span", { text: problem + " Restore it from a backup in “Broker costs”." })));
+      if (st.msg) kids.push(el("div", { class: "banner " + st.msg.kind, "data-k": "bk-msg", role: "status" }, el("strong", { text: st.msg.kind === "ok" ? "Done" : "Not done" }), el("span", { text: st.msg.text })));
+      const xs = now();
+      const k = known();
+      if (xs.length) {
+        const sumKnown = xs.every((x) => x.r.eur !== null);
+        const sum = xs.reduce((a, x) => a + (x.r.eur || 0), 0);
+        const moved = xs.reduce((a, x) => a + x.r.lines.filter((l) => l.since > 0).length, 0);
+        kids.push(el("div", { class: "kpis", "data-k": "bk-kpis" },
+          el("div", { class: "kpi", "data-k": "bk-k-sum" }, el("span", { class: "label", text: "Cash at the brokers now" }), el("span", { class: "value", "data-k": "bk-sum", text: sumKnown ? eur(sum) : "unknown" }), el("span", { class: "subline", text: "in euro at today's ECB rate" })),
+          el("div", { class: "kpi", "data-k": "bk-k-n" }, el("span", { class: "label", text: "Accounts with cash" }), el("span", { class: "value", text: String(xs.length) }), el("span", { class: "subline", text: moved ? plural(moved, "balance") + " to bring up to date" : "every balance up to date" }))));
+        const ch = chart();
+        if (ch) kids.push(ch);
+        for (const x of xs) kids.push(accountBlock(x, k.has(x.p.name) ? k.get(x.p.name).sub : "not in your data now"));
+      } else kids.push(el("p", { class: "note", "data-k": "bk-none", text: "No cash balance typed yet. Add the cash each account held on the day of a statement." }));
+      const names = Array.from(new Set(host.places().map((p) => p.name).concat(BC.cashPlacesOf(book()))));
+      if (!isDemo() && !problem) {
+        const opts = names.map((n) => [n, n + (k.has(n) && k.get(n).sub ? " · " + k.get(n).sub : k.has(n) ? "" : " · not in your data now")]);
+        if (st.form) kids.push(formNode(opts));
+        else if (names.length) kids.push(el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn primary", "data-key": "bk-add", text: "Type a cash balance", onclick: () => { const p = k.get(names[0]); st.form = { place: names[0], i: null, date: host.today(), amount: "", cur: p && BC.CURS.includes(p.currency) ? p.currency : "EUR", note: "" }; st.msg = null; host.refresh(); } })));
+      }
+      kids.push(el("p", { class: "note", text: "“Back up everything” and the backup of “Broker costs” hold these balances. In Cash flow, Net worth counts them as “Cash at the brokers”." }));
+      return kids;
+    }
+
+    return { body, glance, monthly, now, state: st };
+  }
+
+  return { create };
+})();
+
 /* ---- src/app/ui-perf.js ---- */
 /*
  * The Performance tab (browser only).
@@ -33372,6 +34301,52 @@ const PerfUI = (function () {
       refresh: () => host.refresh(),
     });
 
+    // the all-in yearly cost per account and the cash at the brokers (architecture 49.4, 49.5)
+    const accountsOfView = () => {
+      const out = [];
+      for (const b of placesOf().brokers) for (const a of b.accounts) out.push({ name: a.name, broker: b.broker, currency: a.currency || "", sub: [b.broker, kindText(a), a.currency, closeText(a)].filter(Boolean).join(" · ") });
+      return out;
+    };
+    const allinUI = AllInUI.create({
+      conv: () => cv(),
+      doc: () => doc(),
+      places: accountsOfView,
+      viewOf: (name) => {
+        try {
+          const m = viewModel({ where: "a:" + name, ticker: "" }, true);
+          return m && m.ok ? m : null;
+        } catch (e) {
+          return null;
+        }
+      },
+      refresh: () => host.refresh(),
+    });
+    let fxMemo = { doc: null, fn: null };
+    const cashUI = BrokerCashUI.create({
+      mode: () => (host.mode ? host.mode() : "mine"),
+      costs: () => (host.costs ? host.costs() : null),
+      costsReady: () => (host.costsReady ? host.costsReady() : false),
+      costsProblem: () => (host.costsProblem ? host.costsProblem() : null),
+      saveCosts: (b) => (host.saveCosts ? host.saveCosts(b) : Promise.resolve({ ok: false, text: "not available here" })),
+      places: accountsOfView,
+      chargesOf: (name) => {
+        const m = st.loaded && cv() ? nominalModel() : null;
+        if (!m || !m.ok) return [];
+        const r = PerfInput.costsOf(m, { doc: doc(), conv: cv(), book: st.book, today: host.today(), options: optionsNow(), costs: costsNow() }, [name]);
+        return r.length ? r[0].charges : [];
+      },
+      modelRef: () => (st.loaded && cv() ? nominalModel() : null),
+      docRef: () => doc(),
+      rowsOf: (name) => PerfInput.placed(cv(), null).filter((l) => l && l.account === name && !l.move && (l.kind === "BUY" || l.kind === "SELL" || l.kind === "DIVIDEND")).map((l) => l.date),
+      fx: (cur, day) => {
+        const D = doc();
+        if (fxMemo.doc !== D) fxMemo = { doc: D, fn: PerfInput.makeFx(D) };
+        return fxMemo.fn(cur, day);
+      },
+      today: () => host.today(),
+      refresh: () => host.refresh(),
+    });
+
     // ------------------------------------------------------------ where it is held (architecture 25)
 
     /**
@@ -33707,6 +34682,8 @@ const PerfUI = (function () {
       if (!st.sel.ticker) cards.push(placesFold());
       cards.push(folding("pf-sec", "Securities", "same time-frame", secGlance(held), () => securitiesCard(m, w), !st.sel.ticker && held.length > 0));
       if (!st.sel.ticker) cards.push(folding("pf-costs", "Broker costs", "custody and account fees", costsUI.glance(m, s), () => el("section", { class: "card", "data-k": "pf-costs" }, el("div", { class: "card-head" }, el("h2", { text: "Broker costs" }), el("span", { class: "sub", text: "custody and account fees" })), costsUI.body(nominalModel(), s))));
+      if (!st.sel.ticker) cards.push(folding("pf-allin", "All-in yearly cost per account", "broker fees and funds' running costs", allinUI.glance(), () => el("section", { class: "card", "data-k": "pf-allin" }, el("div", { class: "card-head" }, el("h2", { text: "All-in yearly cost per account" }), el("span", { class: "sub", text: "broker fees and funds' running costs" })), allinUI.body())));
+      if (!st.sel.ticker) cards.push(folding("pf-cash", "Cash at the brokers", "the balances you type, less the fees since", cashUI.glance(), () => el("section", { class: "card", "data-k": "pf-cash" }, el("div", { class: "card-head" }, el("h2", { text: "Cash at the brokers" }), el("span", { class: "sub", text: "the balances you type, less the fees since" })), cashUI.body())));
       if (foldSeen.size > 1) root.appendChild(foldBar());
       for (const c of cards) add(root, c);
       add(root, checksCard(m));
@@ -33715,7 +34692,7 @@ const PerfUI = (function () {
     }
 
     // The other tabs (the sell estimate, fund income, running costs) work in the euros of each day, for tax and costs: they always get the nominal model.
-    return { render, state: st, real, preload: readBook, book: () => (st.loaded ? st.book : null), model: () => (st.loaded && cv() ? nominalModel() : null) };
+    return { render, state: st, real, preload: readBook, book: () => (st.loaded ? st.book : null), model: () => (st.loaded && cv() ? nominalModel() : null), cashMonthly: (months) => (st.loaded && cv() ? cashUI.monthly(months) : null) };
   }
 
   return { create };
@@ -33939,6 +34916,134 @@ const SellUI = (function () {
     }
 
     return { render, result, head, depotLine, depotBlock, yearsBlock, state: st };
+  }
+
+  return { create };
+})();
+
+/* ---- src/app/ui-yearend.js ---- */
+/*
+ * "Year-end loss check" at the top of the What-if tab, and its short banner on the Overview in December (browser only; architecture 49.7).
+ *
+ * What this year has realised so far, the loss that would expire at the end of it (losses cannot be carried forward), and what to sell so that it is
+ * used: per position the units, the money they bring and what is left of the loss, each worked out by the tax engine on the position as filed. In a
+ * year with a taxable gain it shows instead which loss could be taken and the tax it would save. Nothing is sold, planned or saved.
+ * The figures come from YearEnd (src/app/yearend.js), which reads "If you sold everything today" (Liquidate). This file only draws; text goes in with
+ * textContent.
+ *
+ * host: { mode(), base() (the engine input as filed), liq() (Liquidate's result for everything, or null while it is worked out), today(), secName(isin),
+ *         depotLabel(depot), goTab(t), refresh() }
+ */
+const YearEndUI = (function () {
+  "use strict";
+
+  const { el, listItem } = Dom;
+  const M = Model;
+  const fm = (t) => M.fmtMoney(t);
+  const fmPlus = (t) => M.fmtMoney(t, { plus: true });
+  const fd = M.fmtDate;
+  const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
+  const isZero = (t) => /^-?0(\.0+)?$/.test(String(t));
+  const neg = (t) => String(t).startsWith("-") && !isZero(t);
+  const absT = (t) => String(t).replace(/^-/, "");
+  const fq = (t) => String(t).replace(/\B(?=(\d{3})+(?!\d))/, ",");
+  const tip = (t, rows, n) => Tip.attr({ t, r: rows, n }) || false;
+
+  function create(host) {
+    let memo = { base: null, liq: null, all: false, res: null };
+    let light = { base: null, liq: null, res: null };
+    const st = { all: false };
+
+    /** YearEnd.compute, kept until the data or the prices change. max 0 for the banner (no sale is worked out). */
+    function result(full) {
+      const base = host.base();
+      const liq = host.liq();
+      if (!base || !liq) return null;
+      try {
+        if (!full) {
+          if (light.base !== base || light.liq !== liq) light = { base, liq, res: YearEnd.compute({ base, liq, max: 0 }) };
+          return light.res;
+        }
+        if (memo.base !== base || memo.liq !== liq || memo.all !== st.all) memo = { base, liq, all: st.all, res: YearEnd.compute({ base, liq, max: st.all ? 1000 : 6 }) };
+        return memo.res;
+      } catch (e) {
+        return { ok: false, why: "The check could not be worked out (" + (e && e.message ? e.message : String(e)) + "). Your data is not changed." };
+      }
+    }
+
+    const kpi = (k, label, value, sub, t, cls) => el("div", { class: "kpi", tabindex: "0", "data-tip": t || false, "data-k": "ye-k:" + k }, el("span", { class: "label", text: label }), el("span", { class: "value " + (cls || ""), "data-k": "ye-v:" + k, text: value }), sub ? el("span", { class: "subline", text: sub }) : null);
+
+    function candidate(r, c) {
+      const name = host.secName(c.isin);
+      const head = el("div", { class: "e-top" }, el("span", { class: "e-cat", text: name }), el("span", { class: "e-amt num", "data-k": "ye-units:" + c.key, text: c.error ? "–" : "Sell " + fq(c.units) + (c.all ? " (all)" : " of " + fq(c.qtyHeld)) }));
+      const meta = el("div", { class: "e-meta" }, el("span", { text: host.depotLabel(c.depot) + " · " + c.isin }));
+      if (c.error) return el("div", { class: "bc-place", "data-k": "ye-c:" + c.key }, head, meta, el("p", { class: "note", text: c.error }));
+      const rows = [];
+      const kv = (k, label, value, cls) => rows.push(el("div", { class: "kv-row", "data-k": "ye-" + k + ":" + c.key }, el("span", { class: "lab", text: label }), el("span", { class: "num " + (cls || ""), text: value })));
+      kv("value", "Money it brings, about", fm(c.valueEur) + (c.ccy !== "EUR" ? " (" + c.priceText + " " + c.ccy + " a unit, ECB " + c.rate + ")" : " (" + c.priceText + " a unit)"));
+      if (r.mode === "use") {
+        kv("gain", "Gain realised (uses the loss)", fmPlus(c.gainEur), "pos");
+        kv("left", "Loss still to use", fm(c.after.lossForfeitedEur), neg("-" + c.after.lossForfeitedEur) ? "neg" : "");
+      } else {
+        kv("gain", "Loss realised", fm(c.gainEur), "neg");
+        kv("left", "Taxable base left", fm(c.after.netBaseEur));
+      }
+      kv("tax", "Change of this year's KESt", isZero(c.kestDeltaEur) ? "none" : fmPlus(c.kestDeltaEur), neg(c.kestDeltaEur) ? "pos" : isZero(c.kestDeltaEur) ? "" : "warn-text");
+      const notes = [];
+      if (c.over) notes.push("Even one unit is more than the " + (r.mode === "use" ? "loss: it uses all of it and the rest of its gain is taxed." : "base: part of its loss would find nothing to offset."));
+      if (!c.after.complete || c.after.provisional) notes.push("The year with this sale is not complete (see the Tax tab); the figures are indicative.");
+      return el("div", { class: "bc-place ye-cand", "data-k": "ye-c:" + c.key }, head, meta, el("div", { class: "kv-rows" }, rows), notes.length ? el("p", { class: "note", text: notes.join(" ") }) : null);
+    }
+
+    /** The card. */
+    function render(root) {
+      const r = result(true);
+      const y = r && r.year ? r.year : host.today().slice(0, 4);
+      const body = [];
+      if (!r) body.push(el("p", { class: "note", text: "Waiting for the prices of “If you sold everything today” (Holdings tab) …" }));
+      else if (!r.ok) body.push(el("div", { class: "banner warn", "data-k": "ye-why" }, el("strong", { text: "The check cannot be worked out" }), el("span", { text: r.why })));
+      else {
+        const f = r.figures;
+        const income = M.sumMoney([f.ageEur, f.dividendsEur, f.otherEur]);
+        body.push(el("div", { class: "kpis", "data-k": "ye-kpis" },
+          kpi("gains", "Gains realised", fm(f.gainsEur), "this year so far", false, isZero(f.gainsEur) ? "" : "pos"),
+          kpi("losses", "Losses realised", isZero(f.lossesEur) ? fm(f.lossesEur) : "−" + fm(f.lossesEur), "this year so far", false, isZero(f.lossesEur) ? "" : "neg"),
+          kpi("income", "Fund income and dividends", fm(income), "they take a loss too"),
+          r.mode === "use" ? kpi("expire", "Loss that would expire", "−" + fm(f.lossForfeitedEur), "on 31 Dec " + y + ", if nothing is sold", tip("Loss that would expire", [["Losses", fm(f.lossesEur)], ["Against gains, fund income, dividends", fm(M.sumMoney([f.gainsEur, income]))]], "Capital losses offset income of the same year only; they cannot be carried forward (§ 27 (8) EStG)."), "neg")
+            : kpi("tax", "KESt so far", fm(f.kestSpecialEur), "on a base of " + fm(f.netBaseEur))));
+        if (r.mode === "use") body.push(el("p", { class: "lead-text", "data-k": "ye-lead", text: fm(f.lossForfeitedEur) + " of this year's losses would expire. Selling enough of a position with a gain uses them: the gain up to that amount is tax-free. Each line below is one choice on its own." }));
+        else if (r.mode === "take") body.push(el("p", { class: "lead-text", "data-k": "ye-lead", text: "No loss is left over: this year has a taxable base of " + fm(f.netBaseEur) + ". A position with a loss could lower it: every euro of loss up to the base saves " + (Number(r.kestRate) * 100).toFixed(1).replace(/\.0$/, "") + " cents. Each line below is one choice on its own." }));
+        else body.push(el("p", { class: "lead-text", "data-k": "ye-lead", text: "Nothing to do: no loss would expire and nothing is taxable this year so far." }));
+        if (r.mode !== "none") {
+          if (r.candidates.length) for (const c of r.candidates) body.push(candidate(r, c));
+          else body.push(el("p", { class: "note", "data-k": "ye-nocand", text: r.mode === "use" ? "No position you hold has a taxable gain today." : "No position you hold has a taxable loss today." }));
+          if (r.more.length || st.all) body.push(el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn small", "data-key": "ye-all", text: st.all ? "Show the first 6" : "Work out the other " + plural(r.more.length, "position"), onclick: () => { st.all = !st.all; host.refresh(); } })));
+        }
+        const notes = [];
+        notes.push(listItem("info", "Sell by " + fd(r.safeDay) + " to be safe: a sale counts in the year its money is credited (§ 19 EStG), usually two business days after the trade, and 24 to 26 and 31 December are closed. Ask your broker for its last settlement day."));
+        if (r.mode === "use") notes.push(listItem("info", "You can buy the same fund back at once: the units bought back simply have the new, higher cost. No Austrian rule against it was found."));
+        if (r.mode === "take") notes.push(listItem("warn", "Selling at a loss and buying back at once: no Austrian rule was found either way (German courts accept it). Ask your tax adviser before you do it (open point 33)."));
+        notes.push(listItem("info", "The units are rounded down, so a little of the " + (r.mode === "take" ? "base" : "loss") + " may be left. A fund report still to come this year adds fund income, which a loss offsets too. The tax figures are at the special rate of " + (Number(r.kestRate) * 100).toFixed(1).replace(/\.0$/, "") + " %; if you file under the normal tax scale, the saving is at your own rate (Tax tab). Prices: the last close, as on the Holdings tab (" + fd(r.day) + ")."));
+        if (r.indicative) notes.push(listItem("warn", "This year is not complete in your data: " + r.reasons.slice(0, 2).join(" ") + (r.reasons.length > 2 ? " …" : "")));
+        if (r.left.length) notes.push(listItem("warn", plural(r.left.length, "position") + " could not be valued today and " + (r.left.length === 1 ? "is" : "are") + " not offered: " + r.left.slice(0, 3).map((p) => host.secName(p.isin) + " (" + p.reason + ")").join(", ") + (r.left.length > 3 ? " …" : "")));
+        notes.push(listItem("info", "To try several sales together, use “Plan a sale” below and tick it."));
+        body.push(el("ul", { class: "list", "data-k": "ye-notes" }, notes));
+      }
+      root.appendChild(el("section", { class: "card ye-card", "data-k": "ye-card" }, el("div", { class: "card-head" }, el("h2", { text: "Year-end loss check " + y }), el("span", { class: "sub", text: "the position as filed" })), body));
+    }
+
+    /** The banner of the Overview: only in December, only when a loss would expire or a base above zero could be lowered by a loss held. */
+    function banner() {
+      if (host.today().slice(5, 7) !== "12") return null;
+      const r = result(false);
+      if (!r || !r.ok || r.mode === "none") return null;
+      if (r.mode === "take" && !r.more.length) return null;
+      if (r.mode === "use" && !r.more.length) return null;
+      const text = r.mode === "use" ? fm(r.figures.lossForfeitedEur) + " of this year's losses would expire on 31 December. The What-if tab shows what to sell by " + fd(r.safeDay) + " to use them." : "A position with a loss could lower this year's tax (base " + fm(r.figures.netBaseEur) + "). The What-if tab shows how much, before " + fd(r.safeDay) + ".";
+      return el("div", { class: "banner warn", "data-k": "ye-banner", role: "status" }, el("strong", { text: "Year-end loss check" }), el("span", { text: text }), el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn small", "data-key": "ye-go", text: "Open the check", onclick: () => host.goTab("whatif") })));
+    }
+
+    return { render, banner, result, state: st };
   }
 
   return { create };
@@ -37487,7 +38592,10 @@ const PokerUI = (function () {
  * (src/cash/networth.js); every text goes in with textContent.
  *
  * host: { mode(), today(), spendBook(), spendFx(), pokerBook(), pokerRates(), perfModel() (the nominal model of the Performance tab, or null),
- *         groups: { data() }, moveDay(), saveSpend(book) (async), render(), goArea(a), nwStore: { get, set } }
+ *         groups: { data() }, moveDay(), saveSpend(book) (async), render(), goArea(a), nwStore: { get, set },
+ *         brokerCash(months) (BrokerCash.monthly of the cash at the brokers, or null), liquidation() (Liquidate's result for everything, or null),
+ *         goInvest(tab) }
+ * Batch G (architecture 49.6): the fourth part "Cash at the brokers" and net worth after the tax of selling everything today.
  */
 const NetWorthUI = (function () {
   "use strict";
@@ -37504,9 +38612,10 @@ const NetWorthUI = (function () {
   const tone = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "");
   const tip = (t, rows, n) => Tip.attr({ t, r: rows, n }) || false;
   const note = (text, k) => el("p", { class: "note", "data-k": k || false, text });
-  const COLORS = { total: "var(--c-gain)", invest: "var(--c-bm-1)", poker: "var(--c-pie-5)", bank: "var(--c-bm-4)", runway: "var(--c-bm-1)" };
-  const PART_NAME = { invest: "Investments", poker: "Poker sites", bank: "Bank accounts" };
+  const COLORS = { total: "var(--c-gain)", invest: "var(--c-bm-1)", poker: "var(--c-pie-5)", bank: "var(--c-bm-4)", cash: "var(--c-sec-13)", runway: "var(--c-bm-1)" };
+  const PART_NAME = { invest: "Investments", poker: "Poker sites", bank: "Bank accounts", cash: "Cash at the brokers" };
   const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+  const fdate = (d) => Model.fmtDate(d);
 
   function btn(text, onclick, cls, key, disabled) {
     return el("button", { type: "button", class: "btn " + (cls || ""), onclick, "data-key": key || false, disabled: !!disabled, text });
@@ -37523,17 +38632,19 @@ const NetWorthUI = (function () {
   const kpi = (label, value, sub, tipObj, cls) => el("div", { class: "kpi", tabindex: "0", "data-tip": tipObj, "data-k": "nwk:" + label }, el("span", { class: "label", text: label }), el("span", { class: "value " + (cls || ""), "data-k": "nwv:" + label, text: value }), sub ? el("span", { class: "subline", text: sub }) : null);
 
   function create(host) {
-    const st = { use: null, real: false, all: false, month: "", values: null, valuesFor: "", msg: null, newName: "", newCur: "EUR", edit: "", editName: "", editClosed: "", removing: "" };
+    const st = { use: null, useV: 0, real: false, all: false, month: "", values: null, valuesFor: "", msg: null, newName: "", newCur: "EUR", edit: "", editName: "", editClosed: "", removing: "" };
     try {
       const s = JSON.parse((host.nwStore && host.nwStore.get()) || "{}");
       if (Array.isArray(s.use)) st.use = s.use.filter((u) => PART_NAME[u]);
       if (s.real === true) st.real = true;
+      st.useV = s.v === 2 ? 2 : 0;
     } catch (e) {
       /* the defaults */
     }
     const keep = () => {
       try {
-        if (host.nwStore) host.nwStore.set(JSON.stringify({ use: st.use, real: st.real }));
+        st.useV = 2; // a choice made now knows the cash part
+        if (host.nwStore) host.nwStore.set(JSON.stringify({ use: st.use, real: st.real, v: 2 }));
       } catch (e) {
         /* a setting only */
       }
@@ -37552,7 +38663,11 @@ const NetWorthUI = (function () {
       const model = isDemo() ? null : host.perfModel ? host.perfModel() : null;
       const data = host.groups ? host.groups.data() : null;
       const last = isDemo() ? "2026-10" : NetWorth.lastDone(host.today()); // the demo's books end in October 2026
-      const key = [sb, fx, pb, pr, model, data, last, host.mode(), JSON.stringify(st.use), host.moveDay ? host.moveDay() : ""];
+      // the cash at the brokers (49.6), every month from 2010 on: an account counts from its first balance
+      const cashMonths = [];
+      for (let i = NetWorth.mIdx("2010-01"); i <= NetWorth.mIdx(last); i++) cashMonths.push(NetWorth.mTxt(i));
+      const cashRes = isDemo() ? null : host.brokerCash ? host.brokerCash(cashMonths) : null;
+      const key = [sb, fx, pb, pr, model, data, last, host.mode(), JSON.stringify(st.use) + "|" + st.useV, host.moveDay ? host.moveDay() : "", cashRes];
       if (memo.key && memo.key.every((x, i) => x === key[i])) return memo.v;
       // the parts
       const inv = isDemo() ? NetWorth.demoInvest("2026-10") : NetWorth.investOf(model, model && model.ok ? Perf.months(model) : []);
@@ -37560,12 +38675,15 @@ const NetWorthUI = (function () {
       const poker = NetWorth.pokerOf(pk.rows, pk.missing);
       const bal = sb.balances || SpendBalances.empty();
       const firstBal = SpendBalances.monthsOf(bal)[0] || "";
-      const span = [inv.first, poker.first, firstBal].filter(Boolean).sort();
+      const cash = isDemo() ? NetWorth.demoCash("2026-10") : cashRes ? { value: cashRes.value, why: cashRes.why, first: cashRes.first } : { value: new Map(), why: new Map(), first: "" };
+      const span = [inv.first, poker.first, firstBal, cash.first].filter(Boolean).sort();
       const all = [];
       if (span.length) for (let i = NetWorth.mIdx(span[0]); i <= NetWorth.mIdx(last); i++) all.push(NetWorth.mTxt(i));
       const bank = NetWorth.bankOf(bal, fx.convert, all);
-      const has = { invest: inv.value.size > 0, poker: poker.value.size > 0, bank: bank.value.size > 0 || SpendBalances.count(bal) > 0 };
-      const use = (st.use || Object.keys(has).filter((k) => has[k])).filter((k) => has[k]);
+      const has = { invest: inv.value.size > 0, poker: poker.value.size > 0, bank: bank.value.size > 0 || SpendBalances.count(bal) > 0, cash: cash.value.size > 0 };
+      // a choice saved before the cash part existed counts the cash when there is some (49.6)
+      const chosen = st.use && st.useV !== 2 && has.cash && st.use.indexOf("cash") < 0 ? st.use.concat(["cash"]) : st.use;
+      const use = (chosen || Object.keys(has).filter((k) => has[k])).filter((k) => has[k]);
       // the spending of each month (the categories that are not spending left out, as everywhere) and his price level
       const sv = Object.keys(sb.wallets || {}).length ? SpendView.build(sb, fx, { cur: "EUR", skip: SpendRoles.skipOf(sb) }) : null;
       const spend = new Map(sv ? sv.monthly.map((m) => [m.month, Number(m.spent)]) : []);
@@ -37574,8 +38692,8 @@ const NetWorthUI = (function () {
         const by = SpendInfl.spendingByGroup(sb, fx, { cur: "EUR" });
         level = NetWorth.level(by.byMonth, { AT: data.AT ? InflGroups.ready(data.AT) : null, HU: data.HU ? InflGroups.ready(data.HU) : null }, (host.moveDay && host.moveDay()) || undefined);
       }
-      const nw = NetWorth.build({ parts: { invest: inv, poker, bank }, use, spend, spendFirst: sv && sv.months.length ? sv.months[0] : "", spendLast: sv && sv.months.length ? sv.months[sv.months.length - 1] : "", level, last });
-      const v = { nw, inv, poker, bank, has, use, level, sv, last, modelOk: isDemo() || !!(model && model.ok), spendMissing: sv ? sv.missing : null };
+      const nw = NetWorth.build({ parts: { invest: inv, poker, bank, cash }, use, spend, spendFirst: sv && sv.months.length ? sv.months[0] : "", spendLast: sv && sv.months.length ? sv.months[sv.months.length - 1] : "", level, last });
+      const v = { nw, inv, poker, bank, cash, has, use, level, sv, last, modelOk: isDemo() || !!(model && model.ok), spendMissing: sv ? sv.missing : null };
       memo = { key, v };
       return v;
     }
@@ -37585,7 +38703,7 @@ const NetWorthUI = (function () {
     function controls(v) {
       const box = (id) => el("label", { class: "chk", "data-k": "nwuse:" + id }, el("input", { type: "checkbox", "data-key": "nw-use:" + id, checked: v.use.indexOf(id) >= 0, disabled: !v.has[id], onchange: (e) => { const now = new Set(v.use); if (e.target.checked) now.add(id); else now.delete(id); st.use = Array.from(now); keep(); host.render(); } }), el("span", { text: " " + PART_NAME[id] + (v.has[id] ? "" : " (no data)") }));
       return el("div", { class: "spendbar cashbar", "data-k": "nwbar" },
-        el("span", { class: "sub", text: "Count:" }), box("invest"), box("poker"), box("bank"),
+        el("span", { class: "sub", text: "Count:" }), box("invest"), box("poker"), box("bank"), box("cash"),
         seg("nw-real", [["nominal", "As it was"], ["real", "In today's money"]], st.real ? "real" : "nominal", (x) => { st.real = x === "real"; keep(); host.render(); }));
     }
 
@@ -37601,12 +38719,30 @@ const NetWorthUI = (function () {
       const t0 = back ? totalOf(back) : null;
       const ch = t !== null && t0 !== null ? t - t0 : null;
       const rw = runwayOf(L);
-      const partTiles = v.use.map((u) => kpi(PART_NAME[u], eurBig(L.parts[u]), "end of " + monthName(L.month), tip(PART_NAME[u], [["End of " + monthName(L.month), eur(L.parts[u])]], u === "invest" ? "The value of every security at the month's last close, before tax, as on the Performance tab." : u === "poker" ? "The closing balances of your poker sites, at the rates the Poker part uses." : "The balances you typed in, at the ECB rate of the month's last day.")));
+      const partTiles = v.use.map((u) => kpi(PART_NAME[u], eurBig(L.parts[u]), "end of " + monthName(L.month), tip(PART_NAME[u], [["End of " + monthName(L.month), eur(L.parts[u])]], u === "invest" ? "The value of every security at the month's last close, before tax, as on the Performance tab." : u === "poker" ? "The closing balances of your poker sites, at the rates the Poker part uses." : u === "cash" ? "The cash balances you typed on the Performance tab (Investments), less the broker fees charged since, at the ECB rate of the month's last day." : "The balances you typed in, at the ECB rate of the month's last day.")));
       return el("div", { class: "kpis spend-kpis cash-kpis", "data-k": "nw-kpis" },
         kpi("Net worth", t === null ? "–" : eurBig(t), "end of " + monthName(L.month) + (st.real ? " · in money of " + monthName(v.level.last) : ""), tip("Net worth", v.use.map((u) => [PART_NAME[u], eur(L.parts[u])]).concat([["Net worth", eur(L.total)]]).concat(st.real && L.realTotal !== null ? [["In money of " + monthName(v.level.last), eur(L.realTotal)]] : []), "The parts you count, at the end of the month."), tone(t || 0)),
         kpi("Change over 12 months", ch === null ? "–" : eurBig(ch, { plus: true }), back ? "since the end of " + monthName(back.month) : "no figure 12 months before", tip("Change over 12 months", [["End of " + monthName(L.month), eur(t)], ["End of " + monthName(NetWorth.addM(L.month, -12)), eur(t0)], ["Change", ch === null ? "–" : eur(ch, { plus: true })]], st.real ? "Both in today's money: what is left after prices rose." : "In the money of each month."), ch === null ? "" : tone(ch)),
         kpi("Runway", months(rw), rw === null ? (L.spend12 === null ? "needs 12 months of spending" : "") : years(rw), tip("Runway", [["Net worth", eur(L.total)], ["Spending a month (last 12)", eur(L.spend12)], ["Months", months(rw)]], st.real ? "Net worth ÷ the last 12 months of spending at the prices of " + monthName(L.month) + "." : "Net worth ÷ the average spending of the last 12 months."), rw === null ? "" : "pos"),
         partTiles);
+    }
+
+    /** Net worth after the tax of selling every investment today (49.6). */
+    function afterTax(v) {
+      const L = v.nw.latest;
+      if (!L || v.use.indexOf("invest") < 0) return null;
+      const liq = host.liquidation ? host.liquidation() : null;
+      const a = NetWorth.afterTax(L, liq, v.use);
+      if (!a.ok) return el("p", { class: "note", "data-k": "nw-after-wait", text: liq === null ? "Net worth after tax appears once “If you sold everything today” is worked out (Investments, Holdings tab: it needs the prices)." : "Net worth after tax: " + a.why + "." });
+      const without = a.left ? " · without " + plural(a.left, "position") + " that could not be valued" : "";
+      const go = host.goInvest ? el("button", { type: "button", class: "btn small", "data-key": "nw-after-go", text: "Where the tax comes from", onclick: () => host.goInvest("holdings") }) : null;
+      return el("div", { "data-k": "nw-after" },
+        el("h3", { class: "sub-head", text: "After tax, if every investment were sold today" }),
+        el("div", { class: "kpis spend-kpis cash-kpis", "data-k": "nw-after-kpis" },
+          kpi("Tax if sold today", eurBig(a.tax), "this year's extra tax, " + fdate(a.day) + (a.indicative ? " · indicative" : "") + without, tip("Tax if sold today", [["Extra tax of " + a.day.slice(0, 4), eur(a.tax)]], "The change of this year's tax (KESt before the foreign-tax credit) if every investment were sold at the last close: “If you sold everything today” on the Holdings tab. It counts what this year has realised already. Poker balances, bank balances and cash are not taxed on a sale; the exchange result of foreign cash is not worked out."), a.tax > 0 ? "warn-text" : ""),
+          kpi("Net worth after tax", eurBig(a.after), "end of " + monthName(L.month) + ", less that tax", tip("Net worth after tax", [["Net worth, end of " + monthName(L.month), eur(L.total)], ["Tax if sold today", eur(a.tax)], ["After tax", eur(a.after)]], "Net worth as it was (not in today's money) less the tax of selling every investment today.")),
+          kpi("Runway after tax", months(a.runwayAfter), a.runwayAfter === null ? "needs 12 months of spending" : years(a.runwayAfter), tip("Runway after tax", [["Net worth after tax", eur(a.after)], ["Spending a month (last 12)", eur(L.spend12)]], ""))),
+        go ? el("div", { class: "btn-row" }, go) : null);
     }
 
     function gapsBanner(v) {
@@ -37779,7 +38915,8 @@ const NetWorthUI = (function () {
         listItem("info", "Investments: the value of every security at the last close of the month, at the ECB rate of the day, before tax (as on the Performance tab). Cash lying at a broker is not in it."),
         listItem("info", "Poker sites: the closing balances of the month in your balances workbook (or typed on Poker's Month tab), at the rates the Poker part uses."),
         listItem("info", "Bank accounts: what you type here, at the ECB rate of the month's last day (or up to 7 days before). An account counts from its first balance until you close it; a month without one of its balances has no total."),
-        listItem("info", "Runway: net worth ÷ the average monthly spending of the last 12 months. It assumes everything could be sold; the tax of a sale (Holdings tab, “If you sold everything today”) is not taken off."),
+        listItem("info", "Cash at the brokers: the cash balances you type on the Performance tab of Investments (card “Cash at the brokers”), less the broker fees charged after each balance, at the ECB rate of the month's last day. An account counts from its first balance on; its newest balance is carried forward until you type another."),
+        listItem("info", "Runway: net worth ÷ the average monthly spending of the last 12 months. It assumes everything could be sold. “After tax” takes off the tax of selling every investment today (Holdings tab, “If you sold everything today”): this year's extra KESt at the last close, counting what the year has realised already."),
         listItem("info", "Today's money: your own price level, chained month by month from your spending of the year before in each price group and the official prices of those groups where you lived (Hungary before your move, Austria after), the way the HICP is linked. Its December changes equal your rate on the Inflation tab of Spending; other months differ a little.")));
     }
 
@@ -37788,7 +38925,7 @@ const NetWorthUI = (function () {
       const v = figures();
       root.appendChild(el("section", { class: "card", "data-k": "nw-top" },
         el("div", { class: "card-head" }, el("h2", { text: "Net worth" }), el("span", { class: "sub", text: (isDemo() ? "invented demo data" : "read from your other parts") + " · in euro" })),
-        controls(v), gapsBanner(v), tiles(v)));
+        controls(v), gapsBanner(v), tiles(v), afterTax(v)));
       if (!v.nw.rows.length) root.appendChild(fcard({ key: "nw-empty", title: "Nothing to add up yet", sub: null }, note("Net worth adds up your investments (Investments, with prices), your poker site balances (Poker) and the bank balances you type in below. None of them has a month that is over yet.", "nw-empty-note")));
       const add = (...cs) => { for (const c of cs) if (c) root.appendChild(c); };
       add(chartCard(v), runwayCard(v), tableCard(v), accountsCard(v), methodCard());
@@ -39877,6 +41014,7 @@ const PackUI = (function () {
     add(root, demoBanner());
     add(root, autoUI.notice());
     add(root, ecbUI.notice());
+    add(root, yearUI.banner()); // December only (architecture 49.7)
     root.appendChild(notIncludedStrip());
     if (R.selection && !R.selection.ok) root.appendChild(selectionProblem());
 
@@ -40312,6 +41450,7 @@ const PackUI = (function () {
 
   function renderWhatIf(root) {
     add(root, demoBanner());
+    yearUI.render(root); // the year-end loss check (architecture 49.7), on the position as filed
     if (ui.mode === "mine") add(root, planUI.render());
     root.appendChild(el("p", { class: "note", text: "Tick what you want to compare. Each reading or plan is applied to a copy of the same history; the filed position is always the reference." }));
     const cards = switchCards();
@@ -40643,6 +41782,14 @@ const PackUI = (function () {
     // the tabs Net worth and Year in review (architecture 47.6, 47.7)
     today: todayIso,
     perfModel: () => (perfUI && ui.mode !== "demo" ? perfUI.model() : null),
+    // net worth after tax and the cash at the brokers (architecture 49.6)
+    liquidation: () => {
+      if (!R || !R.filed || !R.filed.ok) return null;
+      const r = sellUI.result();
+      return r && !r.error && r.all && r.all.res ? r.all.res : null;
+    },
+    brokerCash: (months) => (ui.mode === "demo" ? null : perfUI && perfUI.cashMonthly ? perfUI.cashMonthly(months) : null),
+    goInvest: (t) => goTab(t),
     groups: { data: () => (ui.mode === "demo" ? groups.demo || (groups.demo = InflGroups.demo("2026-10")) : groups.stored.data), state: () => groups, ensure: () => (ui.mode === "demo" ? null : groupsEnsure()) },
     moveDay: () => (doc && doc.settings && doc.settings.relocationDate) || "",
     saveSpend: (book) => spendSave(book),
@@ -41301,6 +42448,21 @@ const PackUI = (function () {
     secName,
     depotLabel,
     relocation: () => (base && base.settings ? base.settings.relocationDate : ""),
+    refresh: () => render(),
+  });
+
+  // "Year-end loss check" at the top of the What-if tab and its banner on the Overview in December (architecture 49.7). Read-only.
+  const yearUI = YearEndUI.create({
+    mode: () => ui.mode,
+    base: () => base,
+    liq: () => {
+      const r = sellUI.result();
+      return r && !r.error && r.all && r.all.res ? r.all.res : null;
+    },
+    today: todayIso,
+    secName,
+    depotLabel,
+    goTab: (t) => goTab(t),
     refresh: () => render(),
   });
 
