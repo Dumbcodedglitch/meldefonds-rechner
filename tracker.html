@@ -726,6 +726,21 @@ span.hc { cursor: default; }
 .tbl .mlink { padding: 0; text-decoration: none; font-weight: 600; white-space: nowrap; }
 .chip.tiny { font-size: 10px; padding: 2px 6px; margin-left: 6px; vertical-align: 1px; }
 .tbl td.chg { color: var(--warn); }
+/* architecture 52: the preview of a new transaction file, the transfers of step 3, the lines under a message, changing a row of the file */
+.pv-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 10px; background: var(--surface-2); min-width: 0; }
+.pv-card.done { background: var(--surface); }
+.pv-card > h3 { margin: 0; }
+.pv-card .kv { padding-top: 2px; }
+.pv-tax { display: grid; gap: 6px; min-width: 0; }
+.pv-tax-tbl tr.moved th { color: var(--warn); }
+.sub-lines { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 3px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; min-width: 0; list-style: disc; }
+.list li > .sub-lines, .list li > details.lines { grid-column: 2; min-width: 0; }
+details.lines { min-width: 0; }
+details.lines > summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 2px 0; }
+.row-card.xf .extra { display: grid; gap: 8px; }
+.row-card.xf .rc-sub .chip { margin-right: 6px; }
+.rowform { grid-column: 1 / -1; display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 6px; min-width: 0; font-size: 13px; }
+.rowform .note.mono { overflow-wrap: anywhere; }
 .pm-tbl td { padding: 4px 4px; vertical-align: middle; }
 .pm-tbl input, .pm-tbl select, .pm-add input[type="month"] { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; color: var(--fg); padding: 6px 8px; min-height: 36px; font: 13px var(--font-mono); font-variant-numeric: tabular-nums; color-scheme: dark; }
 .pm-tbl input:hover, .pm-tbl select:hover, .pm-add input[type="month"]:hover { border-color: var(--axis); }
@@ -2533,7 +2548,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  const VERSION = 2;
+  const VERSION = 3;
 
   /* ------------------------------------------------------------------ *
    * 1. Exact decimals
@@ -2766,6 +2781,23 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return Math.round(Date.UTC(y, m - 1, d) / 86400000);
   };
 
+  /**
+   * A date cell that holds Excel's day number instead of a date (a cell typed or pasted without the date format: 46022 is 31 Dec 2025).
+   * Read in Excel's 1900 date system (day 1 = 1 Jan 1900, with Excel's invented 29 Feb 1900, so from day 61 on: 30 Dec 1899 + n days),
+   * and only for the years 2000 to 2099 (36526 to 73050): anything else stays unreadable. The dates check names every such row.
+   * Returns "YYYY-MM-DD" or null.
+   */
+  const SERIAL_MIN = 36526;
+  const SERIAL_MAX = 73050;
+  function serialDate(raw) {
+    const t = String(raw).trim();
+    if (!/^\d{5}$/.test(t)) return null;
+    const n = parseInt(t, 10);
+    if (n < SERIAL_MIN || n > SERIAL_MAX) return null;
+    const d = new Date(Date.UTC(1899, 11, 30) + n * 86400000);
+    return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1) + "-" + pad2(d.getUTCDate());
+  }
+
   /* ------------------------------------------------------------------ *
    * 4. PortfolioSlicer vocabulary
    *    (from the Transactions and TransType pages of portfolioslicer.com)
@@ -2875,7 +2907,13 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       if (r.dateRaw === "") r.problems.push("no date");
       else {
         r.date = parseDate(r.dateRaw, dateInfo.fmt);
-        if (!r.date) r.problems.push('unreadable date "' + r.dateRaw + '"');
+        if (!r.date) {
+          const sd = serialDate(r.dateRaw);
+          if (sd) {
+            r.date = sd;
+            r.serialDate = true;
+          } else r.problems.push('unreadable date "' + r.dateRaw + '"');
+        }
       }
       if (r.date === undefined) r.date = null;
       const idRaw = get("TransID");
@@ -2900,6 +2938,105 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       rows.push(r);
     });
     return rows;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 5b. The key of a row, and the owner's changes to rows of the file
+   *
+   * The key says which row of the file is meant, without PortfolioSlicer's TransID (its row number, which changes when a row is
+   * inserted): account, day, type, ticker, units, price and fee as the file has them, and the row's number among identical rows in the
+   * order of the file ("#1", "#2"). Numbers are compared as numbers ("40" and "40.00" are the same); a cell that cannot be read keeps
+   * its text. The key is stored in the owner's document with each change, so it must not depend on anything else.
+   * ------------------------------------------------------------------ */
+  function dNorm(a) {
+    let u = a.u;
+    let sc = a.s;
+    while (sc > 0 && u % 10n === 0n) {
+      u /= 10n;
+      sc--;
+    }
+    return mk(u, sc);
+  }
+  function keyNum(r, col, field) {
+    const p = r.numProblems.find((x) => x.col === col);
+    if (p) return "?" + p.raw;
+    return r[field] === null ? "" : dStr(dNorm(r[field]));
+  }
+  const baseKeyOf = (r) => JSON.stringify([r.account, r.date || "?" + r.dateRaw, r.type, r.symbol, keyNum(r, "Qty", "qty"), keyNum(r, "Price", "price"), keyNum(r, "Fee", "fee")]);
+
+  /** The keys of rows in the order of the file (rows as buildRows returns them). */
+  function rowKeys(rows) {
+    const seen = new Map();
+    return rows.map((r) => {
+      const b = baseKeyOf(r);
+      const n = (seen.get(b) || 0) + 1;
+      seen.set(b, n);
+      return b + "#" + n;
+    });
+  }
+
+  // What a change may set, and the column it writes. The type must be one the importer knows.
+  const EDIT_FIELDS = [["account", "Account"], ["date", "Date"], ["type", "TransType"], ["ticker", "SymbolName"], ["qty", "Qty"], ["price", "Price"], ["fee", "Fee"]];
+
+  /**
+   * The owner's changes (edits: [{ key, set: { account, date, type, ticker, qty, price, fee }, drop }]) applied to the file's rows. A
+   * change writes its values into the row's cells and the row is read again, so a changed row goes through everything exactly like a row
+   * of the file; it keeps the file's values in r.edit.original. A row left out (drop) is not a row any more; it is listed in `dropped`.
+   * A change whose key finds no row is listed in `unmatched` and changes nothing. A day is written year-month-day (always read as such).
+   */
+  function applyEdits(table, dateInfo, rows0, keys, edits) {
+    const byKey = new Map();
+    keys.forEach((k, i) => byKey.set(k, i));
+    const chosen = new Map(); // index -> edit
+    const unmatched = [];
+    for (const e of edits) {
+      if (!e || typeof e.key !== "string") continue;
+      const i = byKey.get(e.key);
+      if (i === undefined || rows0[i].placeholder) {
+        unmatched.push(e.key);
+        continue;
+      }
+      if (!chosen.has(i)) chosen.set(i, e); // one change per row (the document keeps the keys unique)
+    }
+    const ci = table.colIdx;
+    const records = table.records.map((rec, k) => {
+      const e = chosen.get(k);
+      if (!e || e.drop) return rec;
+      const cells = rec.cells.slice();
+      const set = e.set && typeof e.set === "object" ? e.set : {};
+      for (const [f, col] of EDIT_FIELDS) {
+        if (typeof set[f] !== "string" || ci[col] === undefined) continue;
+        cells[ci[col]] = set[f];
+        // the Symbol column wins over SymbolName when it is filled (an alias): a new ticker is written into both
+        if (f === "ticker" && ci.Symbol !== undefined) cells[ci.Symbol] = set[f];
+      }
+      return { line: rec.line, cells };
+    });
+    const rows1 = buildRows({ header: table.header, colIdx: ci, records }, dateInfo);
+    const rows = [];
+    const dropped = [];
+    rows1.forEach((r, k) => {
+      r.key = keys[k];
+      const e = chosen.get(k);
+      if (e) {
+        const o = rows0[k];
+        const set = e.set && typeof e.set === "object" ? e.set : {};
+        const missing = EDIT_FIELDS.filter(([f, col]) => typeof set[f] === "string" && ci[col] === undefined).map(([, col]) => col);
+        r.edit = {
+          key: e.key,
+          drop: !!e.drop,
+          fields: EDIT_FIELDS.filter(([f, col]) => typeof set[f] === "string" && ci[col] !== undefined).map(([f]) => f),
+          missing,
+          original: { account: o.account, date: o.date, dateRaw: o.dateRaw, type: o.type, symbol: o.symbol, qty: o.qty, price: o.price, fee: o.fee },
+        };
+        if (e.drop) {
+          dropped.push(r);
+          return;
+        }
+      }
+      rows.push(r);
+    });
+    return { rows, dropped, unmatched, applied: chosen.size };
   }
 
   /* ------------------------------------------------------------------ *
@@ -3002,6 +3139,14 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       status = "bad";
       details.push(plural(bad.length, "row has", "rows have") + " no readable date:");
       details.push(...limit(bad.map((r) => ref(r) + " (" + r.problems.join("; ") + ")"), 10));
+    }
+    // Excel's day numbers (46022 for 31 Dec 2025): read, and always named, so that a reading in the wrong date system cannot pass unseen.
+    const serial = dated.filter((r) => r.serialDate);
+    if (serial.length) {
+      if (status === "ok") status = "warn";
+      summary += " " + plural(serial.length, "date is", "dates are") + " written as an Excel day number (" + serial[0].dateRaw + " is read as " + serial[0].date + "): check one in PortfolioSlicer.";
+      details.push(plural(serial.length, "row has", "rows have") + " its date written as an Excel day number, read in Excel's 1900 date system. Formatting the Date column as a date in PortfolioSlicer avoids it:");
+      details.push(...limit(serial.map((r) => ref(r) + " (" + r.dateRaw + ")"), 10));
     }
     if (today) {
       const future = dated.filter((r) => r.date > today);
@@ -3116,10 +3261,11 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 
   function checkArithmetic(ctx) {
     const { rows } = ctx;
+    // a row the owner changed in the tracker keeps the file's total, which was worked out without the change: not compared (section 5b)
     const testable = rows.filter(
-      (r) => !r.placeholder && isPos(r) && r.type !== "Split" && r.qty && r.price && r.total
+      (r) => !r.placeholder && !r.edit && isPos(r) && r.type !== "Split" && r.qty && r.price && r.total
     );
-    const incomeRows = rows.filter((r) => !r.placeholder && r.tinfo && (r.tinfo.fam === "inc" || r.tinfo.fam === "wht") && r.price && r.total);
+    const incomeRows = rows.filter((r) => !r.placeholder && !r.edit && r.tinfo && (r.tinfo.fam === "inc" || r.tinfo.fam === "wht") && r.price && r.total);
     if (!testable.length && !incomeRows.length) {
       return check("math", "Totals add up", "skip", "No row has quantity, price and total all filled in, so nothing to test.", []);
     }
@@ -3199,6 +3345,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     // PortfolioSlicer leaves QtyHeld empty when nothing is left. Counted here: empty cells on days
     // when my running total reaches exactly zero (those are read as zero, never guessed otherwise).
     let blankZero = 0;
+    let editedSeries = 0;
     const haveHeld = posRows.some((r) => r.qtyHeld !== null);
     for (const [key, list] of series) {
       if (list.some((r) => r.qty === null)) {
@@ -3206,6 +3353,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         continue;
       }
       checkedSeries++;
+      // a series with a row the owner changed in the tracker: PortfolioSlicer's own columns do not know the change (section 5b)
+      const edited = !!(ctx.editedSeries && ctx.editedSeries.has(key));
+      if (edited) editedSeries++;
       let run = ZERO;
       let dayStart = 0;
       let reachedZero = false;
@@ -3218,7 +3368,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         const delta = r.tinfo.sign === 0 ? r.qty : r.tinfo.sign > 0 ? r.qty : dNeg(r.qty);
         run = dAdd(run, delta);
         if (dIsZero(run)) reachedZero = true;
-        if (r.qtyChange !== null && dCmp(r.qtyChange, delta) !== 0) {
+        if (!edited && r.qtyChange !== null && dCmp(r.qtyChange, delta) !== 0) {
           changeMismatch++;
           findings.push({
             safe: ref(r) + " → QtyChange in the file differs from what the row implies",
@@ -3229,11 +3379,12 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         // Only the end of a day is judged: the order of rows within one day is not knowable.
         if (endOfDay && dIsNeg(run)) {
           negative.push({
+            where: r,
             safe: ref(r) + " → holding would go negative (sold more than was bought?)",
-            full: ref(r) + " → holding would be " + dStr(run) + " (sold more than was bought?)",
+            full: ref(r) + " → this account would hold " + dStr(run) + " at the end of the day: more is sold or moved out than it held (a row on the wrong account, or a missing transfer in?)",
           });
         }
-        if (endOfDay && haveHeld) {
+        if (endOfDay && haveHeld && !edited) {
           const day = list.slice(dayStart, i + 1);
           const given = day.map((x) => x.qtyHeld).filter((x) => x !== null);
           const blanks = day.length - given.length;
@@ -3245,13 +3396,15 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
             if (!matches && !(blanks && dIsZero(run))) {
               if (given.length) {
                 findings.push({
+                  where: r,
                   safe: ref(r) + " → QtyHeld in the file differs from my running total",
-                  full: ref(r) + " → QtyHeld in file " + given.map((g) => dStr(g)).join(" / ") + ", my running total " + dStr(run),
+                  full: ref(r) + " → QtyHeld in the file " + given.map((g) => dStr(g)).join(" / ") + ", but the rows of this account and security add up to " + dStr(run),
                 });
               } else {
                 findings.push({
+                  where: r,
                   safe: ref(r) + " → QtyHeld is empty in the file, but I expect a holding to be left",
-                  full: ref(r) + " → QtyHeld is empty in the file, my running total " + dStr(run),
+                  full: ref(r) + " → QtyHeld is empty in the file, but the rows of this account and security add up to " + dStr(run),
                 });
               }
             }
@@ -3273,18 +3426,26 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       details.push(line);
       full.push(line);
     }
+    if (editedSeries) {
+      const line =
+        plural(editedSeries, "account-and-ticker combination has", "account-and-ticker combinations have") + " a row you changed in the tracker. " +
+        "PortfolioSlicer worked out its QtyHeld without your change, so there only a holding below zero is looked for.";
+      details.push(line);
+      full.push(line);
+    }
     details.push(...limit(findings.map((f) => f.safe), 20), ...limit(negative.map((f) => f.safe), 20));
     full.push(...limit(findings.map((f) => f.full), 20), ...limit(negative.map((f) => f.full), 20));
     if (!checkedSeries) {
       return check("qty", "Holdings match PortfolioSlicer", "skip", "No account and ticker has complete quantities, so the running total could not be compared.", details, { fullDetails: full });
     }
     const bad = findings.length + negative.length;
+    const firstBad = (findings.concat(negative).map((f) => f.where).filter(Boolean).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.line - b.line)) || [])[0];
     return check(
       "qty",
       "Holdings match PortfolioSlicer",
       bad ? "bad" : "ok",
       bad
-        ? plural(bad, "difference") + " between my running totals and PortfolioSlicer's own columns."
+        ? plural(bad, "difference") + " between my running totals and PortfolioSlicer's own columns" + (firstBad ? " (the first: " + firstBad.account + " · " + firstBad.symbol + " on " + firstBad.date + ")" : "") + "."
         : "Replaying every purchase and sale gives exactly PortfolioSlicer's QtyHeld on " + checkedDays + " account-days (" + plural(checkedSeries, "account/ticker series", "account/ticker series") + ")" + (blankZero ? ", counting an empty cell as zero" : "") + ", and no holding goes negative.",
       details,
       { fullDetails: full }
@@ -3472,7 +3633,13 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     const taken = new Set();
     let movePairs = 0;
     let moveLoose = 0;
+    let pairNo = 0;
     const moves = [];
+    // A file that records its purchases and sales as Buy and Sell (the way since Dec 2026): there a transfer out and a transfer in of the
+    // same units are ONE transfer between his accounts, whose treatment he chooses in the tracker; the two rows carry one pairId, and a
+    // lone transfer in is marked for a look. In an older file every purchase was a transfer in and every sale a transfer out: a pair
+    // there is still read as a sale and a purchase (the reading of 2 Nov 2026), and gets no pairId.
+    const usesBuySell = live.some((r) => r.type === "Buy" || r.type === "BuyTA" || r.type === "Sell" || r.type === "SellTA");
 
     for (const o of outs) {
       let best = null;
@@ -3496,10 +3663,17 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         const why = (best.q === 1 ? "same ticker" : "same ticker and quantity") + (best.dd === 0 ? " on the same day" : ", " + best.dd + " day(s) apart");
         o.role = "move_out";
         o.conf = clear ? "clear" : "review";
-        o.note = "Looks like a move to " + best.i.account + " (" + why + "). Not a sale.";
         best.i.role = "move_in";
         best.i.conf = o.conf;
-        best.i.note = "Looks like a move from " + o.account + " (" + why + "). Not a purchase.";
+        if (usesBuySell) {
+          o.note = "A transfer to " + best.i.account + " (" + why + "). How it counts for the tax is chosen in the tracker: not a sale (the cost moves with it) or a sale at its price.";
+          best.i.note = "A transfer from " + o.account + " (" + why + "). How it counts for the tax is chosen in the tracker: the cost of " + o.account + " moves with it, or it is bought at its price.";
+          // the two rows of one transfer carry one id, so that the tracker finds the other side exactly
+          o.pairId = best.i.pairId = "T" + ++pairNo;
+        } else {
+          o.note = "Looks like a move to " + best.i.account + " (" + why + "). Not a sale.";
+          best.i.note = "Looks like a move from " + o.account + " (" + why + "). Not a purchase.";
+        }
         // who is on the other side, and the day the units left: the performance views by account and broker need both (architecture 25.3, rule 2)
         o.moveWith = best.i.account;
         best.i.moveWith = o.account;
@@ -3509,6 +3683,27 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         if (clear) movePairs++;
         else moveLoose++;
       }
+    }
+
+    // A transfer out and a transfer in of the same ticker and units in ONE account on the same day: the cost reset some brokers book
+    // when a TBSZ is closed and the account number stays (4 Dec 2026). A transfer inside one account, not a sale and a purchase.
+    for (const o of usesBuySell ? outs : []) {
+      if (o.role || !o.date || !o.qty) continue;
+      const i = ins.find((x) => !taken.has(x) && !x.role && x.account === o.account && x.symbol === o.symbol && x.date === o.date && x.qty && dCmp(x.qty, o.qty) === 0);
+      if (!i) continue;
+      taken.add(i);
+      o.role = "move_out";
+      i.role = "move_in";
+      o.conf = i.conf = "clear";
+      o.note = "A transfer out of this account and back into it on the same day (same ticker and quantity), as when a broker resets the cost at the closing of a TBSZ that keeps its account. How it counts for the tax is chosen in the tracker.";
+      i.note = o.note;
+      o.moveWith = i.account;
+      i.moveWith = o.account;
+      o.moveDate = i.moveDate = o.date;
+      o.pairId = i.pairId = "T" + ++pairNo;
+      o.sameAccount = i.sameAccount = true;
+      moves.push({ date: o.date, from: o.account, to: i.account, symbol: o.symbol, conf: "clear", days: 0, same: true });
+      movePairs++;
     }
 
     // switches: same account, same day, one ticker sold and a different ticker bought
@@ -3558,6 +3753,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         } else if (/opening|balance/i.test(r.comment)) {
           r.conf = "review";
           r.note = "Comment says opening balance. When was it really bought?";
+        } else if (usesBuySell) {
+          r.conf = "review";
+          r.note = "A transfer in with no transfer out of the same ticker and quantity, so it is counted as a purchase at its price. If it came from one of your accounts, add the other side.";
         } else {
           r.conf = "clear";
           r.note = "Entered as a transfer in, filled like a purchase (quantity, price, fee).";
@@ -3565,7 +3763,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       } else if (r.type === "SymbolTransferOut") {
         r.role = "sale";
         r.conf = "review";
-        r.note = "No matching row in another account, so counted as a sale. Is that right?";
+        r.note = usesBuySell ? "A transfer out with no transfer in of the same ticker and quantity, so it is counted as a sale at its price. If it was a move to one of your accounts, add the other side." : "No matching row in another account, so counted as a sale. Is that right?";
       } else if (r.type === "SymbolTransferOutAsSale" || r.type === "Sell" || r.type === "SellTA") {
         r.role = "sale";
         r.conf = "clear";
@@ -3613,7 +3811,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       }
     }
     moves.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
-    return { movePairs, moveLoose, switches, moves };
+    return { movePairs, moveLoose, switches, moves, usesBuySell };
   }
 
   /* ------------------------------------------------------------------ *
@@ -3638,6 +3836,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   }
 
   function moveLine(m) {
+    if (m.same) return m.date + " · " + m.from + " (out and back in, the same account) · " + m.symbol;
     const k = moveKind(m);
     const bank = k === "same" ? "same bank (" + brokerOf(m.from) + ")" : k === "different" ? "different banks (" + brokerOf(m.from) + " to " + brokerOf(m.to) + ")" : "bank not clear from the names";
     return m.date + " · " + m.from + " → " + m.to + " · " + m.symbol + " · " + bank + (m.conf === "review" ? " · loose match (" + (m.days ? m.days + " day(s) apart" : "quantity unknown") + ")" : "");
@@ -3707,6 +3906,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       let broker, year, ccy;
       if (m) [, broker, year, ccy] = m;
       else if ((m = /^([A-Za-z]+)-([A-Z]{3})$/.exec(account))) [, broker, ccy] = m;
+      else if ((m = /^([A-Za-z]+)-REG-([A-Z]{3})$/i.exec(account)) && /^[A-Z]{3}$/.test(m[2])) [, broker, ccy] = m; // BROKER-REG-CCY: a regular account
       out.push({ account, rows: n, currency: ccy || "?", depot: broker ? broker + (year ? "-" + year : "") : account, fromName: !!broker });
     }
     return out;
@@ -3789,7 +3989,23 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         }
       }
 
-      const rows = buildRows(table, dateInfo);
+      // The rows as the file has them, each with its key; then the owner's changes, if any (section 5b).
+      const rows0 = buildRows(table, dateInfo);
+      const keys = rowKeys(rows0);
+      let rows = rows0;
+      const edits = { applied: 0, dropped: [], unmatched: [] };
+      if (Array.isArray(opts.edits) && opts.edits.length) {
+        const ed = applyEdits(table, dateInfo, rows0, keys, opts.edits);
+        rows = ed.rows;
+        edits.applied = ed.applied;
+        edits.dropped = ed.dropped;
+        edits.unmatched = ed.unmatched;
+      } else rows0.forEach((r, k) => (r.key = keys[k]));
+      // PortfolioSlicer worked out its own columns (QtyHeld, QtyChange, TotalAmnt) without the owner's changes: the series a change
+      // touches are not compared with them (checkQuantities), nor are the changed rows' totals (checkArithmetic).
+      const editedSeries = new Set();
+      for (const r of rows) if (r.edit) editedSeries.add(r.account + "\u0000" + r.symbol).add(r.edit.original.account + "\u0000" + r.edit.original.symbol);
+      for (const r of edits.dropped) editedSeries.add(r.account + "\u0000" + r.symbol);
       const live = rows.filter((r) => r.date);
       const idsOk = rows.every((r) => r.placeholder || r.id !== null) && new Set(rows.map((r) => r.id)).size === rows.length;
       const order = live.slice().sort((a, b) => {
@@ -3797,7 +4013,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         if (idsOk && a.id !== b.id) return a.id - b.id;
         return a.idx - b.idx;
       });
-      const ctx = { parsed, table, rows, order, dateInfo, numberLocale, today: opts.today };
+      const ctx = { parsed, table, rows, order, dateInfo, numberLocale, today: opts.today, editedSeries };
 
       const stats = classify(ctx, opts);
       const checks = [
@@ -3828,6 +4044,8 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         accounts: [...new Set(real.map((r) => r.account))].sort(),
         tickers: [...new Set(real.filter((r) => r.symbol && r.symbol !== "* Cash").map((r) => r.symbol))].sort(),
         review: real.filter((r) => r.conf === "review").length,
+        // the file records purchases and sales as Buy and Sell: a transfer pair is a transfer (classify)
+        buySell: stats.usesBuySell,
         problems: checks.filter((c) => c.status === "bad").length,
         looks: checks.filter((c) => c.status === "warn").length,
       };
@@ -3847,6 +4065,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         typeCounts,
         depots: depotSuggestions(rows),
         moves: stats.moves,
+        edits,
       };
       res.reportText = buildReport(res, opts);
       return res;
@@ -3858,6 +4077,8 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   return {
     VERSION,
     analyse,
+    rowKeys,
+    serialDate,
     parseCsv,
     parseDate,
     detectDateFormat,
@@ -8231,7 +8452,10 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  *               closure-day prices)
  *   stepUp      market value per ISIN on the arrival date (and an optional second set: the day before)
  *   decisions   what the owner decided: "I looked at the flagged rows", "no report is due for this fund and year",
- *               which source wins a disagreement between OeKB files
+ *               which source wins a disagreement between OeKB files, and how each transfer between his accounts counts (transfers:
+ *               "day|from account|to account" -> CARRY_OVER or DEEMED_SALE; architecture 52.3)
+ *   edits       his changes to rows of the transaction file: [{ key, set, drop, note }], key = the row's key (see core.js, 5b), set = the
+ *               values that replace the file's (account, date, type, ticker, qty, price, fee), drop = leave the row out (architecture 52.5)
  *   manual      transactions the owner typed in by hand (a purchase, a sale, a dividend or a coupon, interest from a bank), kept as typed. The converter
  *               reads them like the rows of the transaction file (see ledger.js). A document without any is unchanged.
  *   plans       planned sales and planned moves to another broker the owner is thinking about (day, depot, security, units,
@@ -8257,7 +8481,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Hash) {
   "use strict";
 
-  const VERSION = "store-0.2.0";
+  const VERSION = "store-0.3.0";
   const KIND = "austria-tax-tracker-data";
   const BACKUP_KIND = "austria-tax-tracker-backup";
   const SCHEMA = 1;
@@ -8269,6 +8493,12 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   const PLAN_ID = /^[A-Za-z0-9_-]{1,30}$/;
   const MAX_PLANS = 50;
   const ENTRY_KINDS = ["BUY", "SELL", "DIVIDEND", "INTEREST"];
+  // How a transfer between two of his accounts counts (architecture 52.3), and the key of one transfer: day|from account|to account.
+  const TRANSFER_TREATMENTS = ["CARRY_OVER", "DEEMED_SALE"];
+  const TRANSFER_KEY = /^(\d{4}-\d{2}-\d{2})\|([^|]{1,80})\|([^|]{1,80})$/;
+  // A change of a row of the file (architecture 52.5): the types it may set are the ones the converter reads.
+  const EDIT_TYPES = ["Buy", "Sell", "SymbolTransferIn", "SymbolTransferOut", "DivTA", "WHTX"];
+  const MAX_EDITS = 2000;
   const INTEREST_CLASSES = ["BANK", "OTHER"];
   const ENTRY_ID = /^m\d{1,6}$/;
   const MAX_MANUAL = 5000;
@@ -8351,7 +8581,8 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       securities: {},
       accounts: {},
       stepUp: { prices: {}, prevClose: {} },
-      decisions: { reviewAck: "", noReport: {}, oekb: [], dayOrder: {}, dupAck: "" },
+      decisions: { reviewAck: "", noReport: {}, oekb: [], dayOrder: {}, dupAck: "", transfers: {} },
+      edits: [],
       manual: [],
       plans: [],
       regular: {},
@@ -8597,6 +8828,63 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     }
     // "I checked these income rows: they are separate payments" (review of 19 Nov 2026, RD-008, RD-013): the hash of the list.
     doc.decisions.dupAck = /^[0-9a-f]{64}$/.test(dc.dupAck) ? dc.dupAck : "";
+    // How each transfer between his accounts counts (architecture 52.3). The key starts with a valid day, so it can never be a name like
+    // __proto__; anything that is not one of the two readings is dropped and reported, never guessed.
+    if (dc.transfers !== undefined && !isObj(dc.transfers)) problems.push("The choices for transfers between your accounts could not be read and were dropped.");
+    else if (isObj(dc.transfers)) {
+      let dropped = 0;
+      for (const k of Object.keys(dc.transfers).sort()) {
+        const m = TRANSFER_KEY.exec(k);
+        if (!m || !isIso(m[1]) || !TRANSFER_TREATMENTS.includes(dc.transfers[k])) {
+          dropped++;
+          continue;
+        }
+        doc.decisions.transfers[k] = dc.transfers[k];
+      }
+      if (dropped) problems.push(dropped + " choice(s) for transfers between your accounts could not be read and were dropped.");
+    }
+
+    // His changes to rows of the transaction file (architecture 52.5). The values are kept as typed and strictly shaped: a day, a known
+    // type, numbers with a dot; a change that sets nothing it may set and leaves nothing out is dropped and reported.
+    if (raw.edits !== undefined && !Array.isArray(raw.edits)) problems.push("Your changes to rows of the transaction file could not be read and were dropped.");
+    else if (Array.isArray(raw.edits)) {
+      const seen = new Set();
+      let dropped = 0;
+      let tooMany = 0;
+      for (const e of raw.edits) {
+        const key = isObj(e) && typeof e.key === "string" ? e.key : "";
+        if (!isObj(e) || key === "" || key.length > 600 || seen.has(key)) {
+          dropped++;
+          continue;
+        }
+        const set = {};
+        const rs = isObj(e.set) ? e.set : {};
+        const text = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, "").trim().slice(0, max) : "");
+        if (rs.account !== undefined && text(rs.account, 80) !== "") set.account = text(rs.account, 80);
+        if (rs.date !== undefined && isIso(rs.date)) set.date = rs.date;
+        if (rs.type !== undefined && EDIT_TYPES.includes(rs.type)) set.type = rs.type;
+        if (rs.ticker !== undefined && text(rs.ticker, 60) !== "") set.ticker = text(rs.ticker, 60);
+        for (const f of ["qty", "price", "fee"]) if (rs[f] !== undefined && isDecText(rs[f]) && rs[f].trim().length <= 30) set[f] = rs[f].trim();
+        const drop = e.drop === true;
+        const bad = Object.keys(rs).filter((f) => !Object.prototype.hasOwnProperty.call(set, f)).length;
+        if ((!drop && Object.keys(set).length === 0) || bad) {
+          dropped++;
+          continue;
+        }
+        if (doc.edits.length >= MAX_EDITS) {
+          tooMany++;
+          continue;
+        }
+        seen.add(key);
+        const entry = { key, set };
+        if (drop) entry.drop = true;
+        const note = str(e.note, 200);
+        if (note !== "") entry.note = note;
+        doc.edits.push(entry);
+      }
+      if (dropped) problems.push(dropped + " change(s) to rows of the transaction file could not be read and were dropped.");
+      if (tooMany) problems.push("Only the first " + MAX_EDITS + " changes to rows of the transaction file are kept; " + tooMany + " more were dropped.");
+    }
 
     // Transactions typed in by hand. Numbers are kept as typed (a wrong one is shown as wrong next to its field, never silently
     // changed); Ledger checks them, and the converter reports an entry that does not pass.
@@ -8727,12 +9015,14 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     const slim = JSON.parse(JSON.stringify(doc, (k, v) => (k === "text" ? undefined : v)));
     if (Array.isArray(slim.plans) && slim.plans.length === 0) delete slim.plans; // no plans = the same fingerprint as before plans existed
     if (Array.isArray(slim.manual) && slim.manual.length === 0) delete slim.manual; // likewise no typed-in transactions
+    if (Array.isArray(slim.edits) && slim.edits.length === 0) delete slim.edits; // likewise no change to a row of the file (52.5)
     if (slim.regular && typeof slim.regular === "object" && Object.keys(slim.regular).length === 0) delete slim.regular; // likewise nothing typed for the normal tax scale
     const dc = slim.decisions;
     if (dc && typeof dc === "object") {
       // decisions added by the review of 19 Nov 2026: none taken = the same fingerprint as before they existed
       if (dc.dayOrder && Object.keys(dc.dayOrder).length === 0) delete dc.dayOrder;
       if (dc.dupAck === "") delete dc.dupAck;
+      if (dc.transfers && Object.keys(dc.transfers).length === 0) delete dc.transfers; // no transfer choice taken (52.3)
     }
     return Hash.hashOf(slim);
   }
@@ -8777,7 +9067,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return { ok: true, doc: n.doc, savedAt: typeof p.savedAt === "string" ? p.savedAt : "", problems: n.problems };
   }
 
-  return { VERSION, KIND, BACKUP_KIND, SCHEMA, SEC_TYPES, ACCOUNT_KINDS, OEKB_KINDS, DAY_ORDERS, PLAN_KINDS, ENTRY_KINDS, INTEREST_CLASSES, MAX_MANUAL, DEFAULT_RELOCATION, DEFAULT_OEKB_ADDRESS, DEFAULT_ECB_ADDRESS, emptyDoc, fileEntry, oekbSettings, ecbSettings, normalizeDoc, fingerprint, hasTransactions, toBackup, parseBackup, isIso };
+  return { VERSION, KIND, BACKUP_KIND, SCHEMA, SEC_TYPES, ACCOUNT_KINDS, OEKB_KINDS, DAY_ORDERS, PLAN_KINDS, ENTRY_KINDS, INTEREST_CLASSES, MAX_MANUAL, TRANSFER_TREATMENTS, TRANSFER_KEY, EDIT_TYPES, MAX_EDITS, DEFAULT_RELOCATION, DEFAULT_OEKB_ADDRESS, DEFAULT_ECB_ADDRESS, emptyDoc, fileEntry, oekbSettings, ecbSettings, normalizeDoc, fingerprint, hasTransactions, toBackup, parseBackup, isIso };
 });
 
 /* ---- src/app/ledger.js ---- */
@@ -9937,10 +10227,14 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  *    rounded half away from zero to cents (ROUNDING_POINTS.TXN_EUR). A missing rate is never replaced by 1.
  *  - Fail closed. A row that cannot be converted is NOT passed on silently: it becomes a problem with level "error", and
  *    the result says `ok: false`. The screens then refuse to present the figures as final. Rows are never guessed.
- *  - The owner's statements are the defaults and are shown as such: a transfer out is a sale, a "move" between two of
- *    his accounts is a sale plus a purchase (nothing was moved between brokers), the EUR and USD account of a broker are
- *    two depots (the One-depot switch on the What-if screen merges them), a TBSZ closure carries the cost over (the
- *    Closure switch counts it as a sale).
+ *  - The owner's statements are the defaults and are shown as such: Buy and Sell are a purchase and a sale; a transfer out
+ *    and a transfer in of the same units (two of his accounts, or one account out and back in) are ONE transfer whose
+ *    treatment he chooses (decisions.transfers; default: at one broker the cost is carried over, between brokers it is a
+ *    sale at its price, § 27 Abs 6 Z 2 EStG; architecture 52.3); a transfer with no other side is a sale or a purchase at
+ *    its price, marked for a look; the EUR and USD account of a broker are two depots (the One-depot switch on the What-if
+ *    screen merges them); a TBSZ closure carries the cost over (the Closure switch counts it as a sale), and a closure that
+ *    the file holds as transfers on the same day is the file's (architecture 52.4).
+ *  - His changes to rows of the file (doc.edits, architecture 52.5) are applied by the importer before anything else.
  *  - Bonds and interest from banks (architecture 30): a security of type BOND pays interest, not dividends (a dividend entry on it becomes
  *    INTEREST_OTHER, 27.5 %), and a typed-in "interest from a bank" row (an INT row on the cash line, carrying what the owner chose in
  *    row.interest) becomes one INCOME line with no depot and no security: INTEREST_BANK (25 %) or INTEREST_OTHER (27.5 %). A file's own INT row
@@ -9954,7 +10248,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Dec, Hash, PS, Ecb, Oekb, Store, Ledger) {
   "use strict";
 
-  const VERSION = "convert-0.2.0";
+  const VERSION = "convert-0.3.0";
   const ISIN_SHAPE = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
   // Treaty rates the Austrian credit allows for dividends to a private person (Auslands-KESt-VO § 1 Abs 2 caps the credit at 15 %;
   // the DBA with the US and Switzerland set 15 %). Other countries have no default: the owner enters the rate, or the foreign tax gets no credit.
@@ -10036,11 +10330,15 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 
   const RE_ACC3 = /^([A-Za-z]+)-(\d{2})-([A-Z]{3})$/;
   const RE_ACC2 = /^([A-Za-z]+)-([A-Z]{3})$/;
+  // BROKER-REG-CCY: the regular account of a broker in a currency (the name this tracker gives the receiving depot of a closure; 52.7)
+  const RE_ACCREG = /^([A-Za-z]+)-[Rr][Ee][Gg]-([A-Z]{3})$/;
 
   function readAccountName(name) {
     let m = RE_ACC3.exec(name);
     if (m) return { broker: m[1].toUpperCase(), year: m[2], currency: m[3] };
     m = RE_ACC2.exec(name);
+    if (m) return { broker: m[1].toUpperCase(), year: "", currency: m[2] };
+    m = RE_ACCREG.exec(name);
     if (m) return { broker: m[1].toUpperCase(), year: "", currency: m[2] };
     const head = String(name).split(/[-\s]/)[0] || String(name);
     return { broker: head.toUpperCase(), year: "", currency: "" };
@@ -10109,16 +10407,27 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     }
     out.hashes.ps = psEntry ? psEntry.hash : "";
     out.hashes.manual = typed ? Hash.hashOf(doc.manual) : "";
-    const ps = psEntry ? memo("ps:" + psEntry.hash, () => PS.analyse(psEntry.text, {})) : null;
+    // his changes to rows of the file are applied by the importer (architecture 52.5); they are part of the memo key
+    const editsHash = doc.edits.length ? Hash.hashOf(doc.edits) : "";
+    out.hashes.edits = editsHash;
+    const ps = psEntry ? memo("ps:" + psEntry.hash + ":" + editsHash, () => PS.analyse(psEntry.text, { edits: doc.edits })) : null;
     if (ps && ps.fatal) {
       P.add("error", "ps", "PS_UNREADABLE", "The transaction file cannot be read: " + ps.fatal);
       return finish();
     }
     if (ps) {
+      // A check of the file names what it found, row by row (with quantities: this is his own page), so a message never stands alone (52.7).
+      const HINT = { qty: "Each line names the row where it shows. The usual causes: a row on the wrong account (for example a sale booked on a TBSZ whose holdings went into a regular account), a missing transfer, or a quantity typed wrong. Correct it in PortfolioSlicer and load the file again, or change the row on the Transactions tab." };
+      const linesOf = (c) => ((c.fullDetails && c.fullDetails.length ? c.fullDetails : c.details) || []).slice(0, 40);
       for (const c of ps.checks) {
-        if (c.status === "bad") P.add("error", "ps", "PS_" + c.id.toUpperCase(), c.title + ": " + c.summary);
-        else if (c.status === "warn" && ["file", "dates", "math", "div"].includes(c.id)) P.add("warn", "ps", "PS_" + c.id.toUpperCase(), c.title + ": " + c.summary);
+        const extra = { lines: linesOf(c) };
+        if (c.status === "bad") P.add("error", "ps", "PS_" + c.id.toUpperCase(), c.title + ": " + c.summary + (HINT[c.id] ? " " + HINT[c.id] : ""), extra);
+        else if (c.status === "warn" && ["file", "dates", "math", "div"].includes(c.id)) P.add("warn", "ps", "PS_" + c.id.toUpperCase(), c.title + ": " + c.summary, extra);
       }
+      const ed = ps.edits || { applied: 0, dropped: [], unmatched: [] };
+      const nu = ed.unmatched.length;
+      if (nu) P.add("warn", "rows", "EDIT_NOT_FOUND", plural(nu, "change") + " you made to rows of the file no longer " + (nu === 1 ? "finds its" : "find their") + " row (the file has changed; perhaps you corrected the row in PortfolioSlicer). " + (nu === 1 ? "It changes" : "They change") + " nothing; remove " + (nu === 1 ? "it" : "them") + " on the Transactions tab.", { count: nu });
+      if (ed.applied) P.add("info", "rows", "EDITS_APPLIED", plural(ed.applied, "row") + " of the file " + (ed.applied === 1 ? "counts" : "count") + " as you changed " + (ed.applied === 1 ? "it" : "them") + " on the Transactions tab" + (ed.dropped.length ? " (" + ed.dropped.length + " left out)" : "") + ". The file itself is not changed.", { count: ed.applied });
     }
     const man = typed ? memo("manual:" + out.hashes.manual, () => Ledger.read(doc.manual)) : null;
     const overlapList = ps && man ? Ledger.overlaps(ps.rows, man.rows) : [];
@@ -10283,6 +10592,32 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         else prev.accounts.push(a.name);
       }
     }
+    // The transfers of the file: the two rows of one transfer carry one pairId (the importer pairs them). A closure typed on the What-if
+    // tab that the file holds as transfers out of the same depot into another one on the same day is the file's (architecture 52.4):
+    // it makes no event of its own and the account's later rows stay in its depot, because the file says where they are.
+    const pairRows = new Map(); // pairId -> { out, in }
+    for (const r of rows) {
+      if (r.manual || !r.pairId || (r.role !== "move_out" && r.role !== "move_in")) continue;
+      const p = pairRows.get(r.pairId) || pairRows.set(r.pairId, {}).get(r.pairId);
+      if (r.role === "move_out") p.out = r;
+      else p.in = r;
+    }
+    const baseDepotOf = (name) => (accounts.get(name) ? accounts.get(name).depot : name);
+    const closuresInFile = [];
+    for (const [depot, c] of Array.from(closureOf.entries())) {
+      const hit = Array.from(pairRows.values()).some((p) => p.out && p.in && p.out.date === c.date && baseDepotOf(p.out.account) === depot && baseDepotOf(p.in.account) !== depot);
+      if (!hit) continue;
+      closureOf.delete(depot);
+      closuresInFile.push({ depot, date: c.date, accounts: c.accounts.slice() });
+      for (const n of c.accounts) {
+        const a = accounts.get(n);
+        if (a && a.closure) {
+          a.closure.state = "IN_FILE";
+          a.closure.note = "in your file";
+        }
+      }
+      P.group("info", "closures", "CLOSURE_IN_FILE", "These TBSZ closures are in your transaction file as transfers on the same day, so the file's transfers count and the closing day typed on the What-if tab adds nothing (you can remove it there)", depot + " " + c.date);
+    }
     const depotAt = (a, date) => (a.closure && a.closure.state === "OK" && date > a.closure.date ? a.closure.to : a.depot);
 
     // ------------------------------------------------ 3. securities (tickers)
@@ -10385,7 +10720,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 
     // ------------------------------------------------ 5. rows -> events
     const events = [];
-    const stats = { rows: rows.length, dated: dated.length, converted: 0, ignoredCash: 0, skipped: 0, moveRows: 0, planned: 0, notNeededRows: 0, notNeededSecurities: tickerList.length - liveTickers.length, byType: {}, events: { ACQUIRE: 0, DISPOSE: 0, INCOME: 0, TRANSFER: 0, OEKB: 0 } };
+    const stats = { rows: rows.length, dated: dated.length, converted: 0, ignoredCash: 0, skipped: 0, moveRows: 0, transfers: 0, transferRows: 0, planned: 0, notNeededRows: 0, notNeededSecurities: tickerList.length - liveTickers.length, byType: {}, events: { ACQUIRE: 0, DISPOSE: 0, INCOME: 0, TRANSFER: 0, OEKB: 0 } };
     out.stats = stats;
     for (const r of rows) stats.byType[r.type] = (stats.byType[r.type] || 0) + 1;
 
@@ -10408,8 +10743,11 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 
     const rowFlag = (r, id, head) => P.group("error", "rows", id, head, rowRef(r));
 
-    /** What every converted row needs: security, account, rate. Returns null (and reports) when one is missing. */
-    function common(r) {
+    /**
+     * What every converted row needs: security, account, rate. Returns null (and reports) when one is missing. opts.transfer: a row of a
+     * transfer between two of his accounts, whose CostBasisOverride is PortfolioSlicer's own cost and is not used (the tax carries its own).
+     */
+    function common(r, opts) {
       const sec = secOf(r.symbol);
       const acc = accounts.get(r.account);
       if (!sec || !acc) {
@@ -10437,7 +10775,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         stats.skipped++;
         return null;
       }
-      if (r.cbo !== null && !Dec.isZero(r.cbo)) {
+      if (r.cbo !== null && !Dec.isZero(r.cbo) && opts && opts.transfer) {
+        P.group("info", "transfers", "TRANSFER_CBO", "These transfer rows carry a CostBasisOverride, PortfolioSlicer's own cost; the tax does not use it (a transfer that is not a sale carries the Austrian cost, one counted as a sale uses its price)", rowRef(r));
+      } else if (r.cbo !== null && !Dec.isZero(r.cbo)) {
         rowFlag(r, "ROW_COST_OVERRIDE", "Rows with a hand-typed cost (CostBasisOverride) are not converted; the tax uses the price you paid");
         stats.skipped++;
         return null;
@@ -10556,18 +10896,30 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     }
 
     const typeText = (r) => r.typeRaw || "(empty)";
+    const xferSeq = new Map(); // pairId -> { out, in }: the place of each side among the rows of the day order
     dated.forEach((r, seq) => {
       if (!rowNeeded(r)) {
         stats.notNeededRows++;
         return;
       }
       switch (r.role) {
-        case "purchase":
         case "move_in":
+        case "move_out":
+          if (r.pairId) {
+            // one side of a transfer between his accounts: both sides are turned into one transfer below (5b)
+            const sq = xferSeq.get(r.pairId) || xferSeq.set(r.pairId, {}).get(r.pairId);
+            if (r.role === "move_out") sq.out = seq;
+            else sq.in = seq;
+            return;
+          }
+          // a file that records every trade as a transfer (no Buy or Sell rows): a pair is still a sale and a purchase (MOVES_AS_TRADES)
+          if (r.role === "move_out") return trade(r, "DISPOSE", seq);
+          if (r.date < OLD_LOT_BEFORE) P.group("error", "rows", "ROW_OLD_LOT", "Purchases dated before 1 Oct 2011 are not handled: a lot bought before the cut-offs (EStR Rz 6158c) is outside the tax on a later sale and must not be stepped up, and this app has no rule for it yet, so it stops here", rowRef(r));
+          return trade(r, "ACQUIRE", seq);
+        case "purchase":
           if (r.date < OLD_LOT_BEFORE) P.group("error", "rows", "ROW_OLD_LOT", "Purchases dated before 1 Oct 2011 are not handled: a lot bought before the cut-offs (EStR Rz 6158c) is outside the tax on a later sale and must not be stepped up, and this app has no rule for it yet, so it stops here", rowRef(r));
           return trade(r, "ACQUIRE", seq);
         case "sale":
-        case "move_out":
           return trade(r, "DISPOSE", seq);
         case "dividend":
           return income(r, seq);
@@ -10590,6 +10942,114 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       if (!w.used) for (const r of w.rows) P.group("error", "rows", "WHT_UNMATCHED", "Withholding rows with no dividend on the same account, day and ticker are not converted", rowRef(r));
     }
     if (stats.moveRows) P.add("info", "rows", "MOVES_AS_TRADES", plural(stats.moveRows, "row") + " look like a move between two of your accounts (a transfer out and a transfer in of the same security). They are counted as a sale and a purchase, because you said nothing was moved between brokers.", { count: stats.moveRows });
+
+    // ------------------------------------------------ 5b. transfers between his accounts (architecture 52.3)
+    // The two rows of a transfer become ONE thing for the tax, as he chose for that transfer (decisions.transfers: one choice for all
+    // that one account sent to one other account on one day). Between two depots: a TRANSFER event, CARRY_OVER (the cost, the step-up
+    // and the OeKB corrections move with the units) or DEEMED_SALE (a sale at the price of the transfer out; the receiving pool starts at
+    // that value). Inside one depot: nothing, or, counted as a sale, a sale taken first that day and a purchase at the same price.
+    // Default: at one broker not a sale; between brokers a sale (neutral only when the Finanzamt was told within one month, § 27 Abs 6
+    // Z 2 EStG, which he never did). Before the arrival day nothing of it is taxable in Austria either way.
+    const transferGroups = new Map(); // key -> the group as tables.transfers shows it
+    const transferOfRow = new Map(); // rowId -> { key, ev } (ev null: a transfer inside one depot that changes nothing)
+    const pairEventIds = new Set(); // the sale and purchase of a transfer inside one depot counted as a sale: their order is known
+    const xferKey = (o, i) => o.date + "|" + o.account + "|" + i.account;
+    const pairList = Array.from(xferSeq.entries())
+      .map(([id, sq]) => ({ p: pairRows.get(id) || {}, outSeq: sq.out, inSeq: sq.in }))
+      .sort((a, b) => (a.outSeq === undefined ? Infinity : a.outSeq) - (b.outSeq === undefined ? Infinity : b.outSeq) || (a.inSeq === undefined ? Infinity : a.inSeq) - (b.inSeq === undefined ? Infinity : b.inSeq));
+    for (const x of pairList) {
+      const o = x.p.out;
+      const i = x.p.in;
+      if (!o || !i || x.outSeq === undefined || x.inSeq === undefined) {
+        // the importer gives both rows of a transfer one id, so this cannot happen; it is still never passed on silently
+        for (const r of [o, i]) if (r) rowFlag(r, "TRANSFER_HALF", "One side of a transfer between your accounts was found without the other, so it is not converted");
+        stats.skipped++;
+        continue;
+      }
+      const key = xferKey(o, i);
+      const co = common(o, { transfer: true });
+      const ci = common(i, { transfer: true });
+      let g = transferGroups.get(key);
+      if (!g) {
+        const fa = accounts.get(o.account);
+        const ta = accounts.get(i.account);
+        const sameBroker = !!fa && !!ta && fa.broker === ta.broker;
+        const deflt = sameBroker ? "CARRY_OVER" : "DEEMED_SALE";
+        const stored = Object.prototype.hasOwnProperty.call(doc.decisions.transfers, key) ? doc.decisions.transfers[key] : "";
+        g = {
+          key, date: o.date, from: o.account, to: i.account, fromDepot: co ? co.depot : "", toDepot: ci ? ci.depot : "", sameAccount: o.account === i.account, sameDepot: false, sameBroker,
+          kind: !sameBroker ? "BROKER_TRANSFER" : fa && ta && fa.kind === "TBSZ" && ta.kind === "REGULAR" ? "TBSZ_CLOSURE" : "MERGE",
+          defaultTreatment: deflt, treatment: stored || deflt, decided: stored !== "", beforeArrival: o.date < reloc, items: [], problems: 0,
+        };
+        transferGroups.set(key, g);
+      }
+      const item = { ticker: o.symbol, isin: co ? co.sec.isin : "", qty: o.qty ? q(o.qty) : "", price: o.price ? Dec.str(o.price) : "", priceIn: i.price ? Dec.str(i.price) : "", ccy: co ? co.acc.currency : "", outRow: rowId(o), inRow: rowId(i), inDate: i.date || "", loose: o.conf === "review", status: "NOT_CONVERTED" };
+      g.items.push(item);
+      if (!co || !ci) {
+        g.problems++;
+        continue; // the reason is named once for the row (common)
+      }
+      if (o.qty === null || Dec.isNeg(o.qty) || Dec.isZero(o.qty)) {
+        rowFlag(o, "ROW_QTY", "Rows without a quantity above zero are not converted");
+        stats.skipped++;
+        g.problems++;
+        continue;
+      }
+      if (!g.fromDepot) g.fromDepot = co.depot;
+      if (!g.toDepot) g.toDepot = ci.depot;
+      const price = o.price !== null && !Dec.isNeg(o.price) && !Dec.isZero(o.price) ? o.price : null;
+      if (price && i.price !== null && Dec.cmp(i.price, price) !== 0) P.group("info", "transfers", "TRANSFER_PRICE_DIFF", "The two sides of these transfers have different prices; where a price is needed, the price of the transfer out is used", rowRef(o));
+      if ((o.fee && !Dec.isZero(o.fee)) || (i.fee && !Dec.isZero(i.fee))) P.group("info", "transfers", "TRANSFER_FEE", "These transfers carry a fee; it is not part of the tax (§ 20 Abs 2 EStG)", rowRef(o));
+      if (i.date !== o.date) P.group("info", "transfers", "TRANSFER_DAYS", "The two sides of these transfers are on different days; the day of the transfer out counts", rowRef(o));
+      const qty = q(o.qty);
+      const isin = co.sec.isin;
+      const saleNow = g.treatment === "DEEMED_SALE" && !g.beforeArrival;
+      if (saleNow && !price) {
+        P.group("error", "transfers", "TRANSFER_NO_PRICE", "These transfers count as a sale but have no price above zero, so their value is not known. Fill in the price in PortfolioSlicer (or change the row on the Transactions tab), or count them as not a sale in step 3 of the Data tab", rowRef(o));
+        g.problems++;
+      }
+      stats.transferRows += 2;
+      if (co.depot !== ci.depot) {
+        const ev = { id: "xfer:" + rowId(o), type: "TRANSFER", date: o.date, fromDepot: co.depot, toDepot: ci.depot, isin, qty, kind: g.kind, treatment: g.treatment, seq: x.outSeq, src: srcOf(o) + " to " + i.account, native: { ccy: co.acc.currency, qty, price: price ? Dec.str(price) : null, rate: co.rate.text, rateDate: co.rate.rateDate } };
+        if (price) {
+          ev.price = Dec.str(price);
+          ev.fxUnitsPerEur = co.rate.text;
+        }
+        events.push(ev);
+        stats.events.TRANSFER++;
+        stats.transfers++;
+        item.status = "COUNTED";
+        transferOfRow.set(rowId(o), { key, ev });
+        transferOfRow.set(rowId(i), { key, ev });
+      } else {
+        g.sameDepot = true;
+        item.status = "NO_EFFECT";
+        if (saleNow && price) {
+          const gross = Dec.mul(o.qty, price);
+          const native = { ccy: co.acc.currency, qty, price: Dec.str(price), gross: Dec.str(gross), fee: "0", rate: co.rate.text, rateDate: co.rate.rateDate };
+          const sale = { id: rowId(o), type: "DISPOSE", date: o.date, depot: co.depot, isin, qty, seq: x.outSeq, priority: 3.5, proceedsEur: toEur(gross, co.rate), feeEur: "0.00", native, src: srcOf(o) + " (a transfer inside one depot, counted as a sale)" };
+          const buy = { id: rowId(i), type: "ACQUIRE", date: o.date, depot: co.depot, isin, qty, seq: x.inSeq, grossEur: toEur(gross, co.rate), feeEur: "0.00", native, src: srcOf(i) + " (bought again at the price of the transfer)" };
+          events.push(sale, buy);
+          stats.events.DISPOSE++;
+          stats.events.ACQUIRE++;
+          pairEventIds.add(sale.id).add(buy.id);
+          item.status = "COUNTED";
+          transferOfRow.set(rowId(o), { key, ev: sale });
+          transferOfRow.set(rowId(i), { key, ev: buy });
+        } else {
+          transferOfRow.set(rowId(o), { key, ev: null });
+          transferOfRow.set(rowId(i), { key, ev: null });
+        }
+      }
+    }
+    const transferTable = Array.from(transferGroups.values()).sort((a, b) => cmpStr(a.date, b.date) || cmpStr(a.from, b.from) || cmpStr(a.to, b.to));
+    if (transferTable.length) {
+      const sold = transferTable.filter((g) => g.treatment === "DEEMED_SALE" && !g.beforeArrival).length;
+      P.add("info", "transfers", "TRANSFERS", plural(transferTable.length, "transfer") + " between your accounts (a transfer out and a transfer in of the same units). How each counts for the tax is your choice in step 3 of the Data tab: " + (transferTable.length - sold) + " not a sale (the cost moves with the units), " + sold + " counted as a sale at its price.", { count: transferTable.length });
+      for (const g of transferTable) if (!g.decided && !g.sameBroker && !g.beforeArrival) P.group("warn", "transfers", "TRANSFER_BROKERS", "These transfers go to another broker. They count as a sale at their price, because a move to another bank is neutral only when the Finanzamt was told within one month (§ 27 Abs 6 Z 2 EStG). Confirm it, or say that you told it, in step 3 of the Data tab", g.date + " " + g.from + " to " + g.to);
+    }
+    const transferUnused = Object.keys(doc.decisions.transfers).filter((k) => !transferGroups.has(k)).sort();
+    if (transferUnused.length) P.add("info", "transfers", "TRANSFER_CHOICE_UNUSED", plural(transferUnused.length, "saved choice") + " for a transfer no longer " + (transferUnused.length === 1 ? "matches" : "match") + " a transfer of the file (step 3 of the Data tab can forget " + (transferUnused.length === 1 ? "it" : "them") + "). " + (transferUnused.length === 1 ? "It changes" : "They change") + " nothing.", { count: transferUnused.length });
     if (stats.ignoredCash) P.add("info", "rows", "CASH_IGNORED", plural(stats.ignoredCash, "cash row") + " (Deposit, Withdraw, BankFee) do not change any holding or taxable income and are left out. Cash is not tracked.", { count: stats.ignoredCash });
 
     // same day, same pool: a purchase and a sale. Which came first decides the cost of the sale (the moving average follows the
@@ -10599,6 +11059,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     {
       for (const e of events) {
         if (e.type !== "ACQUIRE" && e.type !== "DISPOSE") continue;
+        if (pairEventIds.has(e.id)) continue; // a transfer inside one depot counted as a sale: its sale comes first, that is known
         const k = e.date + "|" + e.depot + "|" + e.isin;
         const s = sameDay.get(k) || { key: k, date: e.date, depot: e.depot, isin: e.isin, purchases: 0, sales: [], sold: ZERO, heldStart: ZERO };
         if (e.type === "ACQUIRE") s.purchases++;
@@ -10618,6 +11079,12 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       .sort((x, y) => cmpStr(x.date, y.date) || cmpStr(x.depot, y.depot));
     const dateSet = new Set(timeline.map((t) => t.e.date));
     for (const c of closureDefs) dateSet.add(c.date);
+    // the transfers of the file (52.3) move their units at the end of their day, after the purchases and sales, before a typed closure
+    const xferOn = new Map(); // date -> TRANSFER events of the file, in the order of the rows
+    for (const e of events) if (e.type === "TRANSFER") (xferOn.get(e.date) || xferOn.set(e.date, []).get(e.date)).push(e);
+    for (const list of xferOn.values()) list.sort((a, b) => a.seq - b.seq);
+    for (const d of xferOn.keys()) dateSet.add(d);
+    for (const c of closuresInFile) dateSet.add(c.date);
     dateSet.add(reloc);
     const dates = Array.from(dateSet).sort();
     const qtyMap = new Map(); // depot \u0001 isin -> Dec
@@ -10645,6 +11112,22 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
           isinTotal.set(e.isin, Dec.sub(isinTotal.get(e.isin) || ZERO, qd));
         }
         synthLog.push({ date: d, depot: "*", isin: e.isin, after: { qty: q(isinTotal.get(e.isin) || ZERO) } });
+      }
+      for (const e of xferOn.get(d) || []) {
+        const from = key(e.fromDepot, e.isin);
+        const cur = qtyMap.get(from) || ZERO;
+        const qd = Dec.parse(e.qty);
+        if (Dec.cmp(qd, cur) > 0) continue; // more than is held: the engine blocks it, the replay leaves it (as for a sale)
+        qtyMap.set(from, Dec.sub(cur, qd));
+        qtyMap.set(key(e.toDepot, e.isin), Dec.add(qtyMap.get(key(e.toDepot, e.isin)) || ZERO, qd));
+      }
+      // a closure the file holds as transfers (52.4): whatever the TBSZ depot still holds at the end of that day is named
+      for (const c of closuresInFile) {
+        if (c.date !== d) continue;
+        for (const [k, v] of qtyMap) {
+          const [depot, isin] = k.split("\u0001");
+          if (depot === c.depot && Dec.cmp(v, ZERO) > 0) P.group("warn", "closures", "CLOSURE_LEFT", "After the transfers of a closing day the TBSZ depot still holds these; if it was closed that day, add their transfers to the file", c.depot + " " + c.date + " " + isin + " (" + q(v) + ")");
+        }
       }
       for (const c of closureDefs) {
         if (c.date !== d) continue;
@@ -10881,7 +11364,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       .map((r) => ({ id: rowId(r), line: r.line, date: r.date, account: r.account, symbol: r.symbol, type: r.type, role: r.role, note: r.note, qty: r.qty ? Dec.str(r.qty) : null, price: r.price ? Dec.str(r.price) : null }));
     const reviewHash = Hash.hashOf(reviewRows.map((x) => [x.id, x.date, x.account, x.symbol, x.type, x.role, x.qty, x.price]));
     const reviewAcked = reviewRows.length > 0 && doc.decisions.reviewAck === reviewHash;
-    if (reviewRows.length && !reviewAcked) P.add("warn", "rows", "REVIEW_PENDING", plural(reviewRows.length, "row") + " are counted the way you described, but are marked for a look (a transfer out with no matching transfer in is counted as a sale; a purchase at price zero or an opening balance). Tick the box on the Data screen once you have looked.", { count: reviewRows.length });
+    if (reviewRows.length && !reviewAcked) P.add("warn", "rows", "REVIEW_PENDING", plural(reviewRows.length, "row") + " are counted the way you described, but are marked for a look (a transfer out with no matching transfer in is counted as a sale, a transfer in with none as a purchase; the two sides of a transfer on different days; a purchase at price zero or an opening balance). Tick the box on the Data screen once you have looked.", { count: reviewRows.length });
 
     // ------------------------------------------------ 10. base, meta, tables
     const settings = { relocationDate: reloc, stepUp: { policy: "FMV", prices: suPrices } };
@@ -11078,9 +11561,23 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       }
     }
     const ledgerTable = [];
+    const dStrOrEmpty = (d) => (d === null || d === undefined ? "" : Dec.str(d));
+    // his change of a row of the file (52.5): what the file says, in words, for the screen (the ledger holds text only)
+    const fileSays = (r) => {
+      if (!r.edit) return "";
+      const o = r.edit.original;
+      return [o.date || o.dateRaw || "no day", o.account, o.type, o.symbol, (o.qty ? Dec.str(o.qty) : "–") + (o.price ? " at " + Dec.str(o.price) : "") + (o.fee && !Dec.isZero(o.fee) ? ", fee " + Dec.str(o.fee) : "")].join(" · ");
+    };
+    const transferKeyOf = (r) => (transferOfRow.get(rowId(r)) ? transferOfRow.get(rowId(r)).key : "");
+    // the file's own values of a row he changed, one text each ("" when he did not change the row), for the form that changes it again
+    const origOf = (r) => {
+      const o = r.edit ? r.edit.original : null;
+      return { origDate: o ? o.date || o.dateRaw || "" : "", origAccount: o ? o.account : "", origType: o ? o.type : "", origTicker: o ? o.symbol : "", origQty: o ? dStrOrEmpty(o.qty) : "", origPrice: o ? dStrOrEmpty(o.price) : "", origFee: o ? dStrOrEmpty(o.fee) : "" };
+    };
     for (const r of dated.concat(rows.filter((x) => !x.date))) {
       if (r.role === "withholding" && divOwner.has(dayKey(r))) continue; // shown inside its dividend
-      const ev = evByRow.get(rowId(r));
+      const tr = transferOfRow.get(rowId(r));
+      const ev = tr ? tr.ev : evByRow.get(rowId(r));
       const acc = accounts.get(r.account);
       const sec = r.symbol ? tickers.get(r.symbol) : null;
       let status = "NOT_CONVERTED";
@@ -11088,6 +11585,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       if (ev) {
         status = "COUNTED";
         why = "";
+      } else if (tr) {
+        status = "NO_EFFECT";
+        why = "A transfer inside one depot: nothing changes for the tax.";
       } else if (r.role === "cash" && !isInterestRow(r)) {
         status = "IGNORED";
         why = "Cash is not tracked, and a cash movement changes no holding or taxable income.";
@@ -11123,16 +11623,34 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         ccy: acc ? acc.currency : "",
         gross: g === null ? "" : Dec.str(g),
         withheld: isInterestRow(r) ? r.interest.withheld : r.role === "dividend" && divOwner.get(dayKey(r)) === r && withheldOf.has(dayKey(r)) && !withheldOf.get(dayKey(r)).bad ? Dec.str(withheldOf.get(dayKey(r)).sum) : "",
-        grossEur: ev ? (ev.type === "ACQUIRE" ? ev.grossEur : ev.type === "DISPOSE" ? ev.proceedsEur : ev.grossEur) : "",
-        feeEur: ev && ev.type !== "INCOME" ? ev.feeEur : "",
+        grossEur: ev ? (ev.type === "ACQUIRE" ? ev.grossEur : ev.type === "DISPOSE" ? ev.proceedsEur : ev.type === "INCOME" ? ev.grossEur : "") : "",
+        feeEur: ev && (ev.type === "ACQUIRE" || ev.type === "DISPOSE") ? ev.feeEur : "",
         whtEur: ev && ev.type === "INCOME" ? ev.whtEur : "",
-        rate: ev ? ev.native.rate : "",
-        rateDate: ev ? ev.native.rateDate : "",
+        rate: ev && ev.native ? ev.native.rate : "",
+        rateDate: ev && ev.native ? ev.native.rateDate : "",
         status,
         why,
         comment: r.manual ? "" : r.comment || "",
+        // the importer's key of a row of the file (his changes name the row by it, 52.5), his change of it, and the transfer it is a side of
+        rowKey: r.manual ? "" : r.key || "",
+        edited: !!r.edit,
+        fileSays: fileSays(r),
+        transfer: transferKeyOf(r),
       };
+      Object.assign(line, origOf(r));
       ledgerTable.push(line);
+    }
+    // rows of the file he left out (52.5): listed, so that he can bring them back; kind OTHER, so that nothing counts them
+    const SIGN_KIND = (r) => (!r.tinfo ? "OTHER" : r.tinfo.fam === "pos" ? (r.tinfo.sign > 0 ? "BUY" : r.tinfo.sign < 0 ? "SELL" : "OTHER") : r.tinfo.fam === "inc" ? "DIVIDEND" : r.tinfo.fam === "wht" ? "TAX" : r.tinfo.fam === "cash" ? "CASH" : "OTHER");
+    for (const r of ps && ps.edits ? ps.edits.dropped : []) {
+      const sec = r.symbol ? tickers.get(r.symbol) : null;
+      const acc = accounts.get(r.account);
+      ledgerTable.push(Object.assign({
+        key: rowId(r), src: "FILE", entry: "", date: r.date || "", account: r.account, ticker: r.symbol || "", name: sec && sec.name ? sec.name : "", isin: sec && sec.isinStatus === "OK" ? sec.isin : "", bond: false,
+        kind: "OTHER", leftOutKind: SIGN_KIND(r), type: r.type, totalPrice: !!(r.tinfo && r.tinfo.totalPrice), rateClass: "", move: false, moveWith: "", moveDate: "",
+        qty: r.qty === null ? "" : q(r.qty), price: dStrOrEmpty(r.price), fee: dStrOrEmpty(r.fee), ccy: acc ? acc.currency : "", gross: "", withheld: "", grossEur: "", feeEur: "", whtEur: "", rate: "", rateDate: "",
+        status: "LEFT_OUT", why: "You left this row out on the Transactions tab. The file still has it; bring it back there.", comment: r.comment || "", rowKey: r.key || "", edited: true, fileSays: fileSays(r), transfer: "",
+      }, origOf(r)));
     }
     // What is known about each typed-in transaction: the reasons it was left out, or that the file seems to hold it already.
     const manualInfo = { count: doc.manual.length, used: man ? man.used.length : 0, skipped: man ? man.skipped : [], overlaps: {}, repeats: {} };
@@ -11170,6 +11688,11 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       depotCurrencies,
       ledger: ledgerTable,
       manual: manualInfo,
+      transfers: transferTable,
+      transferUnused,
+      // the file records purchases and sales as Buy and Sell (a transfer pair is then a transfer; core.js classify)
+      buySell: !!(ps && ps.summary && ps.summary.buySell),
+      edits: { applied: ps && ps.edits ? ps.edits.applied : 0, dropped: ps && ps.edits ? ps.edits.dropped.length : 0, unmatched: (ps && ps.edits ? ps.edits.unmatched : []).map((k) => doc.edits.find((e) => e.key === k)).filter(Boolean) },
     };
     out.usable = true;
     // The hash of the filed position. Planned sales are not part of it (planning must not change what was filed); they have their own hash.
@@ -11190,7 +11713,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 
   function stepStatus(out, doc) {
     const steps = {};
-    const ids = ["ps", "fx", "securities", "accounts", "closures", "stepup", "oekb", "rows"];
+    const ids = ["ps", "fx", "securities", "accounts", "closures", "transfers", "stepup", "oekb", "rows"];
     for (const id of ids) {
       const mine = out.problems.filter((p) => p.step === id);
       const err = mine.filter((p) => p.level === "error").length;
@@ -11210,6 +11733,218 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   }
 
   return { VERSION, build, TREATY_CAP_DEFAULT, readAccountName, defaultDepotId };
+});
+
+/* ---- src/app/psdiff.js ---- */
+/*
+ * PsDiff: what a new transaction file changes against the one loaded now (architecture 52.6).
+ *
+ *   compare(oldText, newText)    rows that stay, rows added, rows removed, rows changed (with the fields that changed), the row types
+ *                                before and after, accounts and tickers new and gone, and tickers renamed
+ *   carrySecurities(draft, list) copies the security settings of renamed tickers to their new ticker in a draft of the document
+ *   rowText(info)                one row in words, for the screen
+ *
+ * How rows are matched. Both files are read by the importer (src/import/core.js), without the owner's changes. A row of the new file is
+ * the same as one of the old when its key without the row number (account, day, type, ticker, units, price, fee; TransID and the columns
+ * PortfolioSlicer works out itself are not part of it) is the same; identical rows are matched one for one. A ticker of the old file that
+ * is not in the new one is RENAMED when every row of it is in the new file under one new ticker (not in the old file) with the same
+ * day, direction, units and price (the type and the account may differ: SymbolTransferIn and Buy are both a way in, and a row may have
+ * moved to another account), and no other new ticker fits as well. The rows left over are
+ * paired as CHANGED in four passes from close to loose: only the type differs; the units, price or fee differ; the account differs; the
+ * ticker differs. What is still left is ADDED or REMOVED.
+ *
+ * Nothing here takes part in a tax figure: it only describes. It is NOT on the tax side (tools/tax-files.js). Pure functions, no clock,
+ * no storage. Runs in Node (tests) and in a browser page. Nothing in this file contains real data.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../import/core.js"));
+  else root.PsDiff = factory(root.PSImport);
+})(typeof self !== "undefined" ? self : this, function (PS) {
+  "use strict";
+
+  const VERSION = "psdiff-0.1.0";
+  const MAX_LIST = 300;
+  const FIELDS = ["date", "account", "type", "ticker", "qty", "price", "fee"];
+
+  const cmpStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const numText = (d) => {
+    if (d === null || d === undefined) return "";
+    let u = d.u;
+    let s = d.s;
+    while (s > 0 && u % 10n === 0n) {
+      u /= 10n;
+      s--;
+    }
+    return PS.dStr({ u, s });
+  };
+  /** The direction of a row: a way in, a way out, income, tax, cash, or its type. */
+  function dir(r) {
+    if (!r.tinfo) return "?" + r.type;
+    if (r.tinfo.fam === "pos") return r.tinfo.sign > 0 ? "in" : r.tinfo.sign < 0 ? "out" : "split";
+    return r.tinfo.fam;
+  }
+  function info(r) {
+    return { line: r.line, date: r.date || r.dateRaw || "", account: r.account, type: r.type, ticker: r.symbol, qty: numText(r.qty), price: numText(r.price), fee: numText(r.fee), dir: dir(r) };
+  }
+  const byDay = (a, b) => cmpStr(a.date, b.date) || cmpStr(a.account, b.account) || cmpStr(a.ticker, b.ticker) || a.line - b.line;
+
+  function counts(rows) {
+    const m = new Map();
+    for (const r of rows) m.set(r.type, (m.get(r.type) || 0) + 1);
+    return m;
+  }
+  function range(rows) {
+    const d = rows.map((r) => r.date).filter(Boolean).sort();
+    return d.length ? [d[0], d[d.length - 1]] : ["", ""];
+  }
+  const uniq = (list) => Array.from(new Set(list)).sort();
+
+  /** Multiset helpers: key -> list of rows. */
+  function group(rows, keyOf) {
+    const m = new Map();
+    for (const r of rows) {
+      const k = keyOf(r);
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(r);
+    }
+    return m;
+  }
+
+  /**
+   * oldText: the file loaded now ("" or unreadable: everything in the new file is new). newText: the file chosen.
+   * Returns { ok: false, fatal } when the new file cannot be read, else the comparison (see the head of this file).
+   */
+  function compare(oldText, newText) {
+    const b = PS.analyse(newText, {});
+    if (b.fatal) return { ok: false, fatal: b.fatal };
+    const a = typeof oldText === "string" && oldText !== "" ? PS.analyse(oldText, {}) : { fatal: "no file" };
+    const oldRows = a.fatal ? [] : a.rows.filter((r) => !r.placeholder);
+    const newRows = b.rows.filter((r) => !r.placeholder);
+    const baseKey = (r) => String(r.key).replace(/#\d+$/, "");
+
+    // 1. the same row
+    const oldByKey = group(oldRows, baseKey);
+    let same = 0;
+    const newLeft = [];
+    for (const r of newRows) {
+      const list = oldByKey.get(baseKey(r));
+      if (list && list.length) {
+        list.shift();
+        same++;
+      } else newLeft.push(r);
+    }
+    let oldLeft = [];
+    for (const list of oldByKey.values()) oldLeft = oldLeft.concat(list);
+
+    // 2. renamed tickers: every row of an old ticker is in the new file under one new ticker
+    const oldTickers = new Set(oldRows.map((r) => r.symbol));
+    const newTickers = new Set(newRows.map((r) => r.symbol));
+    const gone = Array.from(oldTickers).filter((t) => t && !newTickers.has(t)).sort();
+    const fresh = Array.from(newTickers).filter((t) => t && !oldTickers.has(t)).sort();
+    // the account is not part of it: a row may have moved to another account in the same new file (a sale moved to a regular account)
+    const rn = (r) => JSON.stringify([r.date || r.dateRaw, dir(r), numText(r.qty), numText(r.price)]);
+    const bag = (rows) => {
+      const m = new Map();
+      for (const r of rows) m.set(rn(r), (m.get(rn(r)) || 0) + 1);
+      return m;
+    };
+    const freshBags = new Map(fresh.map((t) => [t, bag(newRows.filter((r) => r.symbol === t))]));
+    const renamed = [];
+    const claimed = new Set();
+    for (const t of gone) {
+      const g = bag(oldRows.filter((r) => r.symbol === t));
+      const cands = fresh.filter((u) => {
+        const f = freshBags.get(u);
+        for (const [k, n] of g) if ((f.get(k) || 0) < n) return false;
+        return g.size > 0;
+      });
+      if (cands.length !== 1 || claimed.has(cands[0])) continue;
+      claimed.add(cands[0]);
+      renamed.push({ from: t, to: cands[0], rows: oldRows.filter((r) => r.symbol === t).length });
+    }
+    // a candidate claimed by two old tickers is no rename of either
+    const twice = new Set(renamed.map((x) => x.to).filter((u, i, all) => all.indexOf(u) !== i));
+    const renames = renamed.filter((x) => !twice.has(x.to));
+    const mapT = new Map(renames.map((x) => [x.from, x.to]));
+    const tk = (r) => mapT.get(r.symbol) || r.symbol;
+
+    // 3. changed rows, from close to loose
+    const changed = [];
+    const passes = [
+      (r, isOld) => JSON.stringify([r.account, r.date, isOld ? tk(r) : r.symbol, numText(r.qty), numText(r.price), numText(r.fee)]),
+      (r, isOld) => JSON.stringify([r.account, r.date, isOld ? tk(r) : r.symbol, dir(r)]),
+      (r, isOld) => JSON.stringify([r.date, isOld ? tk(r) : r.symbol, dir(r), numText(r.qty), numText(r.price)]),
+      (r) => JSON.stringify([r.account, r.date, dir(r), numText(r.qty), numText(r.price), numText(r.fee)]),
+    ];
+    for (const keyOf of passes) {
+      const olds = group(oldLeft, (r) => keyOf(r, true));
+      const stillNew = [];
+      for (const r of newLeft) {
+        const list = olds.get(keyOf(r, false));
+        if (list && list.length) {
+          const o = list.shift();
+          const fi = info(o);
+          const ti = info(r);
+          changed.push({ from: fi, to: ti, fields: FIELDS.filter((f) => fi[f] !== ti[f]) });
+        } else stillNew.push(r);
+      }
+      newLeft.length = 0;
+      newLeft.push(...stillNew);
+      oldLeft = [];
+      for (const list of olds.values()) oldLeft = oldLeft.concat(list);
+    }
+
+    const added = newLeft.map(info).sort(byDay);
+    const removed = oldLeft.map(info).sort(byDay);
+    changed.sort((x, y) => byDay(x.to, y.to));
+    const co = counts(oldRows);
+    const cn = counts(newRows);
+    const types = uniq(Array.from(co.keys()).concat(Array.from(cn.keys()))).map((t) => ({ type: t, old: co.get(t) || 0, new: cn.get(t) || 0 }));
+    const oldAcc = new Set(oldRows.map((r) => r.account));
+    const newAcc = new Set(newRows.map((r) => r.account));
+    const renamedFrom = new Set(renames.map((x) => x.from));
+    const renamedTo = new Set(renames.map((x) => x.to));
+    return {
+      ok: true,
+      version: VERSION,
+      oldReadable: !a.fatal,
+      rows: { old: oldRows.length, new: newRows.length, same, added: added.length, removed: removed.length, changed: changed.length },
+      range: { old: range(oldRows), new: range(newRows) },
+      types,
+      accounts: { added: uniq(Array.from(newAcc).filter((x) => x && !oldAcc.has(x))), removed: uniq(Array.from(oldAcc).filter((x) => x && !newAcc.has(x))) },
+      tickers: { added: fresh.filter((t) => !renamedTo.has(t)), removed: gone.filter((t) => !renamedFrom.has(t)), renamed: renames },
+      added: added.slice(0, MAX_LIST),
+      removed: removed.slice(0, MAX_LIST),
+      changed: changed.slice(0, MAX_LIST),
+      buySell: { old: !!(a.summary && a.summary.buySell), new: !!(b.summary && b.summary.buySell) },
+      serialDates: b.rows.filter((r) => r.serialDate).length,
+    };
+  }
+
+  /**
+   * The settings of a renamed ticker (ISIN, type, country, treaty rate, Yahoo symbol, running costs) copied to its new ticker in a draft
+   * of the document. A setting the new ticker already has is never overwritten; the old entry is kept (typed-in transactions may use it).
+   * Returns the renames that were carried.
+   */
+  function carrySecurities(draft, renamed) {
+    const done = [];
+    if (!draft || !draft.securities) return done;
+    for (const r of Array.isArray(renamed) ? renamed : []) {
+      const from = draft.securities[r.from];
+      if (!from || Object.prototype.hasOwnProperty.call(draft.securities, r.to)) continue;
+      draft.securities[r.to] = JSON.parse(JSON.stringify(from));
+      done.push(r);
+    }
+    return done;
+  }
+
+  /** One row in words: "2025-12-31 · BRK-15-EUR · SymbolTransferOut · AAA.DE · 10 at 90". */
+  function rowText(x) {
+    if (!x) return "";
+    return [x.date || "no day", x.account, x.type, x.ticker, (x.qty || "–") + (x.price ? " at " + x.price : "") + (x.fee && x.fee !== "0" ? ", fee " + x.fee : "")].join(" · ");
+  }
+
+  return { VERSION, compare, carrySecurities, rowText, FIELDS };
 });
 
 /* ---- src/app/closure-edit.js ---- */
@@ -19932,6 +20667,12 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  * The positions that could not be valued are not in the pictures (as they are not in the tiles of the card), so the total of the ring is the
  * tile "Value today" to the cent; `left` says how many are out.
  *
+ * Colours (4 Dec 2026, architecture 52.8, his wish: colours as on the Performance tab, no grey and no textures): every security has a colour of
+ * the sixteen colours of the holdings on the Performance tab (--c-sec-1 to --c-sec-16; the first five are the old five of the ring). The ring
+ * gives the sixteen largest a slice each, coloured in the order of their names; only a seventeenth holding and beyond would share one slice,
+ * Other. In the fund income tax every security has its own colour: a held one its colour of the ring, the others the next colours in the order
+ * of their names; from the seventeenth on the colours start again from the first (never a grey: the names tell them apart, as on Performance).
+ *
  * Pure functions, no DOM, no clock. Runs in Node (tests) and in the page.
  */
 (function (root, factory) {
@@ -19940,7 +20681,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Dec, Model, Charts) {
   "use strict";
 
-  const VERSION = "holdview-0.1.0";
+  const VERSION = "holdview-0.2.0";
   const DP = 2;
   const Z = Dec.mk(0n, DP);
   const fm = (t, o) => Model.fmtMoney(t, o);
@@ -19960,8 +20701,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   const share = (part, total) => (total > 0 ? ((100 * part) / total).toFixed(1) + " %" : "–");
   const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-  /** The colour of a security: the hue of its slot (the pie hues of the style), or the grey of the others. */
-  const hue = (slot) => (slot >= 0 ? "var(--c-pie-" + (slot + 1) + ")" : "var(--c-pie-other)");
+  /** The colour of a security: the colour of its slot among the sixteen holding colours (--c-sec-1 to 16, again from the first after the sixteenth). */
+  const SEC_HUES = 16;
+  const hue = (slot) => (slot >= 0 ? "var(--c-sec-" + ((slot % SEC_HUES) + 1) + ")" : "var(--c-pie-other)");
 
   const COLORS = { cost: "var(--c-put)", gain: "var(--c-gain)", tax: "var(--c-austria)", loss: "var(--c-more)" };
   const VIEWS = { value: "What you hold", after: "After tax", fund: "Fund income tax" };
@@ -20001,7 +20743,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     const byName = (a, b) => byText(a.label.toLowerCase(), b.label.toLowerCase()) || byText(a.name.toLowerCase(), b.name.toLowerCase()) || byText(a.isin, b.isin);
     const byValue = (a, b) => num(b.value) - num(a.value) || byName(a, b);
     secs.sort(byName);
-    const folded = Charts.pieFold(secs.map((x) => ({ key: x.isin, value: x.valued ? num(x.value) : 0 })), Charts.constants.PIE_HUES);
+    const folded = Charts.pieFold(secs.map((x) => ({ key: x.isin, value: x.valued ? num(x.value) : 0 })), SEC_HUES);
     const slotOf = new Map();
     for (const g of folded) if (!g.grey) slotOf.set(g.key, g.slot);
     const colorOf = (isin) => hue(slotOf.has(isin) ? slotOf.get(isin) : -1);
@@ -20119,25 +20861,21 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       const cents = (d) => Math.round(num(text(d)) * 100);
       const big = rows.reduce((m, r) => r.kest.reduce((n, d) => Math.max(n, cents(d)), m), 0);
       const step = (d) => (cents(d) > 0 && big > 0 ? Math.min(5, Math.max(1, Math.ceil((5 * cents(d)) / big))) : 0);
-      // The stacked bars: one series for each security, in the colour it has in the ring (a place among the five largest holdings). A colour cannot tell more than a handful
-      // of series apart, so a security without such a place (not among the five largest, or not held any more) is grey and told apart from the other greys by a texture,
-      // given over every security with fund income, so that choosing some securities never repaints the others. Beyond the textures there is one plain grey "Other".
-      // The order is that of the ring's colours (by name), then the textured ones by name.
+      // The stacked bars: one series for each security, every one in a colour (52.8: no grey, no texture). A security with a place in the ring keeps its colour;
+      // the others (not held any more, or beyond the sixteen of the ring) take the next colours in the order of their names, given over every security with fund
+      // income, so that choosing some securities never repaints the others; from the seventeenth on the colours start again from the first.
+      // The order is that of the ring's colours (by name), then the others by name.
       const everything = all.prepaid && all.prepaid.byIsin ? all.prepaid.byIsin : hist;
       const byLabel = (a, b) => byText(short(a).toLowerCase(), short(b).toLowerCase()) || byText(a, b);
-      const greyIsins = Object.keys(everything)
+      const ringUsed = slotOf.size ? Math.max(...slotOf.values()) + 1 : 0;
+      const moreIsins = Object.keys(everything)
         .filter((isin) => (everything[isin].years || []).some((q) => /^\d{4}$/.test(String(q.year))) && !slotOf.has(isin))
         .sort(byLabel);
-      const textures = Charts.constants.TEXTURES;
-      const patternOf = new Map(greyIsins.slice(0, textures.length).map((isin, k) => [isin, textures[k]]));
-      const part = (r) => ({ id: r.isin, name: short(r.isin), color: colorOf(r.isin), pattern: patternOf.get(r.isin) || "", values: r.kest.map((d) => num(text(d))), texts: r.kest.map((d) => dash(d)) });
+      const moreSlot = new Map(moreIsins.map((isin, k) => [isin, ringUsed + k]));
+      const fundColor = (isin) => hue(slotOf.has(isin) ? slotOf.get(isin) : moreSlot.has(isin) ? moreSlot.get(isin) : ringUsed + moreIsins.length);
+      const part = (r) => ({ id: r.isin, name: short(r.isin), color: fundColor(r.isin), pattern: "", values: r.kest.map((d) => num(text(d))), texts: r.kest.map((d) => dash(d)) });
       const stackSeries = rows.filter((r) => slotOf.has(r.isin)).sort((p, q) => slotOf.get(p.isin) - slotOf.get(q.isin)).map(part)
-        .concat(rows.filter((r) => patternOf.has(r.isin)).sort((p, q) => byLabel(p.isin, q.isin)).map(part));
-      const rest = rows.filter((r) => !slotOf.has(r.isin) && !patternOf.has(r.isin));
-      if (rest.length) {
-        const sumsOf = cats.map((y, i) => rest.reduce((t, r) => Dec.add(t, r.kest[i]), Z));
-        stackSeries.push({ id: "other", name: "Other (" + rest.length + ")", color: hue(-1), pattern: "", values: sumsOf.map((d) => num(text(d))), texts: sumsOf.map((d) => dash(d)) });
-      }
+        .concat(rows.filter((r) => !slotOf.has(r.isin)).sort((p, q) => byLabel(p.isin, q.isin)).map(part));
       v.fund = {
         stack: { series: stackSeries },
         categories: cats,
@@ -27821,6 +28559,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     OTHER_SPECIAL: { de: "Sonstige Einkünfte (27,5 %)", en: "Other income (27.5 %)" },
     TBSZ_CLOSURE: { de: "Schließung eines TBSZ-Kontos", en: "Closing of a TBSZ account" },
     BROKER_TRANSFER: { de: "Depotübertrag", en: "Transfer to another depot" },
+    MERGE: { de: "Übertragung zwischen eigenen Depots derselben Bank", en: "Transfer between own depots at the same bank" },
     TRANSFER: { de: "Übertragung", en: "Transfer" },
   });
   const TREATMENT = Object.freeze({
@@ -30569,6 +31308,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     ".rp table{border-collapse:collapse;width:100%;font-size:8.6pt;margin:4px 0 6px;}",
     ".rp th,.rp td{border:1px solid #b9b9b9;padding:3px 5px;vertical-align:top;text-align:left;}",
     ".rp th{background:#ececec;font-weight:700;}",
+    // The page runs without a doctype (quirks mode), where a table takes the colour of the page (light, for the dark screens) instead of the
+    // colour of the paper: the cells say their colour themselves, so the paper reads dark on white everywhere (his report of 4 Dec 2026, 52.8).
+    ".rp table,.rp th,.rp td{color:#141414;}",
     ".rp td.num,.rp th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}",
     ".rp tr.strong td{font-weight:700;}",
     ".rp dl{display:grid;grid-template-columns:minmax(120px,32%) 1fr;gap:2px 12px;margin:4px 0 8px;}",
@@ -31070,8 +31812,11 @@ const Dom = (function () {
  * The Data tab (browser only): a checklist that takes the owner from "nothing loaded" to "every number can be calculated".
  *
  * Nine folds, each with a status that comes from Convert (never from this file):
- *   1 transaction file   2 securities (ISINs)   3 accounts and TBSZ closures   4 exchange rates   5 prices of 28 Jan 2020
+ *   1 transaction file   2 securities (ISINs)   3 accounts, transfers and TBSZ closures   4 exchange rates   5 prices of 28 Jan 2020
  *   6 OeKB reports       7 rows to look at       8 all messages                 9 backup and restore
+ * Replacing the transaction file first shows what the new file changes (PsDiff, and the tax of each year before and after, worked out by
+ * the page on a copy: host.previewTax); nothing is loaded until "Load this file" (architecture 52.6). Step 3 lists the transfers between
+ * his accounts with the choice of how each counts (decisions.transfers, 52.3).
  *
  * This file only shows what Convert found and writes what the owner typed or chose into the document (host.commit).
  * It calculates nothing about tax. Text is always put in with textContent.
@@ -31090,8 +31835,8 @@ const DataUI = (function () {
   const ECB_PORTAL = "https://data.ecb.europa.eu/data/datasets/EXR/EXR.D.USD.EUR.SP00.A";
   const TYPE_TEXT = { REPORTING_FUND: "Fund with OeKB reports", SHARE: "Share", NON_REPORTING_FUND: "Fund without OeKB reports", BOND: "Bond" };
   const STEP_ORDER = ["file", "securities", "accounts", "rates", "stepup", "oekb", "rows", "messages", "backup"];
-  const STEP_TITLE = { file: "Your transaction file", securities: "Securities (ISINs)", accounts: "Accounts and TBSZ closures", rates: "Exchange rates (ECB)", stepup: "Prices of 28 Jan 2020", oekb: "OeKB fund reports", rows: "Rows to look at", messages: "All messages", backup: "Backup and restore" };
-  const STEP_CONV = { file: ["ps"], securities: ["securities"], accounts: ["accounts", "closures"], rates: ["fx"], stepup: ["stepup"], oekb: ["oekb"], rows: ["rows"] };
+  const STEP_TITLE = { file: "Your transaction file", securities: "Securities (ISINs)", accounts: "Accounts, transfers and TBSZ closures", rates: "Exchange rates (ECB)", stepup: "Prices of 28 Jan 2020", oekb: "OeKB fund reports", rows: "Rows to look at", messages: "All messages", backup: "Backup and restore" };
+  const STEP_CONV = { file: ["ps"], securities: ["securities"], accounts: ["accounts", "closures", "transfers"], rates: ["fx"], stepup: ["stepup"], oekb: ["oekb"], rows: ["rows"] };
 
   const fid = (key) => "f-" + String(key).replace(/[^A-Za-z0-9_-]/g, "-");
   const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
@@ -31304,7 +32049,7 @@ const DataUI = (function () {
     }
 
     // ---- reading files
-    async function loadFiles(stepId, files, apply, label) {
+    async function loadFiles(stepId, files, apply, label, opts) {
       st.busy = "Reading " + (files.length === 1 ? files[0].name : files.length + " files") + " …";
       st.msg[stepId] = null;
       host.refresh();
@@ -31322,7 +32067,7 @@ const DataUI = (function () {
       st.busy = "";
       if (done.length) {
         apply(done);
-        st.advanceFrom = stepId;
+        if (!(opts && opts.stay)) st.advanceFrom = stepId;
       }
       if (failed.length) st.msg[stepId] = { kind: "bad", text: failed.join(" ") };
       else if (done.length && label) st.msg[stepId] = { kind: "ok", text: label(done) };
@@ -31332,13 +32077,155 @@ const DataUI = (function () {
     const msgBanner = (id) => (st.msg[id] ? banner(st.msg[id].kind, st.msg[id].kind === "bad" ? "That did not work" : "Done", st.msg[id].text) : null);
     const busyBanner = () => (st.busy ? banner("info", "", st.busy) : null);
     const problemsOf = (stepIds, levels) => conv().problems.filter((p) => stepIds.indexOf(p.step) >= 0 && (!levels || levels.indexOf(p.level) >= 0));
+    /** A message, with the lines a check of the file found row by row under it (52.7); many lines fold away. */
+    function problemItem(p, kind) {
+      const li = listItem(kind, p.text);
+      const lines = Array.isArray(p.lines) ? p.lines : [];
+      if (lines.length) {
+        const k = "lines:" + p.step + ":" + p.id;
+        const sub = el("ul", { class: "sub-lines" }, lines.map((x) => el("li", { text: x })));
+        li.appendChild(lines.length <= 3 ? sub : fold({ class: "lines", "data-k": k }, !!st.open[k], (v) => { st.open[k] = v; host.refresh(); }, el("span", { text: "The " + lines.length + " lines" }), sub));
+      }
+      return li;
+    }
     function problemList(stepIds, levels) {
       const ps = problemsOf(stepIds, levels || ["error", "warn"]);
       if (!ps.length) return null;
-      return el("ul", { class: "list" }, ps.map((p) => listItem(p.level === "error" ? "bad" : p.level === "warn" ? "warn" : "info", p.text)));
+      return el("ul", { class: "list" }, ps.map((p) => problemItem(p, p.level === "error" ? "bad" : p.level === "warn" ? "warn" : "info")));
     }
 
     // ================================================================ 1. the transaction file
+    // Replacing the file (architecture 52.6): the new file is compared with the one loaded now and worked out on a copy of the document; it is
+    // loaded only when he presses "Load this file". st.preview holds the file while he looks; st.changed what a loaded file changed.
+    function nextDocOf(pv) {
+      const draft = clone(doc());
+      draft.files.ps = Store.fileEntry(pv.name, pv.text);
+      if (pv.carry) PsDiff.carrySecurities(draft, pv.diff.tickers.renamed);
+      return draft;
+    }
+    function startPreview(file) {
+      const d = doc();
+      const diff = PsDiff.compare(d.files.ps ? d.files.ps.text : "", file.text);
+      if (!diff.ok) {
+        st.preview = null;
+        st.msg.file = { kind: "bad", text: "This file cannot be read: " + diff.fatal + " Nothing was changed." };
+        return;
+      }
+      st.changed = null;
+      st.preview = { name: file.name, text: file.text, diff, carry: true, tax: null };
+      st.preview.tax = host.previewTax ? host.previewTax(nextDocOf(st.preview)) : null;
+    }
+    function applyPreview() {
+      const pv = st.preview;
+      if (!pv) return;
+      st.preview = null;
+      st.changed = { name: pv.name, diff: pv.diff, tax: pv.tax, carried: pv.carry ? pv.diff.tickers.renamed.filter((r) => doc().securities[r.from] && !doc().securities[r.to]) : [] };
+      st.msg.file = { kind: "ok", text: "The new file is loaded. Your ISINs and account settings are kept; they match by ticker and account name." };
+      host.commit((x) => {
+        x.files.ps = Store.fileEntry(pv.name, pv.text);
+        if (pv.carry) PsDiff.carrySecurities(x, pv.diff.tickers.renamed);
+      }, { immediate: true });
+    }
+
+    /** The numbers of a comparison, as rows of a list of terms. */
+    function diffRows(dfx) {
+      const r = dfx.rows;
+      const rows = [["Rows", r.old + " → " + r.new], ["The same", String(r.same)], ["Changed", String(r.changed)], ["New", String(r.added)], ["Gone", String(r.removed)]];
+      const rg = (x) => (x[0] ? fd(x[0]) + " to " + fd(x[1]) : "–");
+      rows.push(["Dates", rg(dfx.range.old) === rg(dfx.range.new) ? rg(dfx.range.new) + " (the same)" : rg(dfx.range.old) + " → " + rg(dfx.range.new)]);
+      const types = dfx.types.filter((t) => t.old !== t.new);
+      if (types.length) rows.push(["Row types", types.map((t) => t.type + " " + t.old + " → " + t.new).join(" · ")]);
+      if (dfx.accounts.added.length) rows.push(["New accounts", dfx.accounts.added.join(", ")]);
+      if (dfx.accounts.removed.length) rows.push(["Accounts gone", dfx.accounts.removed.join(", ")]);
+      if (dfx.tickers.added.length) rows.push(["New tickers", dfx.tickers.added.join(", ")]);
+      if (dfx.tickers.removed.length) rows.push(["Tickers gone", dfx.tickers.removed.join(", ")]);
+      if (dfx.tickers.renamed.length) rows.push(["Tickers renamed", dfx.tickers.renamed.map((x) => x.from + " → " + x.to).join(", ")]);
+      return rows;
+    }
+
+    /** The tax of each year before and after, from the page's own calculation of both documents (host.previewTax). */
+    function taxTable(tax) {
+      if (!tax || tax.error) return note(tax && tax.error ? "The tax of the new file could not be worked out: " + tax.error : "");
+      const years = Array.from(new Set(Object.keys(tax.before.years).concat(Object.keys(tax.after.years)))).sort();
+      if (!years.length) return note("No tax year can be worked out yet, before or after (see the steps below).");
+      const Z = { realizedNetEur: "0.00", ageEur: "0.00", kestBeforeCreditEur: "0.00" };
+      // a figure that is not final (a sale of more than was held, a missing input) has a star: it is not a real "before" or "after"
+      const open = (x) => !!(x.provisional || x.complete === false);
+      const cell = (v, other, star) => el("td", { class: "num" + (v !== other ? " chg" : ""), text: M.fmtMoney(v) + (star ? " *" : "") });
+      let stars = 0;
+      const body = years.map((y) => {
+        const b = tax.before.years[y] || Z;
+        const a = tax.after.years[y] || Z;
+        const moved = b.realizedNetEur !== a.realizedNetEur || b.ageEur !== a.ageEur || b.kestBeforeCreditEur !== a.kestBeforeCreditEur;
+        if (open(b) || open(a)) stars++;
+        return el("tr", { class: moved ? "moved" : "" },
+          el("th", { scope: "row", text: y }),
+          cell(b.realizedNetEur, a.realizedNetEur, open(b)), cell(a.realizedNetEur, b.realizedNetEur, open(a)),
+          cell(b.kestBeforeCreditEur, a.kestBeforeCreditEur, open(b)), cell(a.kestBeforeCreditEur, b.kestBeforeCreditEur, open(a)));
+      });
+      const changedYears = years.filter((y) => JSON.stringify(tax.before.years[y] || Z) !== JSON.stringify(tax.after.years[y] || Z)).length;
+      return el("div", { class: "pv-tax" },
+        el("p", { class: "note", text: changedYears ? "Your tax, worked out with the old file and with the new one (as filed; " + plural(changedYears, "year") + " differ" + (changedYears === 1 ? "s" : "") + ", in orange). Gains are your realised gains and losses after offsetting; the tax is the 27.5 % before any foreign tax is credited." : "Your tax is the same in every year with the new file (as filed)." }),
+        el("div", { class: "tbl-wrap" }, el("table", { class: "tbl pv-tax-tbl" },
+          el("thead", {}, el("tr", {}, el("th", { text: "Year" }), el("th", { class: "num", text: "Gains before" }), el("th", { class: "num", text: "Gains after" }), el("th", { class: "num", text: "Tax before" }), el("th", { class: "num", text: "Tax after" }))),
+          el("tbody", {}, body))),
+        stars ? note("* Not final with that file: something is missing or blocked there (a sale of more than an account held, say), so that figure is not the year's tax.") : null,
+        tax.after.errors ? note("With the new file " + plural(tax.after.errors, "error") + " would stop the numbers from being final (before: " + tax.before.errors + "). They are listed in the steps after loading.") : null);
+    }
+
+    /** Lists of rows (changed, new, gone): open on request; the first 300 of each. */
+    function rowLists(prefix, dfx) {
+      const out = [];
+      const block = (id, title, items, line) => {
+        if (!items.length) return;
+        const k = prefix + ":" + id;
+        out.push(fold({ class: "lines", "data-k": k }, !!st.open[k], (v) => { st.open[k] = v; host.refresh(); }, el("span", { text: title + " (" + items.length + (items.length >= 300 ? " or more" : "") + ")" }),
+          el("ul", { class: "sub-lines" }, items.map((x) => el("li", { text: line(x) })))));
+      };
+      const FIELD = { date: "day", account: "account", type: "type", ticker: "ticker", qty: "units", price: "price", fee: "fee" };
+      block("changed", "Changed rows", dfx.changed, (c) => PsDiff.rowText(c.to) + " (was " + c.fields.map((f) => FIELD[f] + " " + (c.from[f] || "–")).join(", ") + ")");
+      block("added", "New rows", dfx.added, PsDiff.rowText);
+      block("removed", "Rows gone", dfx.removed, PsDiff.rowText);
+      return out;
+    }
+
+    function previewCard(pv) {
+      const dfx = pv.diff;
+      const kv = el("dl", { class: "kv" });
+      for (const r of diffRows(dfx)) kv.append(...kvRow(r[0], r[1]));
+      const t = pv.tax && pv.tax.after ? pv.tax.after : null;
+      const facts = [];
+      if (t && t.transfers) facts.push(plural(t.transfers, "transfer") + " between your accounts (a transfer out and a transfer in of the same units). Choose how each counts in step 3; until then: at one broker not a sale, between brokers a sale.");
+      if (t && t.editsApplied + t.editsUnmatched > 0) facts.push((t.editsUnmatched ? t.editsUnmatched + " of your " + (t.editsApplied + t.editsUnmatched) + " changes to rows of the file would not find their row any more; they change nothing" : "Your " + plural(t.editsApplied, "change") + " to rows of the file still " + (t.editsApplied === 1 ? "finds its row" : "find their rows")) + ".");
+      if (t && t.transferUnused) facts.push(plural(t.transferUnused, "saved transfer choice") + " would not match a transfer of the new file.");
+      if (dfx.serialDates) facts.push(plural(dfx.serialDates, "date is", "dates are") + " written as an Excel day number; they are read as dates (step 1 names them after loading).");
+      if (!dfx.buySell.old && dfx.buySell.new) facts.push("The new file records purchases and sales as Buy and Sell, so a transfer out and a transfer in of the same units now count as one transfer between your accounts, not as a sale and a purchase.");
+      const renamed = dfx.tickers.renamed;
+      return el("section", { class: "pv-card", "data-k": "pv-card" },
+        el("h3", { text: "What the new file changes" }),
+        note(pv.name + " is not loaded yet. Look at what changes, then load it or keep the file you have."),
+        kv,
+        renamed.length ? el("label", { class: "tick-row" }, el("input", { type: "checkbox", checked: !!pv.carry, "data-key": "pv-carry", onchange: (e) => { pv.carry = e.target.checked; pv.tax = host.previewTax ? host.previewTax(nextDocOf(pv)) : null; host.refresh(); } }),
+          el("span", { class: "t", text: "Carry the settings of the renamed tickers over" }),
+          el("span", { class: "d", text: "Their ISIN, type, country, treaty rate, Yahoo symbol and running costs go to the new ticker (" + renamed.map((x) => x.from + " → " + x.to).join(", ") + "), unless the new ticker already has its own. Every row of the old ticker is in the new file under the new one." })) : null,
+        taxTable(pv.tax),
+        facts.length ? el("ul", { class: "list" }, facts.map((x) => listItem("info", x))) : null,
+        rowLists("pv", dfx),
+        el("div", { class: "btn-row" }, button("Load this file", applyPreview, "primary", "pv-load"), button("Keep the old file", () => { st.preview = null; host.refresh(); }, "", "pv-cancel")));
+    }
+
+    function changedCard(ch) {
+      const kv = el("dl", { class: "kv" });
+      for (const r of diffRows(ch.diff)) kv.append(...kvRow(r[0], r[1]));
+      return el("section", { class: "pv-card done", "data-k": "pv-changed" },
+        el("h3", { text: "What the new file changed" }),
+        note(ch.name + (ch.carried.length ? ". The settings of " + ch.carried.map((x) => x.from + " went to " + x.to).join(", ") + "." : ".")),
+        kv,
+        taxTable(ch.tax),
+        rowLists("ch", ch.diff),
+        el("div", { class: "btn-row" }, button("Close", () => { st.changed = null; host.refresh(); }, "small", "pv-close")));
+    }
+
     function bodyFile() {
       const d = doc();
       const c = conv();
@@ -31346,6 +32233,8 @@ const DataUI = (function () {
       const out = [];
       out.push(note("Export your whole history from PortfolioSlicer as a CSV file (all accounts, all dates) and choose it here. The file is read in this page only. It is kept in this browser and in the backup files you make, nowhere else. Transactions you add by hand on the Transactions tab are counted together with it."));
       out.push(msgBanner("file"), busyBanner());
+      if (st.preview) out.push(previewCard(st.preview));
+      else if (st.changed) out.push(changedCard(st.changed));
       if (f || d.manual.length) {
         const kv = el("dl", { class: "kv" });
         const rows = f ? [["File", f.name], ["Size", Math.round(f.size / 1000) + " kB"], ["Rows", String(c.stats.rows || 0)]] : [["Rows", String(c.stats.rows || 0)]];
@@ -31365,7 +32254,9 @@ const DataUI = (function () {
         out.push(kv);
       }
       out.push(el("div", { class: "btn-row" },
-        fileButton(f ? "Replace the file" : "Choose the file", { accept: ".csv,.txt,.zip,text/csv,text/plain", key: "file-ps", primary: !f, onFiles: (fs) => loadFiles("file", [fs[0]], (r) => host.commit((x) => { x.files.ps = Store.fileEntry(r[0].name, r[0].text); }, { immediate: true }), () => "The file was loaded. Your ISINs and account settings are kept; they match by ticker and account name.") }),
+        fileButton(f ? "Replace the file" : "Choose the file", { accept: ".csv,.txt,.zip,text/csv,text/plain", key: "file-ps", primary: !f, onFiles: (fs) => (f
+          ? loadFiles("file", [fs[0]], (r) => startPreview(r[0]), null, { stay: true })
+          : loadFiles("file", [fs[0]], (r) => host.commit((x) => { x.files.ps = Store.fileEntry(r[0].name, r[0].text); }, { immediate: true }), () => "The file was loaded. Your ISINs and account settings are kept; they match by ticker and account name.")) }),
         f ? button("Remove the file", () => host.commit((x) => { x.files.ps = null; }, { immediate: true }), "danger") : null));
       out.push(problemList(["ps"]));
       return out;
@@ -31553,7 +32444,8 @@ const DataUI = (function () {
             el("div", { class: "field" }, el("label", { for: fid(ek + ":cdate"), text: "Closed on" }), el("input", { type: "date", "data-key": ek + ":cdate", value: cl.date || false, min: "2000-01-01", onchange: (e) => edit({ day: e.target.value }) })),
             selectField({ key: ek + ":cto", label: "The holdings went into", value: cl.to || a.defaults.closureTo, options: targets, wide: true, hint: cl.date ? "Check that this is where the holdings went." : "", onCommit: (v) => edit({ to: v }) }))),
       ];
-      if (info && info.state !== "OK" && cl.date) out.push(banner(info.state === "FUTURE" ? "info" : "warn", "", info.state === "FUTURE" ? "This closure date is in the future, so it is ignored until it has happened." : "This closure is ignored: " + info.note + "."));
+      if (info && info.state === "IN_FILE" && cl.date) out.push(banner("info", "", "This closure is in your transaction file: the transfers out of this account on " + fd(cl.date) + " count (see the transfers below), so this closing day adds nothing. You can clear it."));
+      else if (info && info.state !== "OK" && cl.date) out.push(banner(info.state === "FUTURE" ? "info" : "warn", "", info.state === "FUTURE" ? "This closure date is in the future, so it is ignored until it has happened." : "This closure is ignored: " + info.note + "."));
       if (row && row.items.length) {
         const owner = row.accounts[0];
         const ownerAcc = (doc().accounts[owner] || {}).closure || { prices: {} };
@@ -31582,6 +32474,56 @@ const DataUI = (function () {
       return el("div", { class: "closure-wrap" }, out);
     }
 
+    // ---- transfers between his accounts (architecture 52.3): one card per transfer, with the choice of how it counts
+    const KIND_WORDS = { TBSZ_CLOSURE: "TBSZ closed into a regular account", MERGE: "at one broker", BROKER_TRANSFER: "to another broker" };
+    function transferOptions(g) {
+      if (g.sameDepot) return [["CARRY_OVER", "Nothing changes for the tax (one depot)"], ["DEEMED_SALE", "A sale at its price, bought again at that price"]];
+      if (!g.sameBroker) return [["DEEMED_SALE", "A sale at its price (the Finanzamt was not told)"], ["CARRY_OVER", "Not a sale: I told the Finanzamt within one month"]];
+      return [["CARRY_OVER", "Not a sale: the cost moves with the units"], ["DEEMED_SALE", "A sale at its price"]];
+    }
+    function transferWhy(g) {
+      if (g.sameDepot) return "Both sides are one depot for the tax, so the move changes nothing. Counted as a sale, the units are sold at the price of the transfer out and bought again at that price (the new cost a Hungarian broker books when a TBSZ ends).";
+      if (!g.sameBroker) return "A move to another bank is not a sale only when you told the Finanzamt within one month (§ 27 Abs 6 Z 2 EStG). Otherwise it counts as a sale at the value of that day, the price of the transfer out.";
+      return g.treatment === "DEEMED_SALE"
+        ? "Counted as a sale at the price of the transfer out (for a TBSZ: the closing-day value the broker books as the new cost). The gain is taxed in that year, and the receiving account starts from that value."
+        : "A move to another depot at the same bank is not a sale (§ 27 Abs 6 Z 2 EStG). The Austrian cost, the step-up of 28 Jan 2020 and the OeKB corrections move with the units and join what the receiving account holds, as one moving average. The What-if tab shows what counting TBSZ closures as sales would change.";
+    }
+    function transferCard(g) {
+      const chips = [chip(g.sameAccount ? "out and back into one account" : g.sameDepot ? "inside one depot" : KIND_WORDS[g.kind] || g.kind, "neutral")];
+      if (g.beforeArrival) chips.push(chip("before your arrival", "neutral"));
+      else if (!g.decided && !g.sameBroker) chips.push(chip("not confirmed yet", "warn"));
+      else chips.push(chip(g.decided ? "your choice" : "the default", g.decided ? "ok" : "neutral"));
+      if (g.problems) chips.push(chip("not counted yet", "warn"));
+      const body = [el("ul", { class: "sub-lines" }, g.items.map((it) => el("li", { text: it.ticker + " · " + (it.qty || "–") + " units" + (it.price ? " at " + it.price + " " + it.ccy : "") + (it.status === "NOT_CONVERTED" ? " · not counted yet: see the messages below" : "") + (it.loose ? " · the transfer in is dated " + fd(it.inDate) : "") })))];
+      if (g.beforeArrival) body.push(note("Before your arrival in Austria nothing of it is taxed here, whatever it counts as; what was held on the arrival day starts from that day's value."));
+      else {
+        body.push(selectField({ key: "xf:" + g.key, label: "How it counts for the tax", wide: true, value: g.treatment, options: transferOptions(g), onCommit: (v) => host.commit((x) => { x.decisions.transfers[g.key] = v; }, { immediate: true }) }));
+        const acts = [];
+        if (!g.decided && !g.sameBroker) acts.push(button("Confirm: a sale at its price", () => host.commit((x) => { x.decisions.transfers[g.key] = "DEEMED_SALE"; }, { immediate: true }), "small", "xf-confirm:" + g.key));
+        if (g.decided) acts.push(button("Back to the default", () => host.commit((x) => { delete x.decisions.transfers[g.key]; }, { immediate: true }), "small quiet", "xf-default:" + g.key));
+        if (acts.length) body.push(el("div", { class: "btn-row" }, acts));
+        body.push(note(transferWhy(g)));
+      }
+      return el("div", { class: "row-card flat xf", "data-k": "xf:" + g.key },
+        el("div", { class: "rc-main" }, el("div", { class: "rc-title", text: fd(g.date) + " · " + (g.sameAccount ? g.from : g.from + " → " + g.to) }), el("div", { class: "rc-sub" }, chips)),
+        el("div", { class: "extra" }, body));
+    }
+    function transfersBlock(c) {
+      const t = (c.tables && c.tables.transfers) || [];
+      const unused = (c.tables && c.tables.transferUnused) || [];
+      const lone = c.tables && c.tables.buySell ? (c.tables.reviewRows || []).filter((r) => (r.type === "SymbolTransferIn" || r.type === "SymbolTransferOut") && (r.role === "sale" || r.role === "purchase")) : [];
+      if (!t.length && !lone.length && !unused.length) return [];
+      const out = [el("h3", { text: "Transfers between your accounts" }),
+        note("A transfer out of one account and a transfer in of the same units on another (or out of an account and back into it on one day) are one transfer, not a sale and a purchase. You choose how each counts for the tax. Your purchases and sales are the Buy and Sell rows of the file.")];
+      if (t.length) out.push(el("div", { class: "rows", "data-k": "xf-list" }, t.map(transferCard)));
+      if (lone.length) {
+        out.push(note(plural(lone.length, "transfer has", "transfers have") + " no other side in the file, so " + (lone.length === 1 ? "it counts" : "they count") + " as a sale or a purchase at " + (lone.length === 1 ? "its" : "their") + " price. If one was a move between your accounts, add the other side in PortfolioSlicer, or change the row on the Transactions tab:"));
+        out.push(el("ul", { class: "list" }, lone.slice(0, 40).map((r) => listItem("warn", fd(r.date) + " · " + r.account + " · " + r.symbol + " · " + r.type + " → counted as a " + r.role))));
+      }
+      if (unused.length) out.push(el("div", { class: "btn-row" }, el("span", { class: "note", text: plural(unused.length, "saved choice") + " no longer " + (unused.length === 1 ? "matches" : "match") + " a transfer of the file." }), button("Forget " + (unused.length === 1 ? "it" : "them"), () => host.commit((x) => { for (const k of unused) delete x.decisions.transfers[k]; }, { immediate: true }), "small quiet", "xf-forget")));
+      return out;
+    }
+
     function bodyAccounts() {
       const c = conv();
       const list = (c.tables && c.tables.accounts) || [];
@@ -31590,7 +32532,8 @@ const DataUI = (function () {
         msgBanner("accounts"),
         note("Each account in your file has a currency and a kind. They are read from the account name (for example “XYZ-19-USD” is a USD account of a TBSZ opened in 2019). Check them, and enter the closing day of every TBSZ that has been closed. The cost of a closed TBSZ is carried over to the regular account by default; the What-if tab shows what changes if a closure counts as a sale instead."),
         el("div", { class: "secs" }, list.map(accountCard)),
-        problemList(["accounts", "closures"]),
+        ...transfersBlock(c),
+        problemList(["accounts", "closures", "transfers"]),
       ];
     }
 
@@ -31819,7 +32762,8 @@ const DataUI = (function () {
       if (!hasTx()) return [note(NEED_TX)];
       const days = dayOrderBlock(c).concat(twiceBlock(c));
       if (!rows.length) return days.concat([note(days.length ? "No other row needs a second look." : "No row needs a second look."), problemList(["rows"])]);
-      const ROLE = { sale: "sale", purchase: "purchase", move_out: "transfer out, counted as a sale", move_in: "transfer in, counted as a purchase" };
+      // in a file with Buy and Sell rows a matched pair is a transfer (its treatment is chosen in step 3); in an older file a sale and a purchase
+      const ROLE = t.buySell ? { sale: "sale", purchase: "purchase", move_out: "one side of a transfer (step 3)", move_in: "one side of a transfer (step 3)" } : { sale: "sale", purchase: "purchase", move_out: "transfer out, counted as a sale", move_in: "transfer in, counted as a purchase" };
       const out = days.concat([
         note("These rows are counted the way you described, but they look unusual: a transfer out without a matching transfer in (counted as a sale), a purchase at price zero, or an opening balance. Look at each one in PortfolioSlicer; then tick the box. If you change the file later, the box is cleared and the new rows are shown here."),
         el("ul", { class: "list" }, rows.slice(0, 60).map((r) => listItem("warn", fd(r.date) + " · " + r.account + " · " + r.symbol + " · " + r.type + " → " + (ROLE[r.role] || r.role) + (r.note ? ": " + r.note : "")))),
@@ -31842,9 +32786,9 @@ const DataUI = (function () {
         if (!list.length) continue;
         out.push(el("h3", { text: g[1] + " (" + list.length + ")" }));
         out.push(el("ul", { class: "list" }, list.map((p) => {
-          const li = listItem(g[2], p.text);
+          const li = problemItem(p, g[2]);
           const target = back[p.step];
-          if (target) li.lastChild.appendChild(el("button", { type: "button", class: "link", text: " → " + STEP_TITLE[target], onclick: () => openStep(target) }));
+          if (target) li.children[1].appendChild(el("button", { type: "button", class: "link", text: " → " + STEP_TITLE[target], onclick: () => openStep(target) }));
           return li;
         })));
       }
@@ -31853,7 +32797,7 @@ const DataUI = (function () {
       if (s.rows) {
         const e = s.events || {};
         out.push(el("h3", { text: "What was made of your rows" }));
-        out.push(note(plural(s.converted || 0, "row") + " converted into " + (e.ACQUIRE || 0) + " purchases, " + (e.DISPOSE || 0) + " sales, " + (e.INCOME || 0) + " dividends, " + (e.TRANSFER || 0) + " TBSZ closure entries and " + (e.OEKB || 0) + " OeKB entries; " + (s.skipped || 0) + " rows were skipped (each skipped row is an error above); " + (s.ignoredCash || 0) + " cash rows were left out on purpose."));
+        out.push(note(plural(s.converted || 0, "row") + " converted into " + (e.ACQUIRE || 0) + " purchases, " + (e.DISPOSE || 0) + " sales, " + (e.INCOME || 0) + " dividends, " + (e.TRANSFER || 0) + " transfers between depots (TBSZ closures and moves) and " + (e.OEKB || 0) + " OeKB entries" + (s.transferRows ? " (" + s.transferRows + " rows are the two sides of transfers between your accounts)" : "") + "; " + (s.skipped || 0) + " rows were skipped (each skipped row is an error above); " + (s.ignoredCash || 0) + " cash rows were left out on purpose."));
         out.push(el("div", { class: "btn-row" }, button("Copy a report without amounts", () => host.copyReport(), "", "copy-report")));
         out.push(note("The report lists the messages above and counts. It contains no amounts and no quantities, but it does name your accounts, securities, ISINs and dates: read it before you send it to anyone, and replace what you would rather not share."));
       }
@@ -32005,7 +32949,7 @@ const ClosureUI = (function () {
   const fid = (key) => "f-" + String(key).replace(/[^A-Za-z0-9_-]/g, "-");
   const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
   const POS_DEC = /^\d+(\.\d+)?$/;
-  const STATE_CHIP = { OPEN: ["open", "neutral"], OK: ["closed", "ok"], FUTURE: ["in the future", "info"], SAME: ["not accepted", "bad"], CONFLICT: ["not accepted", "bad"] };
+  const STATE_CHIP = { OPEN: ["open", "neutral"], OK: ["closed", "ok"], FUTURE: ["in the future", "info"], SAME: ["not accepted", "bad"], CONFLICT: ["not accepted", "bad"], IN_FILE: ["in your file", "info"] };
 
   /**
    * host: {
@@ -32097,7 +33041,8 @@ const ClosureUI = (function () {
           if (Object.prototype.hasOwnProperty.call(e, "day")) st.fill = null;
         });
       const sc = STATE_CHIP[r.state] || STATE_CHIP.OPEN;
-      const text = ClosureEdit.sentence(r, host.fd);
+      // a closure the transaction file holds as transfers on the same day (architecture 52.4): the file's transfers count
+      const text = r.state === "IN_FILE" ? "In your transaction file: the transfers out of this account on " + host.fd(r.day) + " count (Data tab, step 3), so this closing day adds nothing. You can clear it." : ClosureEdit.sentence(r, host.fd);
       const bad = r.state === "SAME" || r.state === "CONFLICT";
       return el("div", { class: "sec", "data-k": "ce:" + r.name },
         el("div", { class: "sec-head" }, el("span", { class: "rc-title mono", text: r.name }), r.currency ? chip(r.currency, "neutral") : null, chip(sc[0], sc[1])),
@@ -33356,9 +34301,10 @@ const PlanUI = (function () {
 /*
  * The Transactions tab (browser only).
  *
- * One list of every transaction: the rows of the PortfolioSlicer file, which are only read here (to change one, change it in
- * PortfolioSlicer and load the file again), and the transactions the owner typed in by hand, which can be added, changed and
- * removed. A typed-in transaction is kept in his document (doc.manual) and goes through the same conversion and the same tax
+ * One list of every transaction: the rows of the PortfolioSlicer file and the transactions the owner typed in by hand, which can be
+ * added, changed and removed. A row of the file can be changed here too, or left out, and the change undone (doc.edits, architecture
+ * 52.5): the file itself is never changed; the change is kept under the row's key and counts until he undoes it. A transfer between
+ * his accounts says how it counts and where to change that (Data tab, step 3; 52.3). A typed-in transaction is kept in his document (doc.manual) and goes through the same conversion and the same tax
  * calculation as a row of the file. This file only draws what Convert returned (tables.ledger, tables.manual) and writes what
  * the owner typed (host.commit). It calculates nothing about tax. Text is always put in with textContent.
  *
@@ -33425,7 +34371,7 @@ const LedgerUI = (function () {
   }
 
   function create(host) {
-    const st = { filter: defaultFilter(), limit: PAGE, form: null, confirm: null, flash: "", notice: "", more: false };
+    const st = { filter: defaultFilter(), limit: PAGE, form: null, rowForm: null, confirm: null, flash: "", notice: "", more: false };
     let flashTimer = null;
     const doc = () => host.doc();
     const cv = () => host.conv();
@@ -33433,6 +34379,8 @@ const LedgerUI = (function () {
     const lines = () => (tables() && tables().ledger ? tables().ledger : []);
     const info = () => (tables() && tables().manual ? tables().manual : { count: 0, used: 0, skipped: [], overlaps: {}, repeats: {} });
     const entryOf = (id) => doc().manual.find((e) => e.id === id) || null;
+    const editOf = (key) => (doc().edits || []).find((e) => e.key === key) || null;
+    const groupOf = (key) => ((tables() && tables().transfers) || []).find((g) => g.key === key) || null;
 
     // ------------------------------------------------------------ what the form may choose from
 
@@ -33545,6 +34493,136 @@ const LedgerUI = (function () {
       host.commit((d) => {
         d.manual = d.manual.filter((e) => !gone.has(e.id));
       });
+    }
+
+    // ------------------------------------------------------------ changing a row of the file (52.5)
+
+    const ROW_TYPES = [["Buy", "Purchase (Buy)"], ["Sell", "Sale (Sell)"], ["SymbolTransferIn", "Transfer in"], ["SymbolTransferOut", "Transfer out"], ["DivTA", "Dividend (DivTA)"], ["WHTX", "Tax withheld (WHTX)"]];
+    const ROW_FIELDS = ["date", "account", "type", "ticker", "qty", "price", "fee"];
+    const sameNumber = (a, b) => {
+      const x = Dec.parse(String(a).trim());
+      const y = Dec.parse(String(b).trim());
+      return x && y ? Dec.cmp(x, y) === 0 : String(a).trim() === String(b).trim();
+    };
+    /** The file's own values of a line (what the file says, also when he changed the row). */
+    function fileValues(l) {
+      if (l.edited) return { date: l.origDate, account: l.origAccount, type: l.origType, ticker: l.origTicker, qty: l.origQty, price: l.origPrice, fee: l.origFee };
+      return { date: l.date, account: l.account, type: l.type, ticker: l.ticker, qty: l.qty, price: l.price, fee: l.fee };
+    }
+    function openRowForm(l) {
+      const now = l.status === "LEFT_OUT" ? fileValues(l) : { date: l.date, account: l.account, type: l.type, ticker: l.ticker, qty: l.qty, price: l.price, fee: l.fee };
+      st.rowForm = { key: l.rowKey, line: l.key, values: Object.assign({}, now), orig: fileValues(l), newAccount: false, newTicker: false, attempted: false };
+      st.form = null;
+      host.refresh();
+    }
+    /** Checks the row form: { ok, errors: { field: text }, set } (set: only what differs from the file). */
+    function checkRow(f) {
+      const v = f.values;
+      const errors = {};
+      const num = /^\d+(\.\d+)?$/;
+      if (!Store.isIso(String(v.date || "").trim())) errors.date = "A day, as year-month-day (for example 2026-04-17).";
+      if (String(v.account || "").trim() === "") errors.account = "Choose or type an account.";
+      else if (String(v.account).trim().length > 80) errors.account = "At most 80 characters.";
+      if (!ROW_TYPES.some((t) => t[0] === v.type)) errors.type = "Choose what the row is.";
+      if (String(v.ticker || "").trim() === "") errors.ticker = "Choose or type a ticker.";
+      else if (String(v.ticker).trim().length > 60) errors.ticker = "At most 60 characters.";
+      for (const k of ["qty", "price", "fee"]) {
+        const t = String(v[k] === undefined || v[k] === null ? "" : v[k]).trim();
+        if (t === "" && String(f.orig[k] || "") === "") continue; // empty in the file and left empty: nothing changes
+        if (!num.test(t)) errors[k] = /,/.test(t) ? "Use a dot for the decimals, and no thousands separator." : "A number, for example 12.5.";
+      }
+      const set = {};
+      if (!Object.keys(errors).length) {
+        for (const k of ROW_FIELDS) {
+          const a = String(v[k] === undefined || v[k] === null ? "" : v[k]).trim();
+          const b = String(f.orig[k] === undefined || f.orig[k] === null ? "" : f.orig[k]);
+          const same = k === "qty" || k === "price" || k === "fee" ? sameNumber(a, b) : a === b;
+          if (!same) set[k] = a;
+        }
+      }
+      return { ok: !Object.keys(errors).length, errors, set };
+    }
+    function saveRow() {
+      const f = st.rowForm;
+      const res = checkRow(f);
+      if (!res.ok) {
+        f.attempted = true;
+        host.refresh();
+        return;
+      }
+      st.rowForm = null;
+      host.commit((d) => {
+        d.edits = (d.edits || []).filter((e) => e.key !== f.key);
+        if (Object.keys(res.set).length) d.edits.push({ key: f.key, set: res.set });
+      });
+    }
+    function dropRow(key) {
+      st.rowForm = null;
+      host.commit((d) => {
+        d.edits = (d.edits || []).filter((e) => e.key !== key);
+        d.edits.push({ key, set: {}, drop: true });
+      });
+    }
+    function undoRow(key) {
+      st.rowForm = null;
+      host.commit((d) => {
+        d.edits = (d.edits || []).filter((e) => e.key !== key);
+      });
+    }
+    function rowFormNode(l) {
+      const f = st.rowForm;
+      const v = f.values;
+      const res = checkRow(f);
+      const err = (k) => (f.attempted ? res.errors[k] || null : null);
+      const accounts = knownAccounts();
+      const tickers = knownTickers();
+      if (v.account && !accounts.includes(v.account)) accounts.push(v.account);
+      if (v.ticker && !tickers.includes(v.ticker)) tickers.push(v.ticker);
+      const NEW = "__new__";
+      const fields = [];
+      fields.push(el("div", { class: "field" }, el("label", { for: fid("rf-date"), text: "Day" }), el("input", { type: "date", "data-key": "rf-date", value: v.date || false, min: "2000-01-01", onchange: (e) => { v.date = e.target.value; host.refresh(); } }), err("date") ? el("span", { class: "err", text: err("date") }) : null));
+      fields.push(f.newAccount
+        ? textField({ key: "rf-account-new", label: "Account (new name)", value: v.account, mono: false, maxlength: 80, error: err("account"), hint: "As your file spells it, for example BROKER-REG-EUR.", onCommit: (x) => { v.account = x; host.refresh(); } })
+        : selectField({ key: "rf-account", label: "Account", error: err("account"), children: accounts.sort().map((a) => el("option", { value: a, selected: v.account === a, text: a })).concat([el("option", { value: NEW, text: "Another account …" })]), onCommit: (x) => { if (x === NEW) { f.newAccount = true; v.account = ""; } else v.account = x; host.refresh(); } }));
+      fields.push(selectField({ key: "rf-type", label: "What it is", error: err("type"), children: ROW_TYPES.map((t) => el("option", { value: t[0], selected: v.type === t[0], text: t[1] })), onCommit: (x) => { v.type = x; host.refresh(); } }));
+      fields.push(f.newTicker
+        ? textField({ key: "rf-ticker-new", label: "Ticker (new)", value: v.ticker, mono: true, maxlength: 60, error: err("ticker"), onCommit: (x) => { v.ticker = x; host.refresh(); } })
+        : selectField({ key: "rf-ticker", label: "Ticker", error: err("ticker"), children: tickers.sort().map((t) => el("option", { value: t, selected: v.ticker === t, text: t })).concat([el("option", { value: NEW, text: "Another ticker …" })]), onCommit: (x) => { if (x === NEW) { f.newTicker = true; v.ticker = ""; } else v.ticker = x; host.refresh(); } }));
+      fields.push(textField({ key: "rf-qty", label: "Units", value: v.qty, inputmode: "decimal", error: err("qty"), onCommit: (x) => { v.qty = x; host.refresh(); } }));
+      fields.push(textField({ key: "rf-price", label: v.type === "DivTA" || v.type === "WHTX" ? "Amount" : "Price per unit", value: v.price, inputmode: "decimal", error: err("price"), onCommit: (x) => { v.price = x; host.refresh(); } }));
+      fields.push(textField({ key: "rf-fee", label: "Fee", value: v.fee, inputmode: "decimal", error: err("fee"), onCommit: (x) => { v.fee = x; host.refresh(); } }));
+      const edited = !!editOf(f.key);
+      return el("div", { class: "rowform", "data-k": "rf:" + f.key },
+        el("p", { class: "note", text: "Change this row as it should count. The file itself is not changed: your change is kept in this tracker (and in your backup) and counts until you undo it. Amounts in the account's currency, with a dot for decimals." }),
+        el("p", { class: "note mono", text: "The file says: " + [f.orig.date, f.orig.account, f.orig.type, f.orig.ticker, (f.orig.qty || "–") + (f.orig.price ? " at " + f.orig.price : "") + (f.orig.fee && !sameNumber(f.orig.fee, "0") ? ", fee " + f.orig.fee : "")].join(" · ") }),
+        el("div", { class: "fields" }, fields),
+        el("div", { class: "btn-row" },
+          button("Save the change", saveRow, "primary small", "rf-save"),
+          button("Leave this row out", () => dropRow(f.key), "small", "rf-drop"),
+          edited ? button("Undo my change", () => undoRow(f.key), "small", "rf-undo") : null,
+          button("Cancel", () => { st.rowForm = null; host.refresh(); }, "small quiet", "rf-cancel")));
+    }
+
+    /** His changes whose row is not in the file any more: they change nothing; he can remove them. */
+    function lostEditsCard() {
+      const lost = (tables() && tables().edits && tables().edits.unmatched) || [];
+      if (!lost.length) return null;
+      const words = (k) => {
+        try {
+          const a = JSON.parse(String(k).replace(/#\d+$/, ""));
+          return [a[1], a[0], a[2], a[3], (a[4] || "–") + (a[5] ? " at " + a[5] : "")].join(" · ");
+        } catch (e) {
+          return String(k);
+        }
+      };
+      return el("section", { class: "card", "data-k": "tx-lost" },
+        el("div", { class: "banner" }, el("strong", { text: plural(lost.length, "change") + " no longer " + (lost.length === 1 ? "finds its" : "find their") + " row" }),
+          el("span", { text: "The file has changed (perhaps you corrected these rows in PortfolioSlicer), so " + (lost.length === 1 ? "this change counts" : "these changes count") + " for nothing. Remove " + (lost.length === 1 ? "it" : "them") + " to tidy up." })),
+        el("ul", { class: "list" }, lost.map((e) => listItem("warn", words(e.key) + (e.drop ? " (left out)" : " (changed: " + Object.keys(e.set || {}).join(", ") + ")")))),
+        el("div", { class: "btn-row" }, button("Remove " + (lost.length === 1 ? "it" : "them"), () => host.commit((d) => {
+          const gone = new Set(lost.map((e) => e.key));
+          d.edits = (d.edits || []).filter((e) => !gone.has(e.key));
+        }), "small", "tx-lost-remove")));
     }
 
     // ------------------------------------------------------------ the form
@@ -33826,7 +34904,11 @@ const LedgerUI = (function () {
       const named = ni && ni.hasName;
       const titleNode = named ? el("span", { class: "tipname", "data-tip": Tip.attr(nm.tip(ni)) || false, tabindex: "0", text: ni.label }) : title;
       const chips = [];
+      const grp = l.transfer ? groupOf(l.transfer) : null;
       if (typed) chips.push(chip("Typed in by you", "info"));
+      if (l.status === "LEFT_OUT") chips.push(chip("Left out by you", "warn"));
+      else if (l.edited) chips.push(chip("Changed by you", "info"));
+      if (l.status === "NO_EFFECT") chips.push(chip("No effect on the tax", "neutral"));
       if (l.status === "NOT_NEEDED") chips.push(chip("Not needed for the tax", "neutral"));
       else if (l.status === "IGNORED") chips.push(chip("Not tracked", "neutral"));
       else if (l.status === "NOT_CONVERTED") chips.push(chip("Not counted yet", "warn"));
@@ -33836,18 +34918,32 @@ const LedgerUI = (function () {
       if (l.status === "NOT_CONVERTED" || l.status === "NOT_NEEDED" || l.status === "IGNORED") notes.push(l.why);
       if (overlap !== undefined) notes.push("It looks like " + overlap + ". If it is the same transaction, remove the one you typed.");
       if (repeat !== undefined) notes.push("It is identical to an earlier one you typed. Remove it if you typed it twice.");
-      if (l.move) notes.push("Looks like a move between two of your accounts. It is counted as a " + (l.kind === "SELL" ? "sale" : "purchase") + ", because nothing was moved between brokers.");
+      if (grp) {
+        const words = grp.sameDepot ? (grp.treatment === "DEEMED_SALE" ? "a sale at its price, bought again at that price" : "nothing for the tax (one depot)") : grp.treatment === "DEEMED_SALE" ? "a sale at its price" : "not a sale: the cost moves with the units";
+        notes.push((grp.sameAccount ? "A transfer out of this account and back in." : "A transfer " + (l.kind === "SELL" ? "to " + grp.to : "from " + grp.from) + ".") + " It counts as " + words + (grp.beforeArrival ? " (before your arrival: no Austrian tax either way)" : grp.decided ? " (your choice)" : " (the default)") + ".");
+      } else if (l.move) notes.push("Looks like a move between two of your accounts. It is counted as a " + (l.kind === "SELL" ? "sale" : "purchase") + ", because nothing was moved between brokers.");
+      if (l.status === "LEFT_OUT") notes.push(l.why);
+      else if (l.edited && l.fileSays) notes.push("The file says: " + l.fileSays + ".");
       if (!typed && l.type !== "" && l.kind !== "CASH") notes.push("In your file as " + l.type + (l.comment ? " · " + l.comment : "") + ".");
       else if (!typed && l.comment) notes.push(l.comment);
       const asking = typed && st.confirm === l.entry;
-      const actions = typed && e
+      const fileRow = !typed && l.src === "FILE" && l.rowKey;
+      const formHere = fileRow && st.rowForm && st.rowForm.key === l.rowKey;
+      const actions = fileRow
+        ? formHere
+          ? rowFormNode(l)
+          : el("div", { class: "extra btn-row" },
+            l.status === "LEFT_OUT" ? button("Bring it back", () => undoRow(l.rowKey), "small", "tx-back:" + l.key) : button("Change", () => openRowForm(l), "small", "tx-row-edit:" + l.key),
+            l.edited && l.status !== "LEFT_OUT" ? button("Undo my change", () => undoRow(l.rowKey), "small quiet", "tx-row-undo:" + l.key) : null,
+            grp && host.openStep ? button("How it counts", () => host.openStep("accounts"), "small quiet", "tx-xf:" + l.key) : null)
+        : typed && e
         ? asking
           ? el("div", { class: "extra btn-row" }, el("span", { text: "Remove this transaction?" }), button("Yes, remove", () => removeEntries([l.entry]), "danger small", "tx-yes:" + l.entry), button("Keep it", () => { st.confirm = null; host.refresh(); }, "small quiet", "tx-no:" + l.entry))
           : el("div", { class: "extra btn-row" }, button("Change", () => openForm("edit", e), "small", "tx-edit:" + l.entry), button("Remove", () => { st.confirm = l.entry; host.refresh(); }, "small quiet", "tx-remove:" + l.entry))
         : null;
       return el("div", { class: "row-card flat tx" + (st.flash === l.entry && typed ? " flash" : ""), "data-k": "tx:" + l.key },
         el("div", { class: "rc-main" },
-          el("div", { class: "rc-title" }, chip(l.kind === "DIVIDEND" && l.bond === true ? "Coupon" : KIND_TEXT[l.kind] || "Other", "neutral"), " ", titleNode),
+          el("div", { class: "rc-title" }, chip(l.transfer ? (l.kind === "SELL" ? "Transfer out" : "Transfer in") : l.status === "LEFT_OUT" ? KIND_TEXT[l.leftOutKind] || "Other" : l.kind === "DIVIDEND" && l.bond === true ? "Coupon" : KIND_TEXT[l.kind] || "Other", "neutral"), " ", titleNode),
           el("div", { class: "rc-sub", text: [l.date ? fd(l.date) : "no day", l.account, named ? l.ticker : ""].filter(Boolean).join(" · ") })),
         el("div", { class: "rc-val", text: valueText(l) }),
         el("div", { class: "extra" }, detailLine(l) !== "" ? el("div", { text: detailLine(l) }) : null, chips.length ? el("div", {}, chips) : null, notes.length ? el("div", { text: notes.join(" ") }) : null),
@@ -33906,6 +35002,8 @@ const LedgerUI = (function () {
       if (st.form) out.push(formCard());
       const left = leftOutCard();
       if (left) out.push(left);
+      const lost = lostEditsCard();
+      if (lost) out.push(lost);
       const doubled = doubledBanner();
       if (doubled) out.push(doubled);
       const all = lines();
@@ -42517,6 +43615,31 @@ const PackUI = (function () {
     }
   }
 
+  /**
+   * For the preview of a new transaction file (architecture 52.6): the tax of each year as filed, before (the figures on screen now) and
+   * after (the changed document worked out on a copy), and a few counts. Nothing is saved, drawn or kept.
+   */
+  function taxYearsOf(c, r) {
+    const years = {};
+    const by = r && r.filed && r.filed.byYear ? r.filed.byYear : {};
+    for (const y of Object.keys(by)) {
+      const b = by[y];
+      years[y] = { realizedNetEur: b.realizedNetEur, ageEur: b.ageEur, kestBeforeCreditEur: b.kestBeforeCreditEur, complete: b.complete !== false, provisional: !!b.provisional };
+    }
+    const t = (c && c.tables) || {};
+    return { years, errors: c ? c.problems.filter((p) => p.level === "error").length : 0, transfers: (t.transfers || []).length, transferUnused: (t.transferUnused || []).length, editsApplied: t.edits ? t.edits.applied : 0, editsUnmatched: t.edits ? t.edits.unmatched.length : 0 };
+  }
+  function previewTax(next) {
+    try {
+      const nd = Store.normalizeDoc(next).doc;
+      const c2 = Convert.build(nd, { today: todayIso() });
+      const r2 = c2.usable ? M.compute(c2.base, c2.meta, M.normalizeState(nd.whatIf, c2.meta, c2.base)) : null;
+      return { before: taxYearsOf(conv, R), after: taxYearsOf(c2, r2) };
+    } catch (e) {
+      return { error: e && e.message ? e.message : String(e) };
+    }
+  }
+
   /** A change to the owner's files or choices. fn edits a copy; the result is checked, converted, drawn and saved. */
   function commit(fn, opts) {
     const draft = clone(doc);
@@ -43129,7 +44252,8 @@ const PackUI = (function () {
   function realizationRow(r) {
     const gain = r.taxGainEur;
     const blocked = r.status === "BLOCKED";
-    const title = secShort(r.isin) + (r.kind === "DEEMED_SALE" ? " · closure treated as sale" : " · sale");
+    // a deemed sale is a transfer counted as a sale: a TBSZ closure, or a move to another depot or broker (architecture 52.3)
+    const title = secShort(r.isin) + (r.kind === "DEEMED_SALE" ? " · transfer counted as a sale" : " · sale");
     const sub = fd(r.date) + " · " + depotLabel(r.depot) + " · " + fq(r.qty) + " units";
     const val = blocked ? el("span", { class: "rc-val", text: "blocked" }) : el("span", { class: "rc-val", text: fm(gain, { plus: true }) });
     const body = el("dl", { class: "kv nums" });
@@ -44272,6 +45396,7 @@ const PackUI = (function () {
     conv: () => conv,
     today: todayIso,
     commit,
+    previewTax,
     refresh: () => render(),
     names: () => names(),
     go: goTab,
@@ -44334,6 +45459,7 @@ const PackUI = (function () {
     refresh: () => render(),
     names: () => names(),
     go: goTab,
+    openStep: (k) => { dataUI.state.open[k] = true; goTab("data"); },
   });
 
   // How the portfolio did, and the daily prices behind it. Prices are kept in their own place; only the Yahoo symbols go through commit().
