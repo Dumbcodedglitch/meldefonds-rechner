@@ -16615,6 +16615,26 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return y + "-12-01";
   }
 
+  /**
+   * The sales of a year whose day is after its last safe trading day (architecture 51.4): their money may have been credited in January, and a
+   * sale counts in the year its money is credited (§ 19 EStG; UFS Linz 21.11.2012, RV/0812-L/11: booked 31 Dec, value date 2 Jan, counts in
+   * January). The engine counts the day of the row; this only names the rows whose value date is worth a look. Real sales only: no closure
+   * treated as a sale (its day is the closing day) and no planned sale of the What-if tab (ids "plan:…"). Sorted by day, then id.
+   * Returns { safeDay, sales: [{ id, date, isin, depot, qty }] }.
+   */
+  function lateSales(realizations, year) {
+    const y = String(year);
+    const out = { safeDay: /^\d{4}$/.test(y) ? lastSafeDay(+y) : null, sales: [] };
+    if (!out.safeDay || !Array.isArray(realizations)) return out;
+    for (const r of realizations) {
+      if (!isObj(r) || r.kind !== "SALE" || typeof r.date !== "string" || r.date.slice(0, 4) !== y || r.date <= out.safeDay) continue;
+      if (/^plan:/.test(String(r.id || ""))) continue;
+      out.sales.push({ id: String(r.id || ""), date: r.date, isin: r.isin || "", depot: r.depot || "", qty: r.qty || "" });
+    }
+    out.sales.sort((a, b) => cmpStr(a.date, b.date) || cmpStr(a.id, b.id));
+    return out;
+  }
+
   /** The decimals of a units text (at most 6). */
   const dpOf = (t) => Math.min(MAX_DP, (String(t).split(".")[1] || "").replace(/0+$/, "").length);
 
@@ -17063,7 +17083,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return out;
   }
 
-  return { VERSION, lastSafeDay, yearFigures, floorDiv, ceilDiv, emptyYear, shift, waysOf, taxOf, expectedReports, targets, compute, KEYS };
+  return { VERSION, lastSafeDay, lateSales, yearFigures, floorDiv, ceilDiv, emptyYear, shift, waysOf, taxOf, expectedReports, targets, compute, KEYS };
 });
 
 /* ---- src/app/sell-view.js ---- */
@@ -33548,7 +33568,9 @@ const LedgerUI = (function () {
       fields.push(el("div", { class: "field" },
         el("label", { for: fid("tx-date"), text: "Day" }),
         el("input", { type: "date", "data-key": "tx-date", value: v.date || false, min: Ledger.EARLIEST, max: host.today(), class: errs.date ? "invalid" : false, "aria-invalid": errs.date ? "true" : false, onchange: (e) => setValue("date", e.target.value) }),
-        errs.date ? el("span", { class: "err", text: errs.date }) : null));
+        errs.date ? el("span", { class: "err", text: errs.date }) : null,
+        // the day of a sale decides its tax year and its exchange rate: the day its money is credited (architecture 51.4)
+        kind === "SELL" ? el("span", { class: "hint", "data-k": "tx-date-hint", text: "For a sale, the value date: the day its money is credited, as the statement shows it (usually two business days after the trade). It decides the tax year and the exchange rate (§ 19 EStG; EStR Rz 6201c)." }) : null));
 
       // account: pick one the data knows, or type a new one
       fields.push(selectField({
@@ -42846,15 +42868,31 @@ const PackUI = (function () {
     window.scrollTo(0, 0);
   }
 
-  const NOT_INCLUDED = [
-    "Currency result on USD balances (using USD to buy securities is a taxable exchange).",
-    "Funds that publish no report (flat-rate taxation): the years in which you held one stay incomplete.",
-    "Splits, returns of capital and interest rows: a row of that kind stops the numbers from being complete.",
-    "Whether the normal tax scale (Regelbesteuerung) would be cheaper in a year.",
-  ];
+  // What the figures leave out without saying so in the year itself (architecture 51.3, 3 Dec 2026). Only the currency result of foreign cash is
+  // left out silently; the normal scale is on the Tax tab since 5 Nov, typed-in bank interest counts since 19 Nov, and everything else the tracker
+  // cannot work out yet (a split, a return of capital or an interest row of the file, a fund without OeKB reports) stops the numbers and is named.
+  const NOT_INCLUDED_REST = "Anything else the tracker cannot work out yet (a share split, a return of capital or an interest row in your file, a fund without OeKB reports) is never left out silently: the Data tab names the row and the numbers say they are not complete.";
+  const NOT_INCLUDED_FINAL = "A year says “Inputs complete” when every sale and report was found. That is not the same as “the tax is final”.";
+
+  /** The items of the strip for the data on screen: the currency result when an account is not in euro (or its currency is not known). */
+  function notIncludedItems() {
+    const deps = meta && meta.depots ? Object.keys(meta.depots).map((k) => meta.depots[k] || {}) : [];
+    const ccys = [];
+    let unknown = false;
+    for (const d of deps) {
+      const c = typeof d.currency === "string" ? d.currency.trim().toUpperCase() : "";
+      if (!c) unknown = true;
+      else if (c !== "EUR" && ccys.indexOf(c) < 0) ccys.push(c);
+    }
+    ccys.sort();
+    if (!ccys.length && !unknown) return [];
+    const what = ccys.length ? "your " + (ccys.length > 1 ? ccys.slice(0, -1).join(", ") + " and " + ccys[ccys.length - 1] : ccys[0]) + " cash" : "cash in a currency other than euro";
+    return [{ key: "ccy", text: "Currency gains and losses on " + what + ". Changing such cash into euro, paying it out or buying a security with it counts as selling the currency (EStR Rz 6201 to 6202), and the tracker has no currency pool yet. Cash changed or used soon after it came in moves little; ask your Steuerberater about cash that stayed in a currency for a long time." }];
+  }
 
   function notIncludedStrip() {
-    return fold({ class: "banner info", "data-k": "notincluded" }, !!ui.notOpen, (v) => { ui.notOpen = v; render(); }, [el("strong", { text: "Not yet in these numbers" }), el("span", { class: "muted small", text: NOT_INCLUDED.length + " items" })], el("div", { class: "body" }, el("ul", { class: "list" }, NOT_INCLUDED.map((t) => listItem("warn", t))), el("p", { class: "note", text: "A year says “Inputs complete” when every sale and report was found. That is not the same as “the tax is final”." })));
+    const items = notIncludedItems();
+    return fold({ class: "banner info", "data-k": "notincluded" }, !!ui.notOpen, (v) => { ui.notOpen = v; render(); }, [el("strong", { text: "Not yet in these numbers" }), el("span", { class: "muted small", "data-k": "notincluded-count", text: items.length ? plural(items.length, "item") : "nothing known for your data" })], el("div", { class: "body" }, items.length ? el("ul", { class: "list" }, items.map((t) => { const li = listItem("warn", t.text); li.setAttribute("data-k", "notincluded:" + t.key); return li; })) : null, el("p", { class: "note", "data-k": "notincluded-rest", text: NOT_INCLUDED_REST }), el("p", { class: "note", text: NOT_INCLUDED_FINAL })));
   }
 
   /** The text of an engine message for the page. A TBSZ closure counted as a sale that has no closing-day price says what to do about it. */
@@ -43116,6 +43154,25 @@ const PackUI = (function () {
     return el("div", { class: "row-card", "data-k": "real:" + r.id }, el("details", { "data-k": "real-d:" + r.id }, el("summary", {}, el("span", { class: "rc-main" }, el("span", { class: "rc-title", text: title, "data-tip": nameTip(r.isin), tabindex: nameTip(r.isin) ? "0" : false }), el("br"), el("span", { class: "rc-sub", text: sub })), val), body));
   }
 
+  /**
+   * Sales dated after the last safe trading day of the year (architecture 51.4): their money may have been credited in January, and a sale counts
+   * in the year its money is credited (§ 19 EStG). The engine counts the day of the row, so the owner is asked to look at the value date. Nothing
+   * when there is no such sale.
+   */
+  function lateSalesNote(v, y) {
+    const late = YearEnd.lateSales(v.engine ? v.engine.realizations : null, y);
+    if (!late.sales.length) return null;
+    const n = late.sales.length;
+    return el("div", { class: "banner info", "data-k": "late-sales:" + y },
+      el("strong", { text: "Check the value date of " + plural(n, "sale") }),
+      el("span", { text: (n === 1 ? "This sale is" : "These sales are") + " dated after " + fd(late.safeDay) + ", the last trading day whose money was surely credited in " + y + ". A sale counts in the year its money is credited: the value date on the statement (§ 19 EStG). If that is in January, change the day of the row to the value date (in PortfolioSlicer, or on the Transactions tab if you typed it in). If the day shown is already the value date, nothing to do. Some brokers show the value date only in the trade confirmation." }),
+      el("ul", { class: "list" }, late.sales.map((x) => {
+        const li = listItem("info", secShort(x.isin) + " · " + fd(x.date) + " · " + depotLabel(x.depot) + " · " + fq(x.qty) + " units");
+        li.setAttribute("data-k", "late-sale:" + x.id);
+        return li;
+      })));
+  }
+
   function renderTax(root) {
     if (packUI.reportOpen() && packUI.renderReport(root)) return;
     const v = cur();
@@ -43162,7 +43219,7 @@ const PackUI = (function () {
     root.appendChild(packUI.card(y));
 
     const reals = M.realizationsOf(v.engine, y);
-    root.appendChild(card("Sales in " + y, reals.length + (reals.length === 1 ? " sale" : " sales"), reals.length ? el("div", { class: "rows" }, reals.map(realizationRow)) : el("p", { class: "note", text: "No sales or deemed sales." }), el("p", { class: "note", text: "Open a sale to see how its cost was found: average cost per unit times the units sold, split into purchases, the step-up of 28 Jan 2020 and fund corrections." })));
+    root.appendChild(card("Sales in " + y, reals.length + (reals.length === 1 ? " sale" : " sales"), lateSalesNote(v, y), reals.length ? el("div", { class: "rows" }, reals.map(realizationRow)) : el("p", { class: "note", text: "No sales or deemed sales." }), el("p", { class: "note", text: "Open a sale to see how its cost was found: average cost per unit times the units sold, split into purchases, the step-up of 28 Jan 2020 and fund corrections." })));
 
     const inc = yr.lines.income;
     root.appendChild(card("Income in " + y, inc.length + (inc.length === 1 ? " item" : " items"), inc.length
