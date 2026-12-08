@@ -127,7 +127,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 /* The four parts of the page (architecture 38.2): Investments, Spending, Poker, Cash flow. A row of four buttons over the tabs; on a phone they share the width. */
 /* The four parts: a floating bar at the bottom of the screen, as in iPhone apps (architecture 41.7). It keeps the home bar's safe area, the
    page has room under its last card, the hover box stays above it, and it is not printed. */
-.areas { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: min(460px, calc(100vw - 20px)); box-sizing: border-box; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; margin: 0; padding: 5px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 28px; background: rgba(21, 29, 49, 0.78); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.areas { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: min(460px, calc(100vw - 20px)); box-sizing: border-box; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin: 0; padding: 5px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 28px; background: rgba(21, 29, 49, 0.78); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
 .part-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: transparent; border: 0; color: var(--muted); border-radius: 22px; padding: 6px 2px 5px; min-height: 50px; cursor: pointer; font: 600 11px/1.2 var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-tap-highlight-color: transparent; }
 .part-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .part-btn .pb-l { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -164,10 +164,11 @@ html { scroll-padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); } /
 @media print { .areas, .areas-top { display: none !important; } body { padding-bottom: 0 !important; } }
 /* The four parts also as a row at the top of every page (architecture 46.4): in the page's own flow, so no browser can hide it (iOS 26 Safari does not draw
    a fixed bar under its floating toolbar until the page is scrolled). The floating bar fades away while this row is in view. */
-.areas-top { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 12px 0 0; padding: 4px; max-width: 560px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
+.areas-top { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 12px 0 0; padding: 4px; max-width: 700px; border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
 .areas-top .part-btn { flex-direction: row; gap: 7px; min-height: 40px; padding: 6px 4px; border-radius: 12px; font-size: 12.5px; }
 .areas-top .part-btn svg { width: 18px; height: 18px; }
 @media (max-width: 420px) { .areas-top .part-btn { flex-direction: column; gap: 2px; font-size: 11px; min-height: 46px; } }
+@media (max-width: 420px) { .areas .part-btn, .areas-top .part-btn { font-size: 10px; letter-spacing: -0.01em; padding-left: 0; padding-right: 0; } .areas-top { gap: 1px; padding: 3px; } .areas { padding-left: 3px; padding-right: 3px; gap: 0; } }
 .areas { transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s; }
 body.parts-top-on .areas { opacity: 0; visibility: hidden; transform: translate(-50%, 18px); pointer-events: none; }
 .tabs[hidden] { display: none; }
@@ -602,6 +603,16 @@ button.pick-btn .pb-name { min-width: 0; overflow-wrap: anywhere; }
 .viewbar { display: grid; gap: 8px; min-width: 0; }
 .viewbar .fields.tight { flex: none; }
 .viewbar .now { font-size: 14px; overflow-wrap: anywhere; }
+/* the choice of a view (54.3): "Everything" and two folds of tick boxes */
+.pick-bar { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 640px) { .pick-bar { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); } }
+.pick-bar details.pick { margin-top: 0; min-width: 0; }
+.pick-bar details.pick > summary { color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; min-height: 40px; font-size: 14px; overflow-wrap: anywhere; }
+.pick-bar .pick-title { margin-right: 8px; }
+.pick-bar .pick-now { color: var(--accent); font-weight: 500; }
+.pick-bar details.pick[open] > summary { margin-bottom: 6px; }
+.btn.everything { min-height: 40px; }
+.btn.everything[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 button.rowlink { background: none; border: 0; padding: 4px 0; margin: 0; color: var(--fg); font: inherit; font-weight: 650; cursor: pointer; text-align: left; display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-height: 32px; max-width: 100%; overflow-wrap: anywhere; }
 button.rowlink .chev { color: var(--accent); font-weight: 400; }
 button.rowlink:hover .rl-name { text-decoration: underline; text-underline-offset: 3px; }
@@ -872,6 +883,27 @@ input.invalid, select.invalid { border-color: var(--bad) !important; box-shadow:
 .sw { width: 22px; height: 22px; border-radius: 6px; border: 0; padding: 0; cursor: pointer; background: var(--bd); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
 .sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--fg), inset 0 0 0 1px rgba(0, 0, 0, 0.3); }
 .pick-row .badge { margin-right: 2px; }
+/* the Dashboard (54.5): one column on a phone, two from 700 px, three from 980 px */
+.dash-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dash-bar .btn { margin-left: auto; }
+.dash-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 700px) { .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dash-card.w2, .dash-card.w3 { grid-column: span 2; } }
+@media (min-width: 980px) { .dash-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dash-card.w3 { grid-column: span 3; } }
+.dash-card { min-width: 0; }
+.dash-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.dash-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border: 1px dashed var(--line); border-radius: 10px; }
+.dash-width { display: inline-flex; align-items: center; gap: 4px; }
+.dash-width .btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+@media (max-width: 699px) { .dash-width { display: none; } }
+.dash-body { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+/* a card of a part inside a block is only its content: the block is the card, and it has the title */
+.dash-body > .card { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; min-width: 0; }
+.dash-body > .card > .card-head > h2 { display: none; }
+.dash-body .kpis { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.dash-body .kpis > .kpi { grid-column: auto; }
+/* a block can be one column in a wide window: the ring stands above its legend, whatever the window */
+.dash-body .pie-body { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.dash-body .pie-legend { width: 100%; max-width: 400px; }
 /* several places and securities on the Performance tab (53.6) */
 details.pick { margin-top: 6px; }
 details.pick > summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; padding: 4px 0; list-style-position: inside; }
@@ -20117,14 +20149,14 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       const rank = (i) => (series[i].front ? 2 : series[i].stackOn !== undefined ? 0 : 1);
       const order = vis.slice().sort((p, q) => rank(p) - rank(q));
       // the colour of a series on a day: a stacked one with a loss colour changes to it where its own value is below zero
-      const colorAt = (i, k) => (series[i].downColor !== undefined && series[i].stackOn !== undefined && series[i].values[k] < 0 ? series[i].downColor : series[i].color);
+      const colorAt = (i, k) => (series[i].downColor !== undefined && (series[i].stackOn !== undefined || series[i].signed) && series[i].values[k] < 0 ? series[i].downColor : series[i].color);
       // the pieces of a line, each with its colour: one piece for an ordinary line; a stacked line with a loss colour is cut where its own value
       // crosses zero, and with hideZero it is drawn only where its own value is not zero
       const piecesOf = (i) => {
         const x = series[i];
         const out = [];
         for (const [from, to] of x.hideZero ? nonZeroRuns(x.values, 0.005) : [[0, n - 1]]) {
-          if (x.downColor !== undefined && x.stackOn !== undefined) {
+          if (x.downColor !== undefined && (x.stackOn !== undefined || x.signed)) {
             const sp = splitLinePaths(x.values.slice(from, to + 1), pos[i].slice(from, to + 1), xs.slice(from, to + 1), y);
             for (const d of sp.up) out.push({ d, color: x.color });
             for (const d of sp.down) out.push({ d, color: x.downColor });
@@ -21908,6 +21940,68 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   }
 
   return { VERSION, MAX_KEYS, MAX_KEY_LENGTH, create };
+});
+
+/* ---- src/app/dash-layout.js ---- */
+/*
+ * The layout of the Dashboard (architecture 54.5): which blocks stand in which order, how many columns wide each is, and which are hidden.
+ * Pure: it takes and returns plain lists of { id, w, hidden }; the page keeps the text in this browser (att-dash-v1), never in a backup.
+ * Anything unreadable or unknown falls back to the default, so a layout can never lose a block for good.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.DashLayout = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const VERSION = "dash-layout-0.1.0";
+  const WIDTHS = [1, 2, 3];
+  // the first layout: [block, columns]; on a wide screen this fills five rows of three columns
+  const DEFAULTS = [["invest", 3], ["value", 2], ["tax", 1], ["networth", 2], ["flow", 1], ["spendMonths", 2], ["spendCats", 1], ["poker", 3]];
+
+  const defaults = () => DEFAULTS.map(([id, w]) => ({ id, w, hidden: false }));
+  const known = (id) => DEFAULTS.some((d) => d[0] === id);
+
+  /** The layout of a saved text: its known blocks in its order (each once), then the blocks it does not name, at the end. */
+  function read(text) {
+    let list = null;
+    try {
+      const p = JSON.parse(String(text || ""));
+      if (p && p.v === 1 && Array.isArray(p.blocks)) list = p.blocks;
+    } catch (e) {
+      list = null;
+    }
+    if (!list) return defaults();
+    const out = [];
+    for (const b of list) {
+      if (!b || typeof b.id !== "string" || !known(b.id) || out.some((x) => x.id === b.id)) continue;
+      const def = DEFAULTS.find((d) => d[0] === b.id)[1];
+      out.push({ id: b.id, w: WIDTHS.indexOf(b.w) >= 0 ? b.w : def, hidden: b.hidden === true });
+    }
+    for (const d of defaults()) if (!out.some((x) => x.id === d.id)) out.push(d);
+    return out;
+  }
+
+  const write = (layout) => JSON.stringify({ v: 1, blocks: layout.map((b) => ({ id: b.id, w: b.w, hidden: b.hidden })) });
+
+  /** The block one step earlier (by -1) or later (by 1) among the blocks that are shown; unchanged at either end. */
+  function move(layout, id, by) {
+    const out = layout.map((b) => Object.assign({}, b));
+    const i = out.findIndex((b) => b.id === id);
+    if (i < 0 || out[i].hidden || (by !== -1 && by !== 1)) return out;
+    let j = i + by;
+    while (j >= 0 && j < out.length && out[j].hidden) j += by;
+    if (j < 0 || j >= out.length) return out;
+    const [b] = out.splice(i, 1);
+    out.splice(j, 0, b);
+    return out;
+  }
+
+  const setWidth = (layout, id, w) => layout.map((b) => Object.assign({}, b, b.id === id && WIDTHS.indexOf(w) >= 0 ? { w } : null));
+  const setHidden = (layout, id, hidden) => layout.map((b) => Object.assign({}, b, b.id === id ? { hidden: !!hidden } : null));
+  const isDefault = (layout) => write(layout) === write(defaults());
+
+  return { VERSION, WIDTHS, defaults, read, write, move, setWidth, setHidden, isDefault };
 });
 
 /* ---- src/app/fit.js ---- */
@@ -32299,6 +32393,67 @@ const Dom = (function () {
   return { el, add, fold, $, chip, listItem, card, foldCard, patchChildren, paint, bind };
 })();
 
+/* ---- src/app/ui-badges.js ---- */
+/*
+ * The editor of the badges (browser only; architecture 53.9, 54.2): a fold with one row for each thing that has a badge. Used where the
+ * thing belongs: the bank accounts on Cash flow > Net worth, the brokers and accounts on Investments > Data. Badges (src/app/badges.js)
+ * keeps what is chosen; this file only draws and edits. Every text goes in with textContent.
+ */
+const BadgesUI = (function () {
+  "use strict";
+
+  const { el } = Dom;
+  const messages = {}; // one for each editor: why a picture was refused
+  const btn = (text, onclick, key) => el("button", { type: "button", class: "btn small quiet", onclick, "data-key": key, text });
+
+  function row(o, item) {
+    const { kind, id, label, sub } = item;
+    const k = "bdg:" + kind + ":" + id;
+    const set = (patch) => {
+      Badges.write(Badges.withEntry(Badges.read(), kind, id, patch));
+      messages[o.key] = "";
+      o.render();
+    };
+    const l = Badges.look(Badges.read(), kind, id, label);
+    const swatches = el("div", { class: "swatches", role: "group", "aria-label": "Colour of the badge of " + label },
+      Array.from({ length: Badges.COLORS }, (_, i) => el("button", { type: "button", class: "sw", style: "--bd:var(--c-sec-" + (i + 1) + ")", "aria-label": "Colour " + (i + 1), "aria-pressed": String(l.colorNo === i + 1), "data-key": k + ":c" + (i + 1), onclick: () => set({ color: i + 1 }) })));
+    const own = el("input", { type: "color", "aria-label": "An own colour for " + label, "data-key": k + ":own", value: /^#/.test(l.color) ? l.color : "#5b8def", onchange: (e) => set({ color: e.target.value }) });
+    const letters = el("input", { type: "text", class: "t", maxlength: "3", "aria-label": "Letters of the badge of " + label, "data-key": k + ":t", placeholder: Badges.monogram(label), value: l.chosen && l.text !== Badges.monogram(label) ? l.text : "", onchange: (e) => set({ text: e.target.value }) });
+    const file = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif,image/svg+xml", "aria-label": "A picture for " + label, "data-key": k + ":pic", onchange: async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const r = await Badges.pictureFrom(f);
+      if (!r.ok) {
+        messages[o.key] = label + ": " + r.error;
+        o.render();
+        return;
+      }
+      set({ picture: r.picture });
+    } });
+    return el("div", { class: "badge-ed", "data-k": k },
+      Badges.node(el, Badges.read(), kind, id, 36, label),
+      el("div", {}, el("div", { class: "be-name", text: label }), sub ? el("div", { class: "sub", text: sub }) : null),
+      el("div", { class: "be-tools" },
+        el("label", { class: "pick" }, el("span", { class: "sub", text: "Letters " }), letters),
+        swatches, el("label", { class: "pick" }, el("span", { class: "sub", text: "Own colour " }), own),
+        el("label", { class: "pick" }, el("span", { class: "sub", text: "Picture " }), file),
+        l.picture ? btn("Remove the picture", () => set({ picture: "" }), k + ":nopic") : null,
+        l.chosen ? btn("Back to the default", () => set(null), k + ":reset") : null));
+  }
+
+  /** o: { key, summary, items: [{ kind, id, label, sub }], render() }. null when there is nothing to give a badge. */
+  function editor(o) {
+    if (typeof Badges === "undefined" || !o.items.length) return null;
+    return el("details", { class: "pick badge-fold", "data-k": o.key },
+      el("summary", { "data-key": o.key, text: o.summary }),
+      el("p", { class: "note", text: "A badge is two letters on a colour. Choose other letters, a colour, or a picture of your own (for example a logo saved from a website: PNG, JPEG or SVG up to 200 KB; the page keeps a small copy). Badges are only a look: they are kept in this browser and are not part of your backup files." }),
+      messages[o.key] ? el("div", { class: "banner bad", role: "alert", "data-k": o.key + ":msg" }, el("strong", { text: "Not done" }), el("span", { text: messages[o.key] })) : null,
+      el("div", { "data-k": o.key + ":list" }, o.items.map((it) => row(o, it))));
+  }
+
+  return { editor };
+})();
+
 /* ---- src/app/ui-data.js ---- */
 /*
  * The Data tab (browser only): a checklist that takes the owner from "nothing loaded" to "every number can be calculated".
@@ -35773,7 +35928,7 @@ const CompareUI = (function () {
      * The benchmark lines for a chart over `days` (ISO days inside the time-frame w): mode "money" (what the same money would be worth, in euro) or "growth"
      * (the price, 100 at the start). Returns { series: [for Charts.timeLines], columns: [{ name, texts }] for a table over the same days }.
      */
-    function lines(m, w, days, mode) {
+    function lines(m, w, days, mode, format) {
       const out = { series: [], columns: [] };
       const r = resolved(m);
       if (!r) return out;
@@ -35781,8 +35936,9 @@ const CompareUI = (function () {
       for (const b of chosen(r)) {
         const g = mode === "money" ? Bench.sameMoney(r.res[b.key].series, m, w) : Bench.growth(r.res[b.key].series, m, w);
         if (!g.values.some(Number.isFinite)) continue;
-        const values = at.map((i) => (i >= 0 && i < g.values.length ? g.values[i] : NaN));
-        const texts = values.map((v) => (Number.isFinite(v) ? (mode === "money" ? host.money(v) : v.toFixed(2)) : ""));
+        // "pct" (54.4): the growth since the start, in per cent, with the words the caller gives
+        const values = at.map((i) => (i >= 0 && i < g.values.length ? g.values[i] - (mode === "pct" ? 100 : 0) : NaN));
+        const texts = values.map((v) => (Number.isFinite(v) ? (mode === "money" ? host.money(v) : mode === "pct" ? format(v) : v.toFixed(2)) : ""));
         let name = b.label + (mode === "money" ? ", same money" : "");
         if (g.late) name += ", from " + host.fd(g.from);
         if (g.soldOut) name += ", sold out " + host.fd(g.soldOut);
@@ -35794,6 +35950,7 @@ const CompareUI = (function () {
 
     /** The sentence under a chart that has benchmark lines. */
     function lineNote(mode) {
+      if (mode === "pct") return " The thinner lines in the colours of the chips are how the price of a benchmark changed since the start of the time-frame. Your line counts your dividends and fees as well; a fund's price already has its own running cost (TER) in it. Both are before tax.";
       return mode === "money"
         ? " The thinner lines in the colours of the chips show what the same money would be worth in a benchmark: at the start of the time-frame it is worth what your portfolio is worth, and every euro you put in or took out afterwards buys or sells units of it at that day's close. Before tax and fees; the fund's own running cost (TER) is already in its price."
         : " The thinner lines in the colours of the chips are the price of a benchmark, 100 at the start of the time-frame. Your line counts your dividends and fees as well; a fund's price already has its own running cost (TER) in it. Both are before tax.";
@@ -36884,6 +37041,21 @@ const PerfUI = (function () {
   const Tips = PerfTips.create({ money, pct, date: fd, plural, units: PerfTips.unitsText });
 
   // The risk-free rate for the Sharpe and Sortino ratios is the one setting of this tab that is kept (it is not part of the owner's tax document).
+  const UNIT_KEY = "att-perf-unit-v1"; // the value chart in euro or in per cent (54.4)
+  function readUnit() {
+    try {
+      return window.localStorage.getItem(UNIT_KEY) === "pct" ? "pct" : "eur";
+    } catch (e) {
+      return "eur";
+    }
+  }
+  function writeUnit(v) {
+    try {
+      window.localStorage.setItem(UNIT_KEY, v);
+    } catch (e) {
+      /* the choice then holds for this visit only */
+    }
+  }
   const RF_KEY = "att-perf-rf-v1";
   function readRf() {
     try {
@@ -36924,6 +37096,7 @@ const PerfUI = (function () {
       to: "",
       unpriced: false,
       view: {},
+      unit: readUnit(),
       retView: "bars",
       heatAll: false,
       open: { setup: null, checks: false, how: false, kit: false, inflKit: false, load: false, csv: false, lineNumbers: false },
@@ -37319,25 +37492,7 @@ const PerfUI = (function () {
       const n = nm();
       const label = (t) => n.ofTicker(t).label;
       const byLabel = (a, b) => label(a).localeCompare(label(b));
-      // one choice in a drop-down as before; several ticked (53.6) show there as one line that cannot be picked again
-      const whereOne = ws.length <= 1 ? ws[0] || "" : "*";
-      const whatOne = ts.length <= 1 ? ts[0] || "" : "*";
-      const whereOpts = [el("option", { value: "", text: "Everything", selected: whereOne === "" })];
-      if (whereOne === "*") whereOpts.push(el("option", { value: "*", text: ws.length + " places ticked", selected: true, disabled: true }));
-      for (const b of places.brokers) {
-        if (b.accounts.length === 1) {
-          const a = b.accounts[0];
-          whereOpts.push(el("option", { value: "b:" + b.broker, text: a.name.toUpperCase() === b.broker ? b.broker : b.broker + " · " + accountLabel(a), selected: whereOne === "b:" + b.broker }));
-        } else {
-          whereOpts.push(el("optgroup", { label: b.broker },
-            el("option", { value: "b:" + b.broker, text: "All " + b.accounts.length + " accounts of " + b.broker, selected: whereOne === "b:" + b.broker }),
-            b.accounts.map((a) => el("option", { value: "a:" + a.name, text: accountLabel(a), selected: whereOne === "a:" + a.name }))));
-        }
-      }
       const avail = PerfInput.tickersAt(places, ws) || places.tickers;
-      const whatOpts = [el("option", { value: "", text: "All securities", selected: whatOne === "" })];
-      if (whatOne === "*") whatOpts.push(el("option", { value: "*", text: ts.length + " securities ticked", selected: true, disabled: true }));
-      for (const t of avail.slice().sort(byLabel)) whatOpts.push(el("option", { value: t, text: label(t), selected: whatOne === t }));
       const setWhere = (list) => {
         const keep = PerfInput.tickersAt(placesOf(), list);
         st.sel = { where: list, ticker: keep ? tks().filter((t) => keep.includes(t)) : [] };
@@ -37365,11 +37520,12 @@ const PerfUI = (function () {
         if (!one) for (const a of b.accounts) whereBoxes.push(box("pf-wtick:a:" + a.name, accountLabel(a), all || ws.includes("a:" + a.name), (on) => tickWhere("a:" + a.name, on), { sub: true, disabled: all, badge: badgeOf("account", a.name) }));
       }
       const whatBoxes = avail.slice().sort(byLabel).map((t) => box("pf-ttick:" + t, label(t), ts.includes(t), (on) => tickWhat(t, on)));
-      const picker = (key, title, list, count, clear) =>
+      // two folds of tick boxes (54.3): what each summary says is the one thing ticked, or how many
+      const picker = (key, title, list, ticked, clear) =>
         el("details", { class: "pick", "data-k": key },
-          el("summary", { "data-key": key, text: count > 1 ? title + " · " + count + " ticked" : title }),
+          el("summary", { "data-key": key }, el("span", { class: "pick-title", text: title }), el("span", { class: "pick-now", text: !ticked.length ? "all" : ticked.length === 1 ? ticked[0] : ticked.length + " ticked" })),
           el("div", { class: "pick-list" }, list),
-          count ? el("div", { class: "btn-row" }, button("Clear the ticks", clear, "small quiet", key + ":clear")) : null);
+          ticked.length ? el("div", { class: "btn-row" }, button("Clear the ticks", clear, "small quiet", key + ":clear")) : null);
       const whole = isWhole();
       const info = oneTicker() ? n.ofTicker(oneTicker()) : null;
       const sorted = ts.slice().sort(byLabel).map(label);
@@ -37379,17 +37535,15 @@ const PerfUI = (function () {
           ? el("strong", { text: ts.length + " securities: " + (ts.length <= 3 ? sorted.join(", ") : sorted.slice(0, 2).join(", ") + " and " + (ts.length - 2) + " more") })
           : el("strong", { text: "all securities" });
       return el("div", { class: "viewbar", "data-k": "pf-viewbar" },
-        el("div", { class: "fields tight" },
-          el("div", { class: "field" }, el("label", { for: "f-pf-where", text: "Where" }), el("select", { "data-key": "pf-where", onchange: (e) => { if (e.target.value !== "*") setWhere(PerfInput.listOf(e.target.value)); } }, whereOpts),
-            picker("pf-pick-where", "Tick several places", whereBoxes, ws.length, () => setWhere([]))),
-          el("div", { class: "field" }, el("label", { for: "f-pf-what", text: "What" }), el("select", { "data-key": "pf-what", onchange: (e) => { if (e.target.value === "*") return; st.sel = { where: wheres(), ticker: PerfInput.listOf(e.target.value) }; host.refresh(); } }, whatOpts),
-            picker("pf-pick-what", "Tick several securities", whatBoxes, ts.length, () => { st.sel = { where: wheres(), ticker: [] }; host.refresh(); }))),
+        el("div", { class: "pick-bar", "data-k": "pf-picks" },
+          el("button", { type: "button", class: "btn everything", "data-key": "pf-view-reset", "aria-pressed": String(whole), onclick: () => { st.sel = { where: [], ticker: [] }; host.refresh(); }, text: "Everything" }),
+          picker("pf-pick-where", "Brokers", whereBoxes, ws.map((w) => whereWords(w)), () => setWhere([])),
+          picker("pf-pick-what", "Securities", whatBoxes, ts.slice().sort(byLabel).map(label), () => { st.sel = { where: wheres(), ticker: [] }; host.refresh(); })),
         whole
-          ? el("p", { class: "note", text: "Choose a broker, an account or a security to look closer, or tick several of each. Everything on this tab then follows your choice." })
+          ? el("p", { class: "note", text: "Tick brokers, accounts or securities to look closer. Everything on this tab then follows your choice." })
           : el("div", { class: "stack", "data-k": "pf-viewnow" },
               el("p", { class: "now" }, "Showing ", el("strong", { text: whereWords(ws) }), " · ", whatWords, ". Every figure and chart on this tab is made only from these transactions."),
-              el("p", { class: "note", "data-k": "pf-view-notes", text: "Gains add up across places; the split of a gain into realised and not yet realised does not, because the average cost is kept inside each view. A move between two places you ticked stays inside the view; a move to a place you did not tick counts as money in or out. Tax already paid in advance on fund income (agE) is not shown here: the Holdings tab has it, in the card “If you sold everything today” and under each security." }),
-              el("div", { class: "btn-row" }, button("Back to everything", () => { st.sel = { where: [], ticker: [] }; host.refresh(); }, "small quiet", "pf-view-reset"))));
+              el("p", { class: "note", "data-k": "pf-view-notes", text: "Gains add up across places; the split of a gain into realised and not yet realised does not, because the average cost is kept inside each view. A move between two places you ticked stays inside the view; a move to a place you did not tick counts as money in or out. Tax already paid in advance on fund income (agE) is not shown here: the Holdings tab has it, in the card “If you sold everything today” and under each security." })));
     }
 
     /** After a choice made lower on the page: bring the top of the tab, where the choice is shown, into view. */
@@ -37462,29 +37616,54 @@ const PerfUI = (function () {
       // shading between the white line and the realised line, strongest at that line (40 %) and fading to nothing at the white line (orange above, red below)
       const bands = [{ a: 0, b: 1, up: "var(--c-gain)", down: "var(--c-more)", cls: "soft" }];
       if (sold) bands.push({ a: 2, b: 1, up: "var(--c-real-line)", down: "var(--c-more)", cls: "real", show: [2], fade: 0.4 });
-      // benchmarks: what the same money would be worth in each one that is switched on in the strip above the chart (34.3)
-      const bl = cmp.lines(m, w, cs.days, "money");
-      for (const x of bl.series) series.push(x);
-      const chart = C.timeLines({
-        days: cs.days,
-        series,
-        bands,
-        tickFormat: (v, step) => C.compactEuro(v, step),
-        dateText: fd,
-        key: "value",
-        dense: bl.series.length > 0,
-        rows: (i) => (sold ? [["Not yet realised, after fees", money(openAt(i), true), toneOf(openAt(i))]] : []).concat([["Gain so far, before dividends", money(gainAt(i), true), toneOf(gainAt(i))], ["Dividends so far", money(cs.dividends[i])]]),
-        ariaLabel: "Value of the portfolio and the money put in" + (sold ? ", with the realised gain stacked on it" : "") + (bl.series.length ? ", with " + plural(bl.series.length, "benchmark line") : "") + ", from " + fd(w.from) + " to " + fd(w.to),
-        height: 250,
-      });
-      const bt = cmp.lines(m, w, t.days, "money");
-      const table = C.tableOf(["Date", "Value", "Money put in", "Realised gain", "Not yet realised, after fees", "Gain so far", "Dividends so far"].concat(bt.columns.map((c) => c.name)), t.days.map((d, k) => [fd(d), money(t.value[k]), money(t.capital[k]), money(t.realized[k], true), money(t.value[k] - t.stack[k], true), money(t.value[k] - t.capital[k], true), money(t.dividends[k])].concat(bt.columns.map((c) => c.texts[k]))), "Value of the portfolio, the money put in, the realised gain, the gain not yet realised, the gain so far and the dividends" + (bt.columns.length ? ", and the same money in each benchmark" : ""));
+      // € or % (54.4): the per cent is the time-weighted return since the close the time-frame starts at, the figure of the headline
+      const asPct = st.unit === "pct";
+      const pctOf = (v) => pct(v / 100, true); // for values that are already in per cent
+      const retRow = (i) => ["Return so far (time-weighted)", pct(cs.twr[i], true), toneP(cs.twr[i])];
+      // benchmarks: in euro what the same money would be worth in each one that is switched on in the strip above the chart (34.3), in per cent their own change
+      const mode = asPct ? "pct" : "money";
+      const bl = cmp.lines(m, w, cs.days, mode, pctOf);
+      let chart;
+      if (asPct) {
+        const own = cs.twr.map((v) => v * 100);
+        chart = C.timeLines({
+          days: cs.days,
+          series: [{ name: "Your return", color: "var(--c-gain)", downColor: "var(--c-more)", signed: true, width: 2.6, front: true, values: own, texts: cs.twr.map((v) => pct(v, true)), endText: pct(cs.twr[last], true) }].concat(bl.series),
+          zero: true,
+          format: pctOf,
+          tickFormat: (v, step) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(step < 1 ? 1 : 0) + " %",
+          dateText: fd,
+          key: "value-pct",
+          dense: bl.series.length > 0,
+          rows: (i) => [["Value", money(cs.value[i])], ["Money put in", money(cs.capital[i])], ["Gain so far, before dividends", money(gainAt(i), true), toneOf(gainAt(i))]],
+          ariaLabel: "Time-weighted return of the portfolio in per cent" + (bl.series.length ? ", with " + plural(bl.series.length, "benchmark line") : "") + ", from " + fd(w.from) + " to " + fd(w.to),
+          height: 250,
+        });
+      } else {
+        for (const x of bl.series) series.push(x);
+        chart = C.timeLines({
+          days: cs.days,
+          series,
+          bands,
+          tickFormat: (v, step) => C.compactEuro(v, step),
+          dateText: fd,
+          key: "value",
+          dense: bl.series.length > 0,
+          rows: (i) => [retRow(i)].concat(sold ? [["Not yet realised, after fees", money(openAt(i), true), toneOf(openAt(i))]] : [], [["Gain so far, before dividends", money(gainAt(i), true), toneOf(gainAt(i))], ["Dividends so far", money(cs.dividends[i])]]),
+          ariaLabel: "Value of the portfolio and the money put in" + (sold ? ", with the realised gain stacked on it" : "") + (bl.series.length ? ", with " + plural(bl.series.length, "benchmark line") : "") + ", from " + fd(w.from) + " to " + fd(w.to),
+          height: 250,
+        });
+      }
+      const bt = cmp.lines(m, w, t.days, mode, pctOf);
+      const table = C.tableOf(["Date", "Value", "Money put in", "Realised gain", "Not yet realised, after fees", "Gain so far", "Dividends so far", "Return (time-weighted)"].concat(bt.columns.map((c) => c.name)), t.days.map((d, k) => [fd(d), money(t.value[k]), money(t.capital[k]), money(t.realized[k], true), money(t.value[k] - t.stack[k], true), money(t.value[k] - t.capital[k], true), money(t.dividends[k]), pct(t.twr[k], true)].concat(bt.columns.map((c) => c.texts[k]))), "Value of the portfolio, the money put in, the realised gain, the gain not yet realised, the gain so far and the dividends" + (bt.columns.length ? ", and the same money in each benchmark" : ""));
       const note = "White: the money put in (what the holdings were worth when the time-frame began, plus purchases less sales, fees included). Green: the value. "
         + (sold
           ? "Orange: the gain you have already realised by selling, before tax, stacked on the white line (the hover shows it as a figure); between it and the green line is what is not yet realised, after fees. Red is a loss."
           : "No units were sold in this time-frame, so there is no realised gain. The shaded gap is the gain so far, before dividends: green above the white line, red below it.");
       const realNote = isReal() ? " Real figures: every past amount is counted in today's euros, so the white line (money put in) rises with prices even when nothing is added: it is what that money would be worth today if it had only kept up with them." : "";
-      return chartCard("value", "Value and money put in", note + realNote + (bl.series.length ? cmp.lineNote("money") : ""), chart, table, cmp.strip(m, w, "value"));
+      const pctNote = "Green: your time-weighted return since the close of " + fd(w.from) + ", how the holdings did whatever you added or took out; red below zero. The money put in and the realised gain are amounts of money: switch to € to see them.";
+      const unit = seg("Show the value chart in", [["eur", "€"], ["pct", "%"]], st.unit, (v) => { st.unit = v; writeUnit(v); host.refresh(); }, "pf-unit");
+      return chartCard("value", "Value and money put in", (asPct ? pctNote + (isReal() ? " Real figures: after inflation." : "") : note + realNote) + (bl.series.length ? cmp.lineNote(mode) : ""), chart, table, el("div", { class: "stack", "data-k": "pf-unit" }, el("div", {}, unit), cmp.strip(m, w, "value")));
     }
 
     // ------------------------------------------------------------ the returns: bars, heatmap, line, table
@@ -38175,6 +38354,34 @@ const PerfUI = (function () {
         counts.length || special.length ? el("ul", { class: "list" }, counts.map((x) => listItem("bad", plural(x[0], "security", "securities") + ": " + x[1])).concat(special.map((t) => listItem("bad", inText(t.ticker, t.name) + ": " + (t.text || REASON_TEXT[t.reason] || t.reason))))) : null);
     }
 
+    // ------------------------------------------------------------ the blocks of the Dashboard (architecture 54.5)
+
+    /**
+     * "figures" or "chart" for the whole portfolio over its whole history: a list of elements, or a text saying what is missing. A security
+     * that is left out of the figures is named with them, as on the tab itself.
+     */
+    function dash(part) {
+      if (!lines().length) return "There is nothing to measure yet. Load your transactions on Investments, Data tab.";
+      ensureLoaded();
+      real.ensureLoaded();
+      if (!st.loaded) return "Loading the saved prices …";
+      const m = model();
+      if (!m.ok) return "No figures yet: " + (m.reason === "NO_SECURITIES" ? "no security can be valued. Choose the Yahoo symbols and load prices on the Performance tab." : m.text);
+      const w = Perf.resolve(m, "MAX");
+      const s = Perf.stats(m, w);
+      const out = m.tickers.filter((t) => t.state === "EXCLUDED");
+      const warn = out.length ? el("div", { class: "banner bad", "data-k": "dash-left-out:" + part }, el("strong", { text: "Left out of these figures" }), el("span", { text: out.map((t) => inText(t.ticker, t.name)).join(", ") + ". The Performance tab says why." })) : null;
+      if (part === "chart") return [warn, valueCard(m, w)];
+      const b = bridgeOf(m, w);
+      return [warn,
+        el("p", { class: "note", text: "Everything, since " + fd(w.from) + " · before Austrian tax · prices up to " + fd(m.pricesUntil || m.end) + (isReal() ? " · real, in today's euros" : "") }),
+        el("div", { class: "kpis" },
+          kpi("Value", money(s.valueEnd), "on " + fd(w.to), "value", Tips.value(s)),
+          kpi("Money put in, net", money(s.net, true), "paid " + money(s.inflow) + " · received " + money(s.outflow), "net", Tips.net(s, b, true)),
+          kpi("Gain", money(s.gain, true), "with dividends of " + money(s.dividends), "gain", Tips.gain(s, b), toneOf(s.gain)),
+          kpi("Time-weighted return", pct(s.twr, true), s.twrAnnual !== null ? pct(s.twrAnnual, true) + " per year" : "how the holdings did, whatever you added", "twr", Tips.twr(s), toneP(s.twr)))];
+    }
+
     function render(root) {
       // Nothing to measure: no prices are read and no price file is asked for.
       if (!lines().length) return root.appendChild(emptyCard());
@@ -38253,7 +38460,7 @@ const PerfUI = (function () {
     }
 
     // The other tabs (the sell estimate, fund income, running costs) work in the euros of each day, for tax and costs: they always get the nominal model.
-    return { render, state: st, real, preload: readBook, book: () => (st.loaded ? st.book : null), model: () => (st.loaded && cv() ? nominalModel() : null), cashMonthly: (months) => (st.loaded && cv() ? cashUI.monthly(months) : null) };
+    return { render, dash, state: st, real, preload: readBook, book: () => (st.loaded ? st.book : null), model: () => (st.loaded && cv() ? nominalModel() : null), cashMonthly: (months) => (st.loaded && cv() ? cashUI.monthly(months) : null) };
   }
 
   return { create };
@@ -40796,7 +41003,19 @@ const SpendUI = (function () {
       });
     }
 
-    return { render, state: st, money, goTab };
+    /** A block of the Dashboard (54.5): "months" or "categories" for the period chosen on Spending, or what is missing. */
+    function dash(part) {
+      if (!(SpendBook.count(book()) > 0)) return "No spending yet: import your Spendee wallets in Spending, Data tab.";
+      const v = figures();
+      if (!v.months.length) return "No months in the period chosen on Spending.";
+      v0month = v.months[0] || "";
+      const card = part === "months" ? monthCard(v) : ringCard(v);
+      if (!card) return "No spending in the period chosen on Spending.";
+      const span = v.months.length === 1 ? monthName(v.months[0]) : monthName(v.months[0]) + " to " + monthName(v.months[v.months.length - 1]);
+      return [el("p", { class: "note", text: span + " · " + v.cur + " · the period chosen on Spending" }), missingBanner(v), skippedBanner(v), card];
+    }
+
+    return { render, dash, state: st, money, goTab };
   }
 
   return { create, money: (t, c, o) => money(t, c, o), compact };
@@ -42197,7 +42416,16 @@ const PokerUI = (function () {
       else if (st.tab === "sites") add(sitesCard(v), bankrollCard(v), balancesCard(v));
     }
 
-    return { render, state: st, goTab };
+    /** The block "Poker running total" of the Dashboard (54.5), for the period chosen on Poker. */
+    function dash() {
+      if (!(PokerBook.count(book()).months > 0)) return "No poker results yet: import your workbooks in Poker, Data tab.";
+      const v = figures();
+      const card = v.rows.length ? cumCard(v) : null;
+      if (!card) return "Fewer than two months in the period chosen on Poker.";
+      return [el("p", { class: "note", text: v.cur + " · the period chosen on Poker" }), missingBanner(v), card];
+    }
+
+    return { render, dash, state: st, goTab };
   }
 
   return { create };
@@ -42498,6 +42726,7 @@ const NetWorthUI = (function () {
         el("label", { class: "pick" }, el("span", { text: "Currency " }), el("select", { "aria-label": "The currency of the new account", "data-key": "nw-new-cur", onchange: (e) => { st.newCur = e.target.value; } }, SpendBalances.CURRENCIES.map((c) => el("option", { value: c, text: c, selected: c === st.newCur })))),
         btn("Add the account", async () => { const r = SpendBalances.addAccount(b, st.newName, st.newCur); if (!r.ok) { st.msg = { kind: "bad", text: r.error }; host.render(); return; } const name = st.newName.trim(); if (await save(r.balances, "“" + name + "” was added. Type its balances below.")) { st.newName = ""; st.valuesFor = ""; } host.render(); }, "small", "nw-new-go")));
       if (b.accounts.length) kids.push(monthForm(v, b));
+      if (b.accounts.length) kids.push(BadgesUI.editor({ key: "nw-badges", summary: "Badges of these accounts", items: b.accounts.map((a) => ({ kind: "bank", id: a.id, label: a.name, sub: "bank account · " + a.cur })), render: () => host.render() }));
       return fcard({ key: "nw-accounts", title: "Bank accounts", sub: "typed in by you · kept in the Spending book" }, () => kids);
     }
 
@@ -42540,51 +42769,13 @@ const NetWorthUI = (function () {
         listItem("info", "Today's money: your own price level, chained month by month from your spending of the year before in each price group and the official prices of those groups where you lived (Hungary before your move, Austria after), the way the HICP is linked. Its December changes equal your rate on the Inflation tab of Spending; other months differ a little.")));
     }
 
-    // ------------------------------------------------------------ badges (architecture 53.9): a look for each bank account, broker and account
+    // ------------------------------------------------------------ badges (architecture 53.9): the look of each bank account; edited in its card (54.2)
     const badge = (kind, id, label, size) => (typeof Badges !== "undefined" ? Badges.node(el, Badges.read(), kind, id, size || 22, label) : null);
-    function setBadge(kind, id, patch) {
-      Badges.write(Badges.withEntry(Badges.read(), kind, id, patch));
-      host.render();
-    }
-    function badgeRow(kind, id, label, sub) {
-      const k = "nwb:" + kind + ":" + id;
-      const l = Badges.look(Badges.read(), kind, id, label);
-      const swatches = el("div", { class: "swatches", role: "group", "aria-label": "Colour of the badge of " + label },
-        Array.from({ length: Badges.COLORS }, (_, i) => el("button", { type: "button", class: "sw", style: "--bd:var(--c-sec-" + (i + 1) + ")", "aria-label": "Colour " + (i + 1), "aria-pressed": String(l.colorNo === i + 1), "data-key": k + ":c" + (i + 1), onclick: () => setBadge(kind, id, { color: i + 1 }) })));
-      const own = el("input", { type: "color", "aria-label": "An own colour for " + label, "data-key": k + ":own", value: /^#/.test(l.color) ? l.color : "#5b8def", onchange: (e) => setBadge(kind, id, { color: e.target.value }) });
-      const letters = el("input", { type: "text", class: "t", maxlength: "3", "aria-label": "Letters of the badge of " + label, "data-key": k + ":t", placeholder: Badges.monogram(label), value: l.chosen && l.text !== Badges.monogram(label) ? l.text : "", onchange: (e) => setBadge(kind, id, { text: e.target.value }) });
-      const file = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif,image/svg+xml", "aria-label": "A picture for " + label, "data-key": k + ":pic", onchange: async (e) => {
-        const f = e.target.files && e.target.files[0];
-        if (!f) return;
-        const r = await Badges.pictureFrom(f);
-        if (!r.ok) { st.msg = { kind: "bad", text: label + ": " + r.error }; host.render(); return; }
-        setBadge(kind, id, { picture: r.picture });
-      } });
-      return el("div", { class: "badge-ed", "data-k": k },
-        badge(kind, id, label, 36),
-        el("div", {}, el("div", { class: "be-name", text: label }), sub ? el("div", { class: "sub", text: sub }) : null),
-        el("div", { class: "be-tools" },
-          el("label", { class: "pick" }, el("span", { class: "sub", text: "Letters " }), letters),
-          swatches, el("label", { class: "pick" }, el("span", { class: "sub", text: "Own colour " }), own),
-          el("label", { class: "pick" }, el("span", { class: "sub", text: "Picture " }), file),
-          l.picture ? btn("Remove the picture", () => setBadge(kind, id, { picture: "" }), "small quiet", k + ":nopic") : null,
-          l.chosen ? btn("Back to the default", () => setBadge(kind, id, null), "small quiet", k + ":reset") : null));
-    }
-    function badgesCard() {
-      if (typeof Badges === "undefined") return null;
-      const b = balancesOf();
-      const places = host.places ? host.places() : null;
-      const rows = [];
-      for (const a of b.accounts) rows.push(badgeRow("bank", a.id, a.name, "bank account · " + a.cur));
-      if (places) for (const br of places.brokers) {
-        rows.push(badgeRow("broker", br.broker, br.broker, "broker · " + plural(br.accounts.length, "account")));
-        for (const a of br.accounts) if (br.accounts.length > 1 || a.name.toUpperCase() !== br.broker) rows.push(badgeRow("account", a.name, a.name, "account at " + br.broker));
-      }
-      if (!rows.length) return null;
-      return fcard({ key: "nw-badges", title: "Badges", sub: "a mark for each account and broker · kept in this browser" }, () => [
-        note("Each bank account, broker and account gets a badge: two letters on a colour, shown in the lists of this tab and of Performance. Choose other letters, a colour, or a picture of your own (for example your bank's logo saved from its website: PNG, JPEG or SVG up to 200 KB; the page keeps a small copy). Badges are only a look: they are kept in this browser and are not part of your backup files.", "nw-badges-note"),
-        el("div", { "data-k": "nw-badges-list" }, rows),
-      ]);
+    /** The block of the Dashboard (54.5): the figures and the chart of this tab, or what is missing. */
+    function dash() {
+      const v = figures();
+      if (!v.nw.rows.length || !v.nw.latest) return "Nothing to add up yet: it needs your investments, your poker balances or the bank balances you type on Cash flow, Net worth.";
+      return [gapsBanner(v), tiles(v), chartCard(v)];
     }
 
     function render(root) {
@@ -42595,10 +42786,10 @@ const NetWorthUI = (function () {
         controls(v), gapsBanner(v), tiles(v), afterTax(v)));
       if (!v.nw.rows.length) root.appendChild(fcard({ key: "nw-empty", title: "Nothing to add up yet", sub: null }, note("Net worth adds up your investments (Investments, with prices), your poker site balances (Poker) and the bank balances you type in below. None of them has a month that is over yet.", "nw-empty-note")));
       const add = (...cs) => { for (const c of cs) if (c) root.appendChild(c); };
-      add(chartCard(v), runwayCard(v), tableCard(v), accountsCard(v), badgesCard(), methodCard());
+      add(chartCard(v), runwayCard(v), tableCard(v), accountsCard(v), methodCard());
     }
 
-    return { render, figures, state: st };
+    return { render, dash, figures, state: st };
   }
 
   return { create };
@@ -43603,7 +43794,16 @@ const CashUI = (function () {
       if (st.tab === "details") add(v.p.n ? investCard(v) : null, coverCard(v));
     }
 
-    return { render, state: st, figures, goTab };
+    /** The block "Money in and out" of the Dashboard (54.5), for the period chosen on Cash flow. */
+    function dashFlow() {
+      if (!model().months.length) return "Nothing yet: it is made from your Spending book, your Poker book and the money put into your investments.";
+      const v = figures();
+      if (!v.p.n) return "No months in the period chosen on Cash flow.";
+      const span = v.p.n === 1 ? monthLong(v.p.from) : monthName(v.p.from) + " to " + monthName(v.p.to);
+      return [el("p", { class: "note", text: span + " · " + v.cur + " · the period chosen on Cash flow" }), missingBanners(v), tilesTop(v), inOutCard(v)];
+    }
+
+    return { render, state: st, figures, goTab, dashFlow, dashNetWorth: () => nwUI.dash() };
   }
 
   return { create };
@@ -44015,6 +44215,106 @@ const PackUI = (function () {
   return { create };
 })();
 
+/* ---- src/app/ui-dashboard.js ---- */
+/*
+ * The Dashboard (browser only; architecture 54.5): blocks made of what the four parts already draw, which he can hide, reorder and set to
+ * one, two or three columns wide. This file lays them out and edits the layout (DashLayout); it computes no figure and writes no book.
+ *
+ * host: { mode(), store: { get(), set(text) }, render(),
+ *         blocks: { <id>: { title, from, build(), open() } } }   build() returns a list of elements, or a text saying what is missing.
+ */
+const DashUI = (function () {
+  "use strict";
+
+  const { el } = Dom;
+  const btn = (text, onclick, cls, key, label, disabled) => el("button", { type: "button", class: "btn " + (cls || ""), onclick, "data-key": key, "aria-label": label || false, disabled: !!disabled, text });
+  const note = (text, k) => el("p", { class: "note", "data-k": k || false, text });
+
+  function create(host) {
+    const st = { arrange: false };
+    let layout = null;
+    const current = () => {
+      if (layout) return layout;
+      let text = "";
+      try {
+        text = host.store.get();
+      } catch (e) {
+        text = "";
+      }
+      layout = DashLayout.read(text);
+      return layout;
+    };
+    function change(next) {
+      layout = next;
+      try {
+        host.store.set(DashLayout.write(next));
+      } catch (e) {
+        /* the layout then holds for this visit only */
+      }
+      host.render();
+    }
+
+    function body(id, spec) {
+      let made;
+      try {
+        made = spec.build();
+      } catch (e) {
+        return [note("This block could not be drawn (" + (e && e.message ? e.message : String(e)) + "). Open its part to see the figures.", "dash-failed:" + id)];
+      }
+      if (typeof made === "string") return [note(made, "dash-missing:" + id)];
+      const nodes = made.filter(Boolean);
+      // a table that stands open under its chart in the part is folded away here, so that a block stays short (it is still one press away)
+      nodes.forEach((node, i) => {
+        if (!node.querySelectorAll || node.querySelector(".view-switch")) return; // a card with its own Chart and Table switch stays as it is
+        Array.from(node.querySelectorAll(":scope > .tbl-wrap")).forEach((t, k) => {
+          const fold = el("details", { class: "pick dash-table", "data-k": "dash-table:" + id + ":" + i + ":" + k }, el("summary", { "data-key": "dash-table:" + id + ":" + i + ":" + k, text: "The figures" }));
+          t.replaceWith(fold);
+          fold.appendChild(t);
+        });
+      });
+      return nodes.length ? nodes : [note("Nothing to show here yet.", "dash-missing:" + id)];
+    }
+
+    function tools(b, spec, i, n) {
+      return el("div", { class: "dash-tools", "data-k": "dash-tools:" + b.id },
+        btn("↑ Earlier", () => change(DashLayout.move(current(), b.id, -1)), "small", "dash-up:" + b.id, "Move " + spec.title + " earlier", i === 0),
+        btn("↓ Later", () => change(DashLayout.move(current(), b.id, 1)), "small", "dash-down:" + b.id, "Move " + spec.title + " later", i === n - 1),
+        el("div", { class: "dash-width", role: "group", "aria-label": "Columns wide: " + spec.title },
+          el("span", { class: "sub", text: "Width" }),
+          DashLayout.WIDTHS.map((w) => el("button", { type: "button", class: "btn small", "aria-pressed": String(b.w === w), "aria-label": spec.title + ": " + w + (w === 1 ? " column" : " columns"), "data-key": "dash-w" + w + ":" + b.id, onclick: () => change(DashLayout.setWidth(current(), b.id, w)), text: String(w) }))),
+        btn("Hide", () => change(DashLayout.setHidden(current(), b.id, true)), "small quiet", "dash-hide:" + b.id, "Hide " + spec.title));
+    }
+
+    function render(root) {
+      const all = current().filter((b) => host.blocks[b.id]);
+      const shown = all.filter((b) => !b.hidden);
+      const hidden = all.filter((b) => b.hidden);
+      root.appendChild(el("div", { class: "dash-bar", "data-k": "dash-bar" },
+        el("h2", { text: "Dashboard" }),
+        hidden.length && !st.arrange ? el("span", { class: "sub", "data-k": "dash-hidden-count", text: hidden.length + (hidden.length === 1 ? " block hidden" : " blocks hidden") }) : null,
+        btn(st.arrange ? "Done" : "Arrange", () => { st.arrange = !st.arrange; host.render(); }, st.arrange ? "small primary" : "small", "dash-arrange")));
+      if (st.arrange) {
+        root.appendChild(el("div", { class: "card", "data-k": "dash-arrange-card" },
+          note("Move, widen or hide each block below. On a phone every block is one column wide. The layout is kept in this browser only."),
+          hidden.length ? el("div", { class: "btn-row", "data-k": "dash-hidden" }, el("span", { class: "sub", text: "Hidden:" }), hidden.map((b) => btn("Show " + host.blocks[b.id].title, () => change(DashLayout.setHidden(current(), b.id, false)), "small", "dash-show:" + b.id))) : null,
+          el("div", { class: "btn-row" }, btn("Reset layout", () => change(DashLayout.defaults()), "small quiet", "dash-reset", null, DashLayout.isDefault(current())))));
+      }
+      root.appendChild(el("div", { class: "dash-grid", "data-k": "dash-grid" }, shown.map((b, i) => {
+        const spec = host.blocks[b.id];
+        return el("section", { class: "card dash-card w" + b.w, "data-k": "dash:" + b.id, "aria-label": spec.title },
+          el("div", { class: "dash-head" }, el("h2", { text: spec.title }), btn("Open " + spec.from, () => spec.open(), "small quiet", "dash-open:" + b.id)),
+          st.arrange ? tools(b, spec, i, shown.length) : null,
+          el("div", { class: "dash-body" }, body(b.id, spec)));
+      })));
+      if (!shown.length) root.appendChild(note("Every block is hidden. Press Arrange to show them again.", "dash-none"));
+    }
+
+    return { render, state: st };
+  }
+
+  return { create };
+})();
+
 /* ---- src/app/ui.js ---- */
 /*
  * Screens of the tracker (browser only).
@@ -44042,7 +44342,7 @@ const PackUI = (function () {
   const PREF_KEY = "austria-tax-tracker.ui.v1";
   const BACKUP_KEY = "austria-tax-tracker.backup.v1";
   const ui = { tab: "overview", year: null, source: "selection", table: {}, mode: "mine", provisional: false, notOpen: false, diagOpen: null, loaded: false, fresh: false, dirty: false, saving: false, lastSave: null, loadProblems: [], lastKey: "", fatal: "" };
-  ui.area = "invest"; // the part of the page that is open: Investments (the tabs below), Spending, Poker or Cash flow (architecture 38.2)
+  ui.area = "dash"; // the part of the page that is open: the Dashboard it always starts on (54.5), Investments (the tabs below), Spending, Poker or Cash flow (38.2)
 
   let doc = Store.emptyDoc();
   let conv = null; // Convert result (my data only)
@@ -44118,7 +44418,7 @@ const PackUI = (function () {
   // The Spending book (architecture 38): a book of its own, with its own key and its own backup file. The tax engine and the performance module never see it;
   // it only reads the ECB rate files of this document, and never writes into it.
   const spendPersist = Persist.create({ env: window, navigator: window.navigator, key: "spend" });
-  const AREAS = [["invest", "Investments"], ["spend", "Spending"], ["poker", "Poker"], ["cash", "Cash flow"]];
+  const AREAS = [["dash", "Dashboard"], ["invest", "Investments"], ["spend", "Spending"], ["poker", "Poker"], ["cash", "Cash flow"]];
   const spend = { book: SpendBook.empty(), loaded: false, problem: null, lastSave: null, demoBook: null, fx: null, fxLf: null, fxDemo: null, lf: null, lfFiles: null };
   const pokerPersist = Persist.create({ env: window, navigator: window.navigator, key: "poker" }); // the Poker book (architecture 40.4), apart from every other book
   const poker = { book: PokerBook.empty(), loaded: false, problem: null, lastSave: null, demoBook: null, rateChoice: null };
@@ -44205,14 +44505,13 @@ const PackUI = (function () {
       const p = JSON.parse(localStorage.getItem(PREF_KEY) || "null");
       if (p && TABS.some((t) => t[0] === p.tab)) ui.tab = p.tab;
       if (p && typeof p.year === "string" && /^\d{4}$/.test(p.year)) ui.year = p.year;
-      if (p && AREAS.some((a) => a[0] === p.area)) ui.area = p.area;
     } catch (e) {
       /* storage can be blocked; the page works without it */
     }
   }
   function savePrefs() {
     try {
-      localStorage.setItem(PREF_KEY, JSON.stringify({ tab: ui.tab, year: ui.year, area: ui.area }));
+      localStorage.setItem(PREF_KEY, JSON.stringify({ tab: ui.tab, year: ui.year }));
     } catch (e) {
       /* ignore */
     }
@@ -45304,6 +45603,20 @@ const PackUI = (function () {
       listItem("warn", "Nothing here is tax advice or a filing. Check every year with your Steuerberater before you file."))));
   }
 
+  /** The badges of the brokers and accounts (architecture 53.9, 54.2), or null before there is any. Those of the bank accounts are on Net worth. */
+  function brokerBadgesCard() {
+    const places = conv && conv.tables ? PerfInput.placesOf(conv) : null;
+    if (!places || !places.brokers.length) return null;
+    const items = [];
+    for (const br of places.brokers) {
+      items.push({ kind: "broker", id: br.broker, label: br.broker, sub: "broker · " + br.accounts.length + (br.accounts.length === 1 ? " account" : " accounts") });
+      for (const a of br.accounts) if (br.accounts.length > 1 || a.name.toUpperCase() !== br.broker) items.push({ kind: "account", id: a.name, label: a.name, sub: "account at " + br.broker });
+    }
+    const editor = BadgesUI.editor({ key: "data-badges-fold", summary: "Badges of your brokers and accounts", items, render: () => render() });
+    if (!editor) return null;
+    return el("section", { class: "card", "data-k": "data-badges" }, el("div", { class: "card-head" }, el("h2", { text: "Badges" }), el("span", { class: "sub", text: "a mark in the lists of Performance" })), editor);
+  }
+
   function renderData(root) {
     if (ui.mode === "demo") {
       add(root, demoBanner());
@@ -45312,6 +45625,7 @@ const PackUI = (function () {
       if (ui.loadProblems && ui.loadProblems.length) root.appendChild(el("div", { class: "banner" }, el("strong", { text: "Something in the saved data was not usable" }), el("ul", { class: "list" }, ui.loadProblems.map((t) => listItem("warn", t)))));
       root.appendChild(allCard());
       if (conv) dataUI.render(root);
+      add(root, brokerBadgesCard());
     }
     aboutCards(root);
   }
@@ -45553,8 +45867,6 @@ const PackUI = (function () {
       return r && !r.error && r.all && r.all.res ? r.all.res : null;
     },
     brokerCash: (months) => (ui.mode === "demo" ? null : perfUI && perfUI.cashMonthly ? perfUI.cashMonthly(months) : null),
-    // the brokers and accounts of the investments, for their badges (architecture 53.9)
-    places: () => (ui.mode === "demo" || !conv || !conv.tables ? null : PerfInput.placesOf(conv)),
     goInvest: (t) => goTab(t),
     groups: { data: () => (ui.mode === "demo" ? groups.demo || (groups.demo = InflGroups.demo("2026-10")) : groups.stored.data), state: () => groups, ensure: () => (ui.mode === "demo" ? null : groupsEnsure()) },
     moveDay: () => (doc && doc.settings && doc.settings.relocationDate) || "",
@@ -45579,6 +45891,60 @@ const PackUI = (function () {
     },
   });
 
+  // ---------------------------------------------------------------- the Dashboard (architecture 54.5): blocks made of what the parts draw
+
+  /** Why the investments cannot be shown in a block, or "" when they can: the same gates as the Investments tabs. */
+  function dashBlocked() {
+    if (ui.mode === "demo") return "";
+    if (ui.fatal || !conv) return "The investments could not be calculated. Open Investments to see why.";
+    if (!conv.usable) return Store.hasTransactions(doc) ? "Your transaction file cannot be used yet. Investments, Data tab says why." : "No transactions yet: load them on Investments, Data tab.";
+    return "";
+  }
+  function dashPerf(part) {
+    if (ui.mode === "demo") return "The demo has no market prices, so it has no performance. On “My data” this block fills from your own transactions.";
+    return dashBlocked() || perfUI.dash(part);
+  }
+  /** This year's tax as filed, read from the result the Tax tab shows; never final-looking while inputs are missing. */
+  function dashTax() {
+    const why = dashBlocked();
+    if (why) return why;
+    if (ui.mode === "mine" && !conv.ok && !ui.provisional) return "Your numbers are not complete yet, so no tax figure is shown. The Data tab of Investments lists what is missing.";
+    if (!R || !R.filed || !R.filed.ok) return "The filed position could not be calculated. The Tax tab says why.";
+    const v = R.filed;
+    const y = thisYear();
+    const yr = v.summary.years[y];
+    const row = v.byYear ? v.byYear[y] : null;
+    if (!yr || !row) return "Nothing taxable in " + y + " so far.";
+    const st = statusOf(yr);
+    const due = M.dueText(yr);
+    const paid = M.taxPaid(v.summary, R.years, (x) => regularUI.inputsOf(x)).byYear[y];
+    return [
+      ui.mode === "mine" && !conv.ok ? provisionalBanner() : null,
+      el("div", { "data-k": "dash-tax-status" }, chip(st.text, st.kind), " ", yr.provisional ? chip("a transfer has no treatment yet", "warn") : null),
+      yr.reasons.length ? el("ul", { class: "list" }, yr.reasons.map((t) => listItem("warn", t))) : null,
+      el("div", { class: "kpis", "data-k": "dash-tax-kpis" },
+        kpi("KESt to pay with the return, estimate", due.exact ? fm(due.low) : fm(due.low) + " to " + fm(due.high), "tax year " + y + " as filed"),
+        kpi("Realized result " + y, fm(row.realizedNetEur), "gains minus losses from sales"),
+        paid ? kpi("Tax paid " + y + " so far", fm(paid.totalEur), M.paidYearLines(paid)) : null),
+      notIncludedStrip(),
+    ];
+  }
+  const dashUI = DashUI.create({
+    mode: () => ui.mode,
+    store: { get: () => (foldStorage && foldStorage.getItem("att-dash-v1")) || "", set: (t) => { if (foldStorage) foldStorage.setItem("att-dash-v1", String(t)); } },
+    render: () => render(),
+    blocks: {
+      invest: { title: "Investments", from: "Performance", build: () => dashPerf("figures"), open: () => goTab("performance") },
+      value: { title: "Value and money put in", from: "Performance", build: () => dashPerf("chart"), open: () => goTab("performance") },
+      tax: { title: "Tax this year", from: "Tax", build: () => dashTax(), open: () => { ui.year = thisYear(); goTab("tax"); } },
+      networth: { title: "Net worth", from: "Net worth", build: () => cashUI.dashNetWorth(), open: () => { cashUI.goTab("networth"); goArea("cash"); } },
+      flow: { title: "Money in and out", from: "Cash flow", build: () => cashUI.dashFlow(), open: () => { cashUI.goTab("overview"); goArea("cash"); } },
+      spendMonths: { title: "Spending by month", from: "Spending", build: () => spendUI.dash("months"), open: () => { spendUI.goTab("overview"); goArea("spend"); } },
+      spendCats: { title: "Where the money goes", from: "Spending", build: () => spendUI.dash("categories"), open: () => { spendUI.goTab("overview"); goArea("spend"); } },
+      poker: { title: "Poker running total", from: "Poker", build: () => pokerUI.dash(), open: () => { pokerUI.goTab("overview"); goArea("poker"); } },
+    },
+  });
+
   /** A part that has no screen of its own yet (none since Cash flow was built, architecture 41). */
   function renderLater(root) {
     if (ui.area === "poker")
@@ -45589,6 +45955,7 @@ const PackUI = (function () {
 
   /** The icon of a part in the floating bar: a few strokes drawn here (nothing is loaded; architecture 41.7). */
   const AREA_ICONS = {
+    dash: ["M4 4h7v7H4z", "M13 4h7v4h-7z", "M13 11h7v9h-7z", "M4 14h7v6H4z"],
     invest: ["M3 17l5.5-5.5 4 4L20 8", "M14.5 8H20v5.5"],
     spend: ["M3.5 7.5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z", "M3.5 10h17", "M15.5 14.5h2"],
     poker: ["M7 3.5h10a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z", "M12 8.5l2.6 3.5-2.6 3.5-2.6-3.5z"],
@@ -45610,7 +45977,7 @@ const PackUI = (function () {
   function paintAreas() {
     const bar = $("#areas");
     if (!bar) return;
-    // the same four buttons twice: the row at the top of the page (first in the page, in its flow) and the floating bar (architecture 46.4)
+    // the same five buttons twice: the row at the top of the page (first in the page, in its flow) and the floating bar (architecture 46.4)
     for (const host of [$("#areas-top"), bar]) {
       if (!host) continue;
       Dom.paint(host, (tmp) => {
@@ -45920,11 +46287,12 @@ const PackUI = (function () {
       });
     }
     const lede = $("#lede");
-    if (lede && ui.area !== "invest") lede.textContent = (ui.area === "spend" ? "Where the household's money goes, from your Spendee wallets: kept apart from your investments and your tax figures." : ui.area === "poker" ? "Your poker results from your two workbooks: kept apart from your investments, your spending and your tax figures." : "Where the money came from and where it went: read from Spending, Poker and your investments, never stored.") + (ui.mode === "demo" ? " This is invented demo data." : "");
+    if (lede && ui.area === "dash") lede.textContent = "What matters from all four parts, in blocks you can arrange." + (ui.mode === "demo" ? " This is invented demo data." : "");
+    else if (lede && ui.area !== "invest") lede.textContent = (ui.area === "spend" ? "Where the household's money goes, from your Spendee wallets: kept apart from your investments and your tax figures." : ui.area === "poker" ? "Your poker results from your two workbooks: kept apart from your investments, your spending and your tax figures." : "Where the money came from and where it went: read from Spending, Poker and your investments, never stored.") + (ui.mode === "demo" ? " This is invented demo data." : "");
     else if (lede) lede.textContent = "Moving-average cost in euro, KESt per year, and what changes under each reading of the rules." + (ui.mode === "demo" ? " This is invented demo data." : "");
     const status = $("#status");
     if (status) {
-      const s = ui.area === "spend" ? spendSaveText() : ui.area === "poker" ? pokerSaveText() : ui.area === "cash" ? (cashUI.state.tab === "networth" ? spendSaveText() : { kind: "neutral", text: "Reads the other parts · nothing is saved here" }) : saveText();
+      const s = ui.area === "dash" ? { kind: "neutral", text: "Reads the other parts · nothing is saved here" } : ui.area === "spend" ? spendSaveText() : ui.area === "poker" ? pokerSaveText() : ui.area === "cash" ? (cashUI.state.tab === "networth" ? spendSaveText() : { kind: "neutral", text: "Reads the other parts · nothing is saved here" }) : saveText();
       Dom.paint(status, (tmp) => {
         tmp.appendChild(el("span", { class: "chip " + s.kind, "data-k": "save", text: s.text }));
         if (ui.mode !== "demo") tmp.appendChild(btn("Back up everything", () => makeAll(), "small quiet", "allb-make-top"));
@@ -45943,6 +46311,11 @@ const PackUI = (function () {
 
   function buildView(root) {
     allBanner(root);
+    if (ui.area === "dash") {
+      if (ui.mode === "mine" && (!spend.loaded || !poker.loaded || !ui.loaded)) return root.appendChild(card("Loading your dashboard …", null, el("p", { class: "note", text: "Reading what this browser has saved." })));
+      if (ui.mode === "mine" && ui.fatal) root.appendChild(card("Something went wrong", null, el("p", { class: "note", text: ui.fatal })));
+      return dashUI.render(root);
+    }
     if (ui.area === "spend") {
       if (ui.mode === "mine" && !spend.loaded) return root.appendChild(card("Loading your spending …", null, el("p", { class: "note", text: "Reading what this browser has saved." })));
       if (ui.mode === "mine" && spend.problem) root.appendChild(card("The Spending book could not be read", null, el("ul", { class: "list" }, listItem("bad", spend.problem)), el("p", { class: "note", text: "Nothing was changed. Restore the Spending book from its backup file below, or delete it there and import your Spendee files again." })));
