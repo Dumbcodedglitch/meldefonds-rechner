@@ -883,14 +883,38 @@ input.invalid, select.invalid { border-color: var(--bad) !important; box-shadow:
 .sw { width: 22px; height: 22px; border-radius: 6px; border: 0; padding: 0; cursor: pointer; background: var(--bd); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
 .sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--fg), inset 0 0 0 1px rgba(0, 0, 0, 0.3); }
 .pick-row .badge { margin-right: 2px; }
-/* the Dashboard (54.5): one column on a phone, two from 700 px, three from 980 px */
-.dash-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* the Dashboard (54.5, 56.3): one column on a phone, two from 700 px, three from 980 px; once measured ("packed") every block spans
+   the 8 px rows of its own height and a later block moves up into a hole (dense), so no gaps are left; dragged by its grip */
+.dash-bar { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
 .dash-bar .btn { margin-left: auto; }
+.dash-hint { font-size: 12px; }
+@media (max-width: 699px) { .dash-hint { display: none; } }
 .dash-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.dash-grid.packed { row-gap: 0; column-gap: 16px; grid-auto-rows: 8px; grid-auto-flow: row dense; }
 @media (min-width: 700px) { .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dash-card.w2, .dash-card.w3 { grid-column: span 2; } }
 @media (min-width: 980px) { .dash-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dash-card.w3 { grid-column: span 3; } }
-.dash-card { min-width: 0; }
-.dash-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.dash-card { min-width: 0; align-self: start; gap: 10px; padding: 14px 14px 16px; position: relative; transition: box-shadow 0.15s, outline-color 0.15s; }
+@media (min-width: 640px) { .dash-card { padding: 14px 16px 18px; } }
+.dash-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dash-head h2 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); overflow-wrap: anywhere; }
+.dash-grip { flex: 0 0 auto; width: 32px; height: 32px; margin: -6px 0 -6px -8px; display: inline-grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dash-grip:hover, .dash-grip:focus-visible { color: var(--fg); background: var(--surface-2); }
+.dash-grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dash-open { flex: 0 0 auto; border: 0; background: none; padding: 4px 2px; color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.dash-open:hover { text-decoration: underline; }
+body.dash-dragging, body.dash-dragging * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
+.dash-card.dragging { z-index: 20; opacity: 0.92; box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.95), 0 0 0 2px var(--accent); transition: none; }
+.dash-card.drop-before::before, .dash-card.drop-after::after { content: ""; position: absolute; top: 6px; bottom: 6px; width: 4px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+.dash-card.drop-before::before { left: -11px; }
+.dash-card.drop-after::after { right: -11px; }
+@media (max-width: 699px) {
+  .dash-card.drop-before::before, .dash-card.drop-after::after { left: 8px; right: 8px; width: auto; height: 4px; top: auto; bottom: auto; }
+  .dash-card.drop-before::before { top: -11px; }
+  .dash-card.drop-after::after { bottom: -11px; }
+}
+/* a narrow block: the big figures a little smaller, so that a figure never breaks in the middle (container query on the block) */
+.dash-card { container-type: inline-size; }
+@container (max-width: 440px) { .dash-body .kpi .value { font-size: 20px; overflow-wrap: normal; } .dash-body .kpi .value.small-value { font-size: 16px; } }
 .dash-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border: 1px dashed var(--line); border-radius: 10px; }
 .dash-width { display: inline-flex; align-items: center; gap: 4px; }
 .dash-width .btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -1050,6 +1074,46 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   .sub.block { display: block; font-weight: 400; }
   .nw-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .nw-edit input[type=text] { min-width: 0; max-width: 100%; }
+/* statement links (architecture 56.5) */
+.pk-links { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; align-items: start; cursor: pointer; font-weight: 600; }
+.pk-links input { width: 20px; height: 20px; margin: 0; }
+.pk-links .sub { grid-column: 2; font-weight: 400; }
+.stmt { display: grid; gap: 6px; min-width: 0; }
+.stmt-h { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: 0.03em; }
+.stmt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.stmt-input { flex: 1 1 220px; min-width: 0; max-width: 100%; box-sizing: border-box; background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 40px; font: inherit; font-size: 14px; }
+.stmt-link { color: var(--accent); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.stmt-link:hover, .stmt-link:focus-visible { text-decoration: underline; }
+.stmt-msg { font-size: 13px; }
+.stmt-msg.ok { color: var(--ok); }
+.stmt-msg.bad { color: var(--warn); }
+.stmt-box { display: grid; gap: 6px; padding: 10px 12px 12px; border-top: 1px dashed var(--line); }
+.stmt-orphan { display: grid; gap: 6px; }
+/* For my family (architecture 56.4): the form, the bar, and the white paper (the paper rules of the year in review, class "yr") */
+.fam-fold { border-top: 1px solid var(--line); padding-top: 8px; }
+.fam-fold > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.fam-fold-body { display: grid; gap: 12px; padding: 8px 0 4px; min-width: 0; }
+.fam-field textarea { font-family: var(--font-body); font-size: 14px; }
+.fam-hint { font-size: 12px; color: var(--muted); }
+.fam-places { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.fam-place { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); min-width: 0; }
+.fam-place-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; min-width: 0; }
+.fam-place-head strong { overflow-wrap: anywhere; }
+.fam-place textarea, .fam-place input { width: 100%; max-width: 100%; box-sizing: border-box; background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px; }
+.fam-row { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; min-width: 0; }
+.fam-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.fam-bar .btn { width: auto; }
+.fam-tick { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.fam-tick input { width: 20px; height: 20px; }
+.yr.fam-paper h1 { margin-bottom: 2px; }
+.yr.fam-paper .meta { margin-top: 0; color: #444; }
+.yr.fam-paper .fam-p { margin: 4px 0; }
+.yr.fam-paper .fam-list { list-style: none; margin: 6px 0 0; padding: 0; }
+.yr.fam-paper .fam-list li { padding: 7px 0 8px; border-bottom: 1px solid #ddd; break-inside: avoid; }
+.yr.fam-paper .fam-list li:last-child { border-bottom: 0; }
+.yr.fam-paper .fam-sub { color: #555; }
+.yr.fam-paper .fam-amount { font-weight: 700; margin-top: 2px; }
+.yr.fam-paper .fam-note { margin-top: 2px; white-space: pre-wrap; }
 /* "Buy without selling" (architecture 55.5): below target amber, above target blue, on target green; red is never used (a loss only) */
 .rb-groups { display: grid; gap: 12px; }
 .list li.rb-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
@@ -18242,6 +18306,503 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   return { VERSION, KIND, FORMAT, OUT, MAX_GROUPS, empty, normalize, cleanName, cleanTarget, sum, complete, addGroup, renameGroup, setTarget, removeGroup, moveGroup, setMember, count, toBackup, fromBackup, demo };
 });
 
+/* ---- src/app/family.js ---- */
+/*
+ * Family: the book of the page "For my family" (architecture 56.4). A book of its own (key "family"), with its own backup text inside "Back up
+ * everything". It holds only what he types: a note per place, other things, people to contact, a few texts, and the day it was last printed.
+ * The tax never reads it. Passwords are never asked for: the page asks only WHERE they are kept.
+ *
+ *   { kind: KIND, format: FORMAT,
+ *     notes:  { <place key>: text }        place keys: "acct:<broker>" (a broker of the Investments file), "bank:<id>" (a bank account of the
+ *                                           Spending book), "site:<name>" (a poker site)
+ *     extra:  [{ id, what, where }]         other things he owns or owes (a car, a pension, a safe deposit box)
+ *     people: [{ id, role, name, reach }]   whom to call
+ *     text:   { start, backups, statements, passwords, wishes }
+ *     printed: "YYYY-MM-DD" | "" }
+ *
+ * paper(input) makes the blocks of the printed page from the book and the places the page lists (amounts only when input.amounts is true).
+ * Pure functions, no browser APIs, no clock (the page passes the day). Every change returns a NEW book (or { ok: false, error }).
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.Family = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const VERSION = "family-0.1.0";
+  const KIND = "austria-tracker-family";
+  const FORMAT = 1;
+  const BOOK = "family";
+  const BACKUP_KIND = "austria-tracker-backup";
+  const MAX_TEXT = 2000;
+  const MAX_SHORT = 120;
+  const MAX_EXTRA = 40;
+  const MAX_PEOPLE = 20;
+  const MAX_NOTES = 300;
+  const TEXTS = ["start", "backups", "statements", "passwords", "wishes"];
+  const DUE_DAYS = 365;
+
+  const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const isIso = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + "T00:00:00Z"));
+  const isKey = (k) => typeof k === "string" && /^(acct|bank|site):\S/.test(k) && k.length <= 90;
+  const isId = (s) => typeof s === "string" && /^[ep][1-9][0-9]{0,3}$/.test(s);
+
+  function empty() {
+    return { kind: KIND, format: FORMAT, notes: {}, extra: [], people: [], text: { start: "", backups: "", statements: "", passwords: "", wishes: "" }, printed: "" };
+  }
+
+  /** A typed text → the clean text (control characters other than line breaks dropped, spaces at the ends trimmed), or null when too long. */
+  function cleanText(raw, max) {
+    const t = String(raw === undefined || raw === null ? "" : raw)
+      .replace(/\r\n?/g, "\n")
+      .replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, "")
+      .replace(/[ \t]+\n/g, "\n")
+      .trim();
+    return t.length > (max || MAX_TEXT) ? null : t;
+  }
+  const tooLong = (max) => "At most " + max + " characters.";
+
+  /** { ok, book } or { ok: false, error }. null/undefined is an empty book. */
+  function normalize(p) {
+    if (p === null || p === undefined) return { ok: true, book: empty() };
+    if (!isObj(p) || p.kind !== KIND) return { ok: false, error: "This is not the family book of this tracker." };
+    if (typeof p.format !== "number" || p.format > FORMAT) return { ok: false, error: "The family book was made by a newer version of the tracker. Open the newer version of the page." };
+    if (p.format < 1 || !isObj(p.notes) || !Array.isArray(p.extra) || !Array.isArray(p.people) || !isObj(p.text)) return { ok: false, error: "The family book is damaged." };
+    const bad = { ok: false, error: "The family book is damaged." };
+    const out = empty();
+    const keys = Object.keys(p.notes);
+    if (keys.length > MAX_NOTES || p.extra.length > MAX_EXTRA || p.people.length > MAX_PEOPLE) return bad;
+    for (const k of keys.sort()) {
+      const t = cleanText(p.notes[k]);
+      if (!isKey(k) || t === null) return bad;
+      if (t) out.notes[k] = t;
+    }
+    const ids = new Set();
+    for (const x of p.extra) {
+      const what = isObj(x) ? cleanText(x.what, MAX_SHORT) : null;
+      const where = isObj(x) ? cleanText(x.where) : null;
+      if (!isObj(x) || !isId(x.id) || x.id[0] !== "e" || ids.has(x.id) || what === null || !what || where === null) return bad;
+      ids.add(x.id);
+      out.extra.push({ id: x.id, what, where });
+    }
+    for (const x of p.people) {
+      const role = isObj(x) ? cleanText(x.role, MAX_SHORT) : null;
+      const name = isObj(x) ? cleanText(x.name, MAX_SHORT) : null;
+      const reach = isObj(x) ? cleanText(x.reach, 400) : null;
+      if (!isObj(x) || !isId(x.id) || x.id[0] !== "p" || ids.has(x.id) || role === null || name === null || reach === null || !(role || name)) return bad;
+      ids.add(x.id);
+      out.people.push({ id: x.id, role, name, reach });
+    }
+    for (const f of TEXTS) {
+      const t = cleanText(p.text[f] === undefined ? "" : p.text[f]);
+      if (t === null) return bad;
+      out.text[f] = t;
+    }
+    if (p.printed !== undefined && p.printed !== "" && !isIso(p.printed)) return bad;
+    out.printed = p.printed || "";
+    return { ok: true, book: out };
+  }
+
+  function setNote(book, key, text) {
+    if (!isKey(key)) return { ok: false, error: "That place has no key." };
+    const t = cleanText(text);
+    if (t === null) return { ok: false, error: tooLong(MAX_TEXT) };
+    const b = clone(book);
+    if (t) {
+      if (b.notes[key] === undefined && Object.keys(b.notes).length >= MAX_NOTES) return { ok: false, error: "Too many notes." };
+      b.notes[key] = t;
+    } else delete b.notes[key];
+    return { ok: true, book: b };
+  }
+
+  function setText(book, field, text) {
+    if (TEXTS.indexOf(field) < 0) return { ok: false, error: "Unknown text." };
+    const t = cleanText(text);
+    if (t === null) return { ok: false, error: tooLong(MAX_TEXT) };
+    const b = clone(book);
+    b.text[field] = t;
+    return { ok: true, book: b };
+  }
+
+  function nextId(book, letter) {
+    const used = new Set(book.extra.map((x) => x.id).concat(book.people.map((x) => x.id)));
+    for (let i = 1; i < 10000; i++) if (!used.has(letter + i)) return letter + i;
+    return null;
+  }
+
+  /** Adds (id omitted) or changes (id given) another thing he owns or owes. */
+  function putExtra(book, id, what, where) {
+    const w = cleanText(what, MAX_SHORT);
+    const wh = cleanText(where);
+    if (w === null || !w) return { ok: false, error: "Say what it is (up to " + MAX_SHORT + " characters)." };
+    if (wh === null) return { ok: false, error: tooLong(MAX_TEXT) };
+    const b = clone(book);
+    if (id) {
+      const x = b.extra.find((e) => e.id === id);
+      if (!x) return { ok: false, error: "That line is gone." };
+      x.what = w;
+      x.where = wh;
+      return { ok: true, book: b, id };
+    }
+    if (b.extra.length >= MAX_EXTRA) return { ok: false, error: "At most " + MAX_EXTRA + " lines." };
+    const nid = nextId(b, "e");
+    b.extra.push({ id: nid, what: w, where: wh });
+    return { ok: true, book: b, id: nid };
+  }
+
+  /** Adds (id omitted) or changes (id given) a person to contact. A role or a name is needed. */
+  function putPerson(book, id, role, name, reach) {
+    const r = cleanText(role, MAX_SHORT);
+    const n = cleanText(name, MAX_SHORT);
+    const h = cleanText(reach, 400);
+    if (r === null || n === null) return { ok: false, error: "The role and the name are up to " + MAX_SHORT + " characters each." };
+    if (h === null) return { ok: false, error: "How to reach them: up to 400 characters." };
+    if (!r && !n) return { ok: false, error: "Give a role (for example “tax adviser”) or a name." };
+    const b = clone(book);
+    if (id) {
+      const x = b.people.find((e) => e.id === id);
+      if (!x) return { ok: false, error: "That person is gone." };
+      Object.assign(x, { role: r, name: n, reach: h });
+      return { ok: true, book: b, id };
+    }
+    if (b.people.length >= MAX_PEOPLE) return { ok: false, error: "At most " + MAX_PEOPLE + " people." };
+    const nid = nextId(b, "p");
+    b.people.push({ id: nid, role: r, name: n, reach: h });
+    return { ok: true, book: b, id: nid };
+  }
+
+  function remove(book, id) {
+    const b = clone(book);
+    const n = b.extra.length + b.people.length;
+    b.extra = b.extra.filter((x) => x.id !== id);
+    b.people = b.people.filter((x) => x.id !== id);
+    if (b.extra.length + b.people.length === n) return { ok: false, error: "That line is gone." };
+    return { ok: true, book: b };
+  }
+
+  /** Moves a person one place up (-1) or down (+1): the first person is the first one the family calls. */
+  function movePerson(book, id, dir) {
+    const i = book.people.findIndex((x) => x.id === id);
+    const j = i + (dir < 0 ? -1 : 1);
+    if (i < 0 || j < 0 || j >= book.people.length) return { ok: false, error: "That person cannot move further." };
+    const b = clone(book);
+    const t = b.people[i];
+    b.people[i] = b.people[j];
+    b.people[j] = t;
+    return { ok: true, book: b };
+  }
+
+  function markPrinted(book, day) {
+    if (!isIso(day)) return { ok: false, error: "No day." };
+    const b = clone(book);
+    b.printed = day;
+    return { ok: true, book: b };
+  }
+
+  const daysBetween = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);
+
+  /** Whether a new printout is due: { state: "never" | "due" | "ok", days (since the last one), next (the day it falls due) }. */
+  function due(book, today) {
+    if (!book.printed) return { state: "never", days: null, next: "" };
+    const days = daysBetween(book.printed, today);
+    const nx = new Date(Date.parse(book.printed + "T00:00:00Z") + DUE_DAYS * 86400000).toISOString().slice(0, 10);
+    return { state: days >= DUE_DAYS ? "due" : "ok", days, next: nx };
+  }
+
+  const filled = (book) => TEXTS.filter((f) => book.text[f]).length;
+  const count = (book) => ({ notes: Object.keys(book.notes).length, extra: book.extra.length, people: book.people.length, texts: filled(book) });
+  const isEmpty = (book) => {
+    const c = count(book);
+    return !c.notes && !c.extra && !c.people && !c.texts && !book.printed;
+  };
+
+  /** The notes whose place the page no longer lists (keys: the place keys listed now). */
+  function stale(book, keys) {
+    const now = new Set(keys || []);
+    return Object.keys(book.notes).filter((k) => !now.has(k)).sort();
+  }
+
+  /**
+   * The blocks of the paper. input: { book, today, address (the page's own address, read at print time), amounts (true only when ticked),
+   *   brokers: [{ key, name, accounts: [names], value: { amount, cur, day, part } | null }],
+   *   banks:   [{ key, name, cur, closed, value: { amount, cur, month } | null }],
+   *   sites:   [{ key, name, value: { amount, cur, month } | null }],
+   *   total:   { amount, cur, month } | null }   (the newest net worth)
+   * Returns { title, made, blocks: [{ key, title, paras: [text], items: [{ key, main, sub, note, amount }] }], amounts }.
+   * An item carries `amount` only when input.amounts is true; otherwise nothing of the values is in the result at all.
+   */
+  function paper(input) {
+    const book = input.book || empty();
+    const show = input.amounts === true;
+    const blocks = [];
+    const note = (k) => book.notes[k] || "";
+    const amt = (v) => (show && v ? v : undefined);
+    const item = (key, main, sub, nt, v) => {
+      const x = { key, main, sub: sub || "", note: nt || "" };
+      const a = amt(v);
+      if (a) x.amount = a;
+      return x;
+    };
+
+    blocks.push({ key: "start", title: "First steps", paras: [
+      "Take your time: nothing here needs to be sold or closed in a hurry.",
+      "Start with the people listed under “People to contact”. My tax adviser knows how my investments are taxed in Austria.",
+      "Everything kept in my tracker is listed under “Where the money is”. A backup file of the tracker opens all of it on any computer (see “Papers and backups”).",
+    ].concat(book.text.start ? [book.text.start] : []), items: [] });
+
+    const money = [];
+    for (const b of input.brokers || []) money.push(item(b.key, b.name, "broker" + (b.accounts && b.accounts.length ? " · accounts: " + b.accounts.join(", ") : ""), note(b.key), b.value));
+    for (const b of input.banks || []) money.push(item(b.key, b.name, "bank account · " + b.cur + (b.closed ? " · closed " + b.closed : ""), note(b.key), b.value));
+    for (const s of input.sites || []) money.push(item(s.key, s.name, "poker site", note(s.key), s.value));
+    for (const x of book.extra) money.push(item("extra:" + x.id, x.what, "", x.where, null));
+    const paras = money.length ? [] : ["Nothing is listed yet."];
+    if (show && input.total) paras.push("Net worth: " + input.total.amount + " at the end of " + input.total.month + " (the parts counted on the Net worth tab).");
+    if (show) paras.push("Each amount is that of the day shown with it; they change every day. Investments are shown before tax.");
+    blocks.push({ key: "money", title: "Where the money is", paras, items: money });
+
+    blocks.push({ key: "people", title: "People to contact", paras: book.people.length ? [] : ["Nobody is listed yet."], items: book.people.map((p) => item("person:" + p.id, p.name || p.role, p.name ? p.role : "", p.reach, null)) });
+
+    const papers = [];
+    if (book.text.backups) papers.push("Backups of the tracker: " + book.text.backups);
+    if (book.text.statements) papers.push("Statements: " + book.text.statements);
+    papers.push("To open the tracker: on a computer, open " + (input.address || "the tracker page") + " in Chrome or Edge, choose Investments, then the tab Data, and under “Restore everything from a file” pick the newest file called austria-tracker-everything-<day>.json. Then press “Restore everything”. The figures then stay in that browser only.");
+    blocks.push({ key: "papers", title: "Papers and backups", paras: papers, items: [] });
+
+    blocks.push({ key: "passwords", title: "Passwords", paras: [book.text.passwords ? "Where they are kept: " + book.text.passwords : "Where the passwords are kept is not written down yet.", "This page never holds a password itself."], items: [] });
+    if (book.text.wishes) blocks.push({ key: "wishes", title: "Anything else", paras: [book.text.wishes], items: [] });
+    return { title: "For my family", made: input.today, blocks, amounts: show };
+  }
+
+  function toBackup(book, savedAt) {
+    return JSON.stringify({ kind: BACKUP_KIND, book: BOOK, format: FORMAT, savedAt: String(savedAt || ""), data: book }, null, 1);
+  }
+
+  /** { ok, book, savedAt } or { ok: false, error }. */
+  function fromBackup(text) {
+    if (typeof text !== "string" || !text.trim()) return { ok: false, error: "The file is empty." };
+    let p;
+    try {
+      p = JSON.parse(text.replace(/^﻿/, ""));
+    } catch (e) {
+      return { ok: false, error: "This is not a backup file of this tracker (it is not readable as JSON)." };
+    }
+    if (!isObj(p) || p.kind !== BACKUP_KIND || p.book !== BOOK) return { ok: false, error: "This is not a backup of the family page." };
+    if (typeof p.format !== "number" || p.format > FORMAT) return { ok: false, error: "This backup was made by a newer version of the tracker. Open the newer version of the page." };
+    const n = normalize(p.data);
+    if (!n.ok) return n;
+    return { ok: true, book: n.book, savedAt: typeof p.savedAt === "string" ? p.savedAt : "" };
+  }
+
+  /** The made-up notes of the demo (no real names). */
+  function demo(keys) {
+    let b = empty();
+    const ks = keys || [];
+    const texts = ["Statements arrive by e-mail; the app on my phone shows the same.", "Salary comes in here; standing orders for rent and insurance go out.", "Small balance; the site pays out to my bank account."];
+    ks.slice(0, 3).forEach((k, i) => {
+      b = setNote(b, k, texts[i]).book;
+    });
+    b = putPerson(b, "", "Tax adviser", "Made-up Name", "Phone 0000 000000 · office near the station").book;
+    b = putPerson(b, "", "Notary", "", "The one the court names").book;
+    b = putExtra(b, "", "Rental deposit", "The landlord holds it; the contract is in the blue folder.").book;
+    b = setText(b, "backups", "A USB stick in the desk drawer, renewed every month.").book;
+    b = setText(b, "statements", "One folder per year in my cloud storage, named Statements.").book;
+    b = setText(b, "passwords", "In the password manager; the emergency sheet is in the safe.").book;
+    return b;
+  }
+
+  return { VERSION, KIND, FORMAT, TEXTS, MAX_TEXT, DUE_DAYS, empty, normalize, cleanText, setNote, setText, putExtra, putPerson, remove, movePerson, markPrinted, due, count, isEmpty, stale, paper, toBackup, fromBackup, demo };
+});
+
+/* ---- src/app/statements.js ---- */
+/*
+ * Statements: the book of his links to the broker statements of his sales and purchases (architecture 56.5). A book of its own (key
+ * "statements"), with its own backup text inside "Back up everything". The tax never reads it; the tax adviser pack shows the links only when he
+ * ticks it.
+ *
+ *   { kind: KIND, format: FORMAT, links: { <row key>: { url, at } } }
+ *
+ * Row keys: "row:" + the importer's key of a row of the file (core.js rowKeys: account, day, type, ticker, units, price and fee as the file has
+ * them, and "#n", the number among identical rows; it does not change with PortfolioSlicer's TransID nor with his own change of the row on the
+ * Transactions tab), "manual:<id>" for a row he typed in, "tbsz:..." for a typed TBSZ closure counted as a sale.
+ *
+ * A link whose row is no longer there (the file was changed in PortfolioSlicer) is never moved on a guess: match() names it, candidates() offers
+ * rows to attach it to, and he decides.
+ * Pure functions, no browser APIs, no clock (the page passes the time). Every change returns a NEW book (or { ok: false, error }).
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.Statements = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const VERSION = "statements-0.1.0";
+  const KIND = "austria-tracker-statements";
+  const FORMAT = 1;
+  const BOOK = "statements";
+  const BACKUP_KIND = "austria-tracker-backup";
+  const MAX_URL = 2000;
+  const MAX_KEY = 600;
+  const MAX_LINKS = 5000;
+  const MAX_CANDIDATES = 5;
+
+  const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const isKey = (k) => typeof k === "string" && k.length <= MAX_KEY && /^(row:\S|manual:[A-Za-z0-9_-]+$|tbsz:\S)/.test(k) && !/[\u0000-\u001F\u007F]/.test(k);
+  const isAt = (s) => typeof s === "string" && (s === "" || /^\d{4}-\d{2}-\d{2}(T[0-9:.]+Z)?$/.test(s));
+
+  function empty() {
+    return { kind: KIND, format: FORMAT, links: {} };
+  }
+
+  /**
+   * A pasted link → the clean link, or null. Only https (a statement is private: a plain http link would travel unprotected), a host name,
+   * at most MAX_URL characters, and none of the characters that could break out of a cell, a formula or an attribute.
+   */
+  function cleanUrl(raw) {
+    const t = String(raw === undefined || raw === null ? "" : raw).trim();
+    if (!t || t.length > MAX_URL) return null;
+    if (/[\s"'<>`\\\u0000-\u001F\u007F]/.test(t)) return null;
+    if (!/^https:\/\/[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*(?::\d{1,5})?(?:[/?#]|$)/.test(t)) return null;
+    return t;
+  }
+
+  /** { ok, book } or { ok: false, error }. null/undefined is an empty book. */
+  function normalize(p) {
+    if (p === null || p === undefined) return { ok: true, book: empty() };
+    if (!isObj(p) || p.kind !== KIND) return { ok: false, error: "This is not the statement-links book of this tracker." };
+    if (typeof p.format !== "number" || p.format > FORMAT) return { ok: false, error: "The statement-links book was made by a newer version of the tracker. Open the newer version of the page." };
+    if (p.format < 1 || !isObj(p.links)) return { ok: false, error: "The statement-links book is damaged." };
+    const keys = Object.keys(p.links);
+    if (keys.length > MAX_LINKS) return { ok: false, error: "The statement-links book holds more than " + MAX_LINKS + " links." };
+    const out = empty();
+    for (const k of keys.sort()) {
+      const v = p.links[k];
+      const url = isObj(v) ? cleanUrl(v.url) : null;
+      if (!isKey(k) || url === null || url !== v.url || !isAt(v.at === undefined ? "" : v.at)) return { ok: false, error: "A link of the statement-links book is damaged." };
+      out.links[k] = { url, at: v.at || "" };
+    }
+    return { ok: true, book: out };
+  }
+
+  function set(book, key, url, at) {
+    if (!isKey(key)) return { ok: false, error: "This row cannot carry a link (it has no lasting key)." };
+    const u = cleanUrl(url);
+    if (u === null) return { ok: false, error: "Paste the whole link, starting with https:// (no spaces or quotes, at most " + MAX_URL + " characters)." };
+    if (!book.links[key] && Object.keys(book.links).length >= MAX_LINKS) return { ok: false, error: "At most " + MAX_LINKS + " links." };
+    const b = clone(book);
+    b.links[key] = { url: u, at: isAt(at) ? at : "" };
+    return { ok: true, book: b };
+  }
+
+  function remove(book, key) {
+    if (!book.links[key]) return { ok: false, error: "That link is gone." };
+    const b = clone(book);
+    delete b.links[key];
+    return { ok: true, book: b };
+  }
+
+  /** The link of one row moved to another row (his press on "Attach to …"); refused when the other row has a link already. */
+  function move(book, from, to) {
+    if (!book.links[from]) return { ok: false, error: "That link is gone." };
+    if (!isKey(to)) return { ok: false, error: "That row cannot carry a link." };
+    if (book.links[to]) return { ok: false, error: "That row has a link already." };
+    const b = clone(book);
+    b.links[to] = b.links[from];
+    delete b.links[from];
+    return { ok: true, book: b };
+  }
+
+  const urlOf = (book, key) => (key && book.links[key] ? book.links[key].url : "");
+  const count = (book) => Object.keys(book.links).length;
+
+  /**
+   * What a key says about its row, read from the key itself: { kind: "row", account, day, type, ticker, qty, price, fee, n } for a row of the
+   * file, { kind: "manual", id } for a typed row, { kind: "tbsz", text } for a typed closure, or null.
+   */
+  function describe(key) {
+    if (typeof key !== "string") return null;
+    if (key.slice(0, 7) === "manual:") return { kind: "manual", id: key.slice(7) };
+    if (key.slice(0, 5) === "tbsz:") return { kind: "tbsz", text: key.slice(5) };
+    if (key.slice(0, 4) !== "row:") return null;
+    const body = key.slice(4);
+    const h = body.lastIndexOf("#");
+    if (h < 0) return null;
+    let a;
+    try {
+      a = JSON.parse(body.slice(0, h));
+    } catch (e) {
+      return null;
+    }
+    const n = Number(body.slice(h + 1));
+    if (!Array.isArray(a) || a.length !== 7 || !a.every((x) => typeof x === "string") || !Number.isInteger(n) || n < 1) return null;
+    return { kind: "row", account: a[0], day: a[1], type: a[2], ticker: a[3], qty: a[4], price: a[5], fee: a[6], n };
+  }
+
+  /** The links whose row is present (keys of the rows there now) and those whose row is gone, each list in key order. */
+  function match(book, present) {
+    const now = new Set(present || []);
+    const matched = [];
+    const orphans = [];
+    for (const k of Object.keys(book.links).sort()) (now.has(k) ? matched : orphans).push(k);
+    return { matched, orphans };
+  }
+
+  const dayNum = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || "") ? Date.parse(d + "T00:00:00Z") / 86400000 : null);
+
+  /**
+   * The rows a link that lost its row could be attached to: rows of the file (rows: [{ key, account, day, type, ticker }]) with the same
+   * account, ticker and type as the key says, that have no link yet, the nearest day first (then the key), at most MAX_CANDIDATES. A link of a
+   * typed row or a closure has no candidates (its key does not change).
+   */
+  function candidates(book, orphanKey, rows) {
+    const d = describe(orphanKey);
+    if (!d || d.kind !== "row") return [];
+    const want = dayNum(d.day);
+    const out = [];
+    for (const r of rows || []) {
+      if (!r || typeof r.key !== "string" || r.key === orphanKey || book.links[r.key]) continue;
+      if (r.account !== d.account || r.ticker !== d.ticker || r.type !== d.type) continue;
+      const rd = dayNum(r.day);
+      out.push({ key: r.key, day: r.day, dist: want === null || rd === null ? Infinity : Math.abs(rd - want) });
+    }
+    out.sort((x, y) => (x.dist !== y.dist ? x.dist - y.dist : x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
+    return out.slice(0, MAX_CANDIDATES).map((x) => x.key);
+  }
+
+  function toBackup(book, savedAt) {
+    return JSON.stringify({ kind: BACKUP_KIND, book: BOOK, format: FORMAT, savedAt: String(savedAt || ""), data: book }, null, 1);
+  }
+
+  /** { ok, book, savedAt } or { ok: false, error }. */
+  function fromBackup(text) {
+    if (typeof text !== "string" || !text.trim()) return { ok: false, error: "The file is empty." };
+    let p;
+    try {
+      p = JSON.parse(text.replace(/^﻿/, ""));
+    } catch (e) {
+      return { ok: false, error: "This is not a backup file of this tracker (it is not readable as JSON)." };
+    }
+    if (!isObj(p) || p.kind !== BACKUP_KIND || p.book !== BOOK) return { ok: false, error: "This is not a backup of the statement links." };
+    if (typeof p.format !== "number" || p.format > FORMAT) return { ok: false, error: "This backup was made by a newer version of the tracker. Open the newer version of the page." };
+    const n = normalize(p.data);
+    if (!n.ok) return n;
+    return { ok: true, book: n.book, savedAt: typeof p.savedAt === "string" ? p.savedAt : "" };
+  }
+
+  /** Made-up links for the demo (example.com is reserved for examples and leads nowhere). */
+  function demo(keys) {
+    let b = empty();
+    (keys || []).forEach((k, i) => {
+      const r = set(b, k, "https://cloud.example.com/statements/demo-" + (i + 1) + ".pdf", "");
+      if (r.ok) b = r.book;
+    });
+    return b;
+  }
+
+  return { VERSION, KIND, FORMAT, MAX_URL, empty, normalize, cleanUrl, set, remove, move, urlOf, count, describe, match, candidates, toBackup, fromBackup, demo };
+});
+
 /* ---- src/app/rebalance.js ---- */
 /*
  * Rebalance: "Buy without selling" (architecture 55.4). The shares of his own groups against his targets, how new money is split so that
@@ -22654,7 +23215,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 
 /* ---- src/app/dash-layout.js ---- */
 /*
- * The layout of the Dashboard (architecture 54.5): which blocks stand in which order, how many columns wide each is, and which are hidden.
+ * The layout of the Dashboard (architecture 54.5, 56.3): which blocks stand in which order, how many columns wide each is, and which are hidden.
  * Pure: it takes and returns plain lists of { id, w, hidden }; the page keeps the text in this browser (att-dash-v1), never in a backup.
  * Anything unreadable or unknown falls back to the default, so a layout can never lose a block for good.
  */
@@ -22664,10 +23225,10 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  const VERSION = "dash-layout-0.1.0";
+  const VERSION = "dash-layout-0.2.0";
   const WIDTHS = [1, 2, 3];
-  // the first layout: [block, columns]; on a wide screen this fills five rows of three columns
-  const DEFAULTS = [["invest", 3], ["value", 2], ["tax", 1], ["networth", 2], ["flow", 1], ["spendMonths", 2], ["spendCats", 1], ["poker", 2], ["mix", 1]];
+  // the first layout: [block, columns]; on a wide screen this fills five rows of three columns, then the family page's reminder (56.4)
+  const DEFAULTS = [["invest", 3], ["value", 2], ["tax", 1], ["networth", 2], ["flow", 1], ["spendMonths", 2], ["spendCats", 1], ["poker", 2], ["mix", 1], ["family", 1]];
 
   const defaults = () => DEFAULTS.map(([id, w]) => ({ id, w, hidden: false }));
   const known = (id) => DEFAULTS.some((d) => d[0] === id);
@@ -22707,11 +23268,25 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return out;
   }
 
+  /**
+   * The block put right before the target (after false) or right after it (after true): what a drop does (56.3). Hidden blocks keep their
+   * places among the others. Unchanged when either block is unknown, the two are the same, or the moved block is hidden.
+   */
+  function place(layout, id, targetId, after) {
+    const out = layout.map((b) => Object.assign({}, b));
+    const i = out.findIndex((b) => b.id === id);
+    if (i < 0 || id === targetId || out[i].hidden || !out.some((b) => b.id === targetId)) return out;
+    const [b] = out.splice(i, 1);
+    const j = out.findIndex((x) => x.id === targetId);
+    out.splice(after === true ? j + 1 : j, 0, b);
+    return out;
+  }
+
   const setWidth = (layout, id, w) => layout.map((b) => Object.assign({}, b, b.id === id && WIDTHS.indexOf(w) >= 0 ? { w } : null));
   const setHidden = (layout, id, hidden) => layout.map((b) => Object.assign({}, b, b.id === id ? { hidden: !!hidden } : null));
   const isDefault = (layout) => write(layout) === write(defaults());
 
-  return { VERSION, WIDTHS, defaults, read, write, move, setWidth, setHidden, isDefault };
+  return { VERSION, WIDTHS, defaults, read, write, move, place, setWidth, setHidden, isDefault };
 });
 
 /* ---- src/app/fit.js ---- */
@@ -23050,7 +23625,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  * since (architecture 47.3).
  *
  * The file carries each book as the text of that book's OWN backup (Investments, Spending, Poker, filed tax years, and since format 2 the
- * broker costs, architecture 48.4; since format 3 the target mix, 55.3), so each book is
+ * broker costs, architecture 48.4; since format 3 the target mix, 55.3; since format 4 the family page and the statement links, 56.6), so each book is
  * restored later by its own reader with its own checks. A hash over the whole content refuses a file that was cut short or edited.
  * Pure functions, no browser APIs, no clock (the page passes the time). Not on the tax side: it never reads or changes a figure.
  */
@@ -23060,13 +23635,13 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Hash) {
   "use strict";
 
-  const VERSION = "allbackup-0.3.0";
+  const VERSION = "allbackup-0.4.0";
   const KIND = "austria-tracker-all-backup";
-  const FORMAT = 3;
-  const BOOKS = ["invest", "spend", "poker", "filed", "costs", "targets"];
+  const FORMAT = 4;
+  const BOOKS = ["invest", "spend", "poker", "filed", "costs", "targets", "family", "statements"];
   /** The books a file of an older format did not know: such a file reads with them left out (kept as they are). */
-  const SINCE = { costs: 2, targets: 3 };
-  const NAMES = { invest: "Investments", spend: "Spending", poker: "Poker", filed: "Filed tax years", costs: "Broker costs", targets: "Target mix" };
+  const SINCE = { costs: 2, targets: 3, family: 4, statements: 4 };
+  const NAMES = { invest: "Investments", spend: "Spending", poker: "Poker", filed: "Filed tax years", costs: "Broker costs", targets: "Target mix", family: "For my family", statements: "Statement links" };
   const DUE_DAYS = 7;
   const DAY_MS = 86400000;
 
@@ -30415,6 +30990,17 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   const has = (v) => v !== null && v !== undefined && v !== "";
   const num = (v, style) => (has(v) ? { t: "n", v: String(v), style } : null);
   const txt = (v, style) => ({ t: "s", v: has(v) ? String(v) : "", style });
+  /**
+   * A statement link (architecture 56.5): a HYPERLINK formula with a text result when the link fits Excel's 255 characters of a link,
+   * else the link as text; "–" when there is none. Links are checked by Statements.cleanUrl (https, no quotes), so the formula cannot break.
+   */
+  const LINK_TEXT = "Abrechnung öffnen / open statement";
+  function linkCell(url, style) {
+    const u = typeof url === "string" ? url : "";
+    if (!u || !/^https:\/\//.test(u) || /["\\\u0000-\u001F]/.test(u)) return txt("–", style);
+    if (u.length > 255) return txt(u, style);
+    return { t: "f", f: 'HYPERLINK("' + u + '","' + LINK_TEXT + '")', v: LINK_TEXT, r: "s", style };
+  }
   const n = (v) => num(v, "money");
   const s = (v) => (v === null || v === undefined ? "" : String(v));
   const title = (v) => txt(v, "title");
@@ -30464,6 +31050,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         if (k === "gain") return has(v) ? num(v, (isNeg(v) ? "cellLoss" : isPos(v) ? "cellGain" : "cellMoney") + z) : { style: "cell" + z };
         if (k === "kz") return has(v) && v !== "–" ? txt(v, "cellInfo" + z) : txt(v, "cellPoint" + z);
         if (k === "status") return txt(v, v === "ok" ? "cellOk" + z : "cellWarn" + z);
+        if (k === "link") return linkCell(v, "cellLink" + z);
         if (k === "level") return txt(v, v === "info" ? "cellInfo" + z : v === "–" ? "cellPoint" + z : "cellWarn" + z);
         const style = { text: "cell", wrap: "cellWrap", en: "cellEn", date: "cellDate", num: "cellNum", mono: "cellMono", small: "cellSmall" }[k] || "cell";
         return txt(v, style + z);
@@ -30636,7 +31223,8 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 
   // ---------------------------------------------------------------- the line sheets
 
-  function sales(p) {
+  function sales(p, opts) {
+    const link = opts && typeof opts.link === "function" ? opts.link : null;
     const cols = [
       ["Datum", "Date", 11, "date"], ["Art", "Kind", 20, "wrap"], ["Depot", "Depot", 22, "wrap"], ["Wertpapier", "Security", 30, "wrap"], ["ISIN", "ISIN", 15, "mono"], ["Stück", "Units", 12, "num"],
       ["Erlös EUR", "Proceeds EUR", 14, "money"], ["Anschaffungskosten EUR (gleitender Durchschnitt)", "Cost EUR (moving average)", 16, "money"], ["davon Käufe", "of which purchases", 14, "money"], ["davon Zuzug 28.01.2020", "of which step-up", 14, "money"], ["davon OeKB-Korrekturen", "of which OeKB corrections", 14, "money"],
@@ -30649,6 +31237,10 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       x.gain, x.fee, s(x.avgBefore),
       x.input ? s(x.input.ccy) : "", x.input ? s(x.input.gross || x.input.price) : "", x.input ? s(x.input.rate) : "", x.input ? s(x.input.rateDate) : "", s(x.src || (x.via ? "Übertragung " + x.via : "")), x.blocked ? "gesperrt / blocked: " + x.blocked : "ok",
     ]);
+    if (link) {
+      cols.push(["Abrechnung (Link)", "Statement (link)", 22, "link"]);
+      p.sales.forEach((x, i) => rows[i].push(link(x.via || x.id) || ""));
+    }
     const k994 = p.e1kv.find((x) => x.key === "994");
     const k892 = p.e1kv.find((x) => x.key === "892");
     return table(p, "Veräußerungen", "Veräußerungen " + p.year + " (realisierte Wertsteigerungen)", "Sales " + p.year + " (realised increases in value)", cols, rows,
@@ -30814,8 +31406,8 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   }
 
   /** The sheets of the workbook for a pack. The arrival sheet only in its year; transfers and losses only when there are any. */
-  function sheets(p) {
-    const list = [overview(p), sales(p), age(p), income(p), foreign(p)];
+  function sheets(p, opts) {
+    const list = [overview(p), sales(p, opts), age(p), income(p), foreign(p)];
     if (p.losses.pairs.length) list.push(losses(p));
     list.push(holdings(p));
     if (p.transfers.length) list.push(transfers(p));
@@ -30825,15 +31417,16 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   }
 
   /** The workbook's bytes: { ok, bytes, problems, notes }. */
-  function workbook(p) {
+  /** opts (optional): { link(eventId) → the statement link of a sale or "" } adds the column "Abrechnung (Link)" (architecture 56.5). */
+  function workbook(p, opts) {
     if (!p || !p.ok) return { ok: false, bytes: null, problems: ["There is no pack."], notes: [] };
-    return Xlsx.write({ sheets: sheets(p) });
+    return Xlsx.write({ sheets: sheets(p, opts) });
   }
 
   // the parts the workbook with formulas (calc-sheets.js, architecture 50) shares with this one: the look and the sheets of words
   const parts = { TAB, title, sub, txt, num, band, finish, signed, isNeg, isPos, has, statusOf, kindText, losses, assumptions, notes };
 
-  return { VERSION, HEAD_ROWS, sheets, workbook, parts };
+  return { VERSION, HEAD_ROWS, sheets, workbook, parts, linkCell };
 });
 
 /* ---- src/export/calc.js ---- */
@@ -31133,7 +31726,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       const blocked = s.blocked || (ref && pools[ref.pool].blocked) || (!ref ? "NO_LEDGER_ROW" : null);
       // the gross proceeds (what the statement shows, converted); with fees in the cost the engine takes the fee off the proceeds itself
       const gross = r.proceedsEur !== undefined && r.proceedsEur !== null ? String(r.proceedsEur) : s.proceeds;
-      return { id: s.id, date: s.date, kind: s.kind, depot: s.depot, depotLabel: s.depotLabel, isin: s.isin, name: s.name, qty: s.qty, ref, input, proceedsEur: gross, taxProceedsEur: s.proceeds, costEur: s.cost ? s.cost.total : null, gainEur: s.gain, feeEur: s.fee, feeInBasis: !!es.feesInTaxBasis, blocked, src: s.src || "" };
+      return { id: s.id, date: s.date, kind: s.kind, depot: s.depot, depotLabel: s.depotLabel, isin: s.isin, name: s.name, qty: s.qty, ref, input, proceedsEur: gross, taxProceedsEur: s.proceeds, costEur: s.cost ? s.cost.total : null, gainEur: s.gain, feeEur: s.fee, feeInBasis: !!es.feesInTaxBasis, blocked, src: s.src || "", via: s.via || null };
     });
     // a sale row knows its sale
     sales.forEach((s, i) => {
@@ -31356,8 +31949,11 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   /**
    * The sheets of the workbook with formulas for a pack and its Calc model. Returns { ok, sheets, checks } or { ok: false, why }.
    */
-  function sheets(p, c) {
+  function sheets(p, c, opts) {
     if (!p || !p.ok) return { ok: false, why: "There is no pack." };
+    // the statement links (architecture 56.5): a last column on Veräußerungen and Depotkonten, only when he ticked it
+    const link = opts && typeof opts.link === "function" ? opts.link : null;
+    const LINK_COL = ["Abrechnung (Link)", "Statement (link)", 22, "small"];
     if (!c || !c.ok || c.year !== p.year) return { ok: false, why: (c && c.why) || "There is no calculation model." };
     const yr = c.yr;
     const year = p.year;
@@ -31519,6 +32115,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         ["Anschaffungskosten vorher EUR", "Cost before EUR", 15, "money"], ["Veränderung EUR", "Change EUR", 14, "money"], ["Anschaffungskosten danach EUR", "Cost after EUR", 16, "money"], ["Ø je Stück EUR", "Average per unit EUR", 12, "avg"],
         ["Rechnung (Formel in Worten)", "How (the formula in words)", 58, "wrap"],
       ];
+      if (link) cols.push(LINK_COL);
       const rows = head("Depotkonten bis 31.12." + year + ": Stück und Anschaffungskosten je Depot und ISIN (gleitender Durchschnittspreis)", "Depot ledgers to 31 Dec " + year + ": units and Austrian cost per depot and ISIN (moving average)", cols);
       const merges = [];
       c.pools.forEach((pool, pi) => {
@@ -31535,6 +32132,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
             // no formulas: the engine gave no tax figure here
             cells.push(nm(row.qtyChange, "cellGen" + zz), nm(row.qtyAfter, "cellGen" + zz), blank("cell" + zz), blank("cell" + zz), blank("cell" + zz), blank("cell" + zz));
             cells.push(nm(row.costBefore, "cellMoney" + zz), nm(row.costChange, "cellMoney" + zz), nm(row.costAfter, "cellStrong" + zz), nm(avgCache, "cellAvg" + zz), tx(blockText(pool.blocked), "cellWarn"));
+            if (link) cells.push(PS.linkCell(link(row.eventId), "cellLink" + zz));
             rows.push(cells);
             return;
           }
@@ -31605,6 +32203,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
             how = "Stück × neu ÷ alt; die Anschaffungskosten bleiben · units × new ÷ old; the cost stays";
           }
           cells.push(tx(how, "cellLink" + zz));
+          if (link) cells.push(PS.linkCell(link(row.eventId), "cellLink" + zz));
           rows.push(cells);
           check(SH.led, "K" + r, pool.depotLabel + " · " + pool.isin + " · " + row.date + " · " + words.de, row.costAfter);
           if (ri === pool.rows.length - 1) check(SH.led, "D" + r, pool.depotLabel + " · " + pool.isin + " · Stück am Ende / units at the end", row.qtyAfter, true);
@@ -31623,6 +32222,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         ["Erlös EUR", "Proceeds EUR", 14, "money"], ["Anschaffungskosten EUR", "Cost EUR", 15, "money"], ["Gewinn oder Verlust EUR", "Gain or loss EUR", 15, "money"], ["Spesen EUR (nicht abzugsfähig)", "Fee EUR (not deductible)", 12, "money"],
         ["Depotkonto", "Ledger", 14, "small"], ["Quelle", "Source", 22, "small"],
       ];
+      if (link) cols.push(LINK_COL);
       const rows = head("Veräußerungen " + year + ": Erlös − Anschaffungskosten", "Sales " + year + ": proceeds − cost", cols);
       c.sales.forEach((s, i) => {
         const r = saleRow(i);
@@ -31632,6 +32232,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         const cells = [tx(s.date, "cellDate" + zz), tx(kind, "cellWrap" + zz), tx(s.depotLabel, "cellWrap" + zz), tx(s.name, "cellWrap" + zz), tx(s.isin, "cellMono" + zz)];
         if (s.blocked || !lr) {
           cells.push(nm(s.qty, "cellGen" + zz), blank("cell" + zz), blank("cell" + zz), blank("cell" + zz), blank("cell" + zz), nm(s.proceedsEur, "cellMoney" + zz), blank("cell" + zz), tx(blockText(s.blocked || "NO_LEDGER_ROW"), "cellWarn"), nm(s.feeEur, "cellMoney" + zz), tx(lr ? "Zeile " + lr : "–", "cellLink" + zz), tx(s.src, "cellLink" + zz));
+          if (link) cells.push(PS.linkCell(link(s.via || s.id), "cellLink" + zz));
           rows.push(cells);
           return;
         }
@@ -31651,6 +32252,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         cells.push(kf, fo("-" + X(SH.led, "J" + lr), s.costEur, "cellMoney" + zz));
         const gainF = A("K", r) + (s.feeInBasis ? "-" + A("N", r) : "") + "-" + A("L", r);
         cells.push(fo(gainF, s.gainEur, gainStyle(s.gainEur, zz)), nm(s.feeEur, "cellMoney" + zz), tx(SH.led + " Zeile " + lr, "cellLink" + zz), tx(s.src, "cellLink" + zz));
+        if (link) cells.push(PS.linkCell(link(s.via || s.id), "cellLink" + zz));
         rows.push(cells);
         check(SH.sales, "K" + r, s.date + " · " + s.name + " · Erlös / proceeds", s.proceedsEur);
         check(SH.sales, "M" + r, s.date + " · " + s.name + " · Gewinn / gain", s.gainEur);
@@ -32253,14 +32855,15 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
    * The workbook's bytes for a pack and its Calc model: { ok, bytes, problems, notes, checks } (Xlsx.write's answer, plus the number of
    * checks on the sheet Kontrolle). When the model cannot be used, ok is false and `why` says why: the page then makes the workbook of figures.
    */
-  function workbook(p, c) {
+  /** opts (optional): { link(eventId) → the statement link of that row or "" } adds the column "Abrechnung (Link)" (architecture 56.5). */
+  function workbook(p, c, opts) {
     SALES_TOTAL.gains = 0;
     SALES_TOTAL.losses = 0;
     AGE_TOTAL.row = 0;
     CHECK_STATUS.row = 0;
     let s;
     try {
-      s = sheets(p, c);
+      s = sheets(p, c, opts);
     } catch (e) {
       return { ok: false, bytes: null, problems: ["The workbook with formulas could not be made: " + (e && e.message ? e.message : String(e))], notes: [], why: "error" };
     }
@@ -32353,6 +32956,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       explain: "Jede Kennzahl erklärt",
       what: "Was", how: "Rechnung", inputs: "Grundlage", rule: "Regel", read: "gelesen am", treat: "Behandlung",
       sales: "Veräußerungen", salesCols: ["Datum", "Art", "Wertpapier", "Depot", "Stück", "Erlös", "Anschaffungskosten", "Gewinn oder Verlust"],
+      stmtCol: "Abrechnung", stmtOpen: "öffnen", stmtNote: "Die Links der Spalte „Abrechnung“ führen zu den Abrechnungen der Bank im Cloud-Speicher des Eigentümers; sie öffnen sich nur mit seiner Freigabe.",
       salesHow: "Herkunft der Beträge", salesHowCols: ["Datum", "Wertpapier", "davon Käufe", "davon Zuzug", "davon OeKB-Korrekturen", "Spesen (nicht abzugsfähig)", "Währung", "Betrag", "Kurs je EUR", "Kurstag", "Quelle"],
       none: "Keine.",
       age: "Ausschüttungsgleiche Erträge (OeKB-Meldungen)", ageCols: ["Meldedatum", "Fonds", "Depot", "Stück", "agE je Stück", "Korrektur je Stück", "Währung", "Kurs je EUR", "agE EUR", "Korrektur EUR", "Anrechenbare Steuer EUR"],
@@ -32398,6 +33002,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       explain: "Each Kennzahl explained",
       what: "What", how: "Working", inputs: "Inputs", rule: "Rule", read: "read on", treat: "Treatment",
       sales: "Sales", salesCols: ["Date", "Kind", "Security", "Depot", "Units", "Proceeds", "Cost", "Gain or loss"],
+      stmtCol: "Statement", stmtOpen: "open", stmtNote: "The links of the column “Statement” lead to the broker's statements in the owner's own cloud storage; they open only for someone he gives access.",
       salesHow: "Where the amounts come from", salesHowCols: ["Date", "Security", "of which purchases", "of which step-up", "of which OeKB corrections", "Fee (not deductible)", "Currency", "Amount", "Rate per EUR", "Rate day", "Source"],
       none: "None.",
       age: "Deemed distributed income (OeKB reports)", ageCols: ["Report day", "Fund", "Depot", "Units", "agE per unit", "Correction per unit", "Currency", "Rate per EUR", "agE EUR", "Correction EUR", "Creditable tax EUR"],
@@ -32447,6 +33052,12 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     const tbl = (cols, rows, opts) => B.push(Object.assign({ t: "table", cols, rows }, opts || {}));
     const L = lang === "de" ? "de" : "en";
     const kindText = (k) => (T.KIND[k] ? T.KIND[k][L] : k);
+    // the statement links (architecture 56.5), only when he ticked them: extra.link(eventId) → an https link or ""
+    const link = extra && typeof extra.link === "function" ? extra.link : null;
+    const linkFig = (sale) => {
+      const u = link(sale.via || sale.id);
+      return u ? { text: w.stmtOpen, href: u } : "–";
+    };
 
     // ---- the first page
     h("h1", w.title(p.year));
@@ -32519,9 +33130,10 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       );
       h("h3", w.salesHow);
       tbl(
-        w.salesHowCols.map((c, i) => ({ h: c, num: i >= 2 && i <= 5 })),
-        p.sales.map((s) => [day(s.date, lang), s.name, s.cost ? money(s.cost.base, lang) : "–", s.cost ? money(s.cost.stepUp, lang) : "–", s.cost ? money(s.cost.akk, lang) : "–", money(s.fee, lang), s.input ? s.input.ccy || "–" : "–", s.input ? exact(s.input.gross || s.input.price, lang) : "–", s.input ? exact(s.input.rate, lang) : "–", s.input ? day(s.input.rateDate, lang) : "–", s.src || (s.via ? s.via : "–")])
+        w.salesHowCols.map((c, i) => ({ h: c, num: i >= 2 && i <= 5 })).concat(link ? [{ h: w.stmtCol }] : []),
+        p.sales.map((s) => [day(s.date, lang), s.name, s.cost ? money(s.cost.base, lang) : "–", s.cost ? money(s.cost.stepUp, lang) : "–", s.cost ? money(s.cost.akk, lang) : "–", money(s.fee, lang), s.input ? s.input.ccy || "–" : "–", s.input ? exact(s.input.gross || s.input.price, lang) : "–", s.input ? exact(s.input.rate, lang) : "–", s.input ? day(s.input.rateDate, lang) : "–", s.src || (s.via ? s.via : "–")].concat(link ? [linkFig(s)] : []))
       );
+      if (link) para(w.stmtNote);
     }
     h("h2", w.age);
     if (!p.age.length) para(w.none);
@@ -32582,7 +33194,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return B;
   }
 
-  /** The blocks of the report: German, a page break, English. extra: { xlsxSha256 }. */
+  /** The blocks of the report: German, a page break, English. extra: { xlsxSha256, link (optional: eventId → statement link, 56.5) }. */
   function model(p, extra) {
     if (!p || !p.ok) return { ok: false, error: "There is no pack." };
     return { ok: true, year: p.year, title: "Steuerpaket " + p.year + " / Tax pack " + p.year + " (" + p.made.day + ")", parts: [{ lang: "de", blocks: part(p, "de", extra) }, { lang: "en", blocks: part(p, "en", extra) }] };
@@ -32623,6 +33235,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   const escHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
   function cellHtml(c, tag, num) {
+    if (c && typeof c === "object" && typeof c.href === "string" && /^https:\/\//.test(c.href)) return "<" + tag + '><a href="' + escHtml(c.href) + '" rel="noopener noreferrer">' + escHtml(c.text) + "</a></" + tag + ">";
     if (c && typeof c === "object") {
       const attrs = (c.k ? ' data-k="' + escHtml(c.k) + '"' : "") + (c.v !== null && c.v !== undefined ? ' data-v="' + escHtml(c.v) + '"' : "");
       return "<" + tag + (num ? ' class="num"' : c.mono ? ' class="mono"' : "") + attrs + ">" + escHtml(c.text) + "</" + tag + ">";
@@ -36311,7 +36924,8 @@ const LedgerUI = (function () {
           el("div", { class: "rc-sub", text: [l.date ? fd(l.date) : "no day", l.account, named ? l.ticker : ""].filter(Boolean).join(" · ") })),
         el("div", { class: "rc-val", text: valueText(l) }),
         el("div", { class: "extra" }, detailLine(l) !== "" ? el("div", { text: detailLine(l) }) : null, chips.length ? el("div", {}, chips) : null, notes.length ? el("div", { text: notes.join(" ") }) : null),
-        actions);
+        actions,
+        ((c) => (c ? el("div", { class: "extra" }, c) : null))(host.stmt ? host.stmt.control(l) : null));
     }
 
     /** Typed-in transactions with no line yet (the calculation could not run): shown as typed, so they are never out of sight. */
@@ -36368,6 +36982,8 @@ const LedgerUI = (function () {
       if (left) out.push(left);
       const lost = lostEditsCard();
       if (lost) out.push(lost);
+      const gone = host.stmt ? host.stmt.orphans() : null; // statement links whose row is gone (architecture 56.5)
+      if (gone) out.push(gone);
       const doubled = doubledBanner();
       if (doubled) out.push(doubled);
       const all = lines();
@@ -44144,6 +44760,216 @@ const ReviewUI = (function () {
   return { create };
 })();
 
+/* ---- src/app/ui-family.js ---- */
+/*
+ * The tab "For my family" of Cash flow (browser only; architecture 56.4): what he types for his family (the Family book) and the white paper
+ * made of it, to print or save as PDF once a year. The paper is the same white paper and print rule as the year in review (class "yr",
+ * body class "yr-open": only the paper is printed). Amounts are on it only while "Include amounts" is ticked (never stored).
+ * Text always goes in with textContent. This file computes no figure: the places and their latest values come from the host.
+ *
+ * host (the Cash flow host): mode(), today(), render(), family: { book(), save(book), problem(), places() }
+ *   places(withValues) → { brokers, banks, sites } as Family.paper takes them, values unformatted ({ amount: decimal text, cur, day | month }).
+ * more: { netWorth() } (the Net worth tab's figures: the newest total, only when the amounts are ticked).
+ */
+const FamilyUI = (function () {
+  "use strict";
+
+  const { el } = Dom;
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const monthLong = (m) => (/^\d{4}-\d{2}$/.test(m || "") ? MONTHS[+m.slice(5, 7) - 1] + " " + m.slice(0, 4) : m || "");
+  const dayLong = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || "") ? +d.slice(8, 10) + " " + MONTHS[+d.slice(5, 7) - 1] + " " + d.slice(0, 4) : d || "");
+  const btn = (text, onclick, cls, key, label) => el("button", { type: "button", class: "btn " + (cls || ""), onclick, "data-key": key || false, "aria-label": label || false, text });
+  const note = (text, k) => el("p", { class: "note", "data-k": k || false, text });
+
+  function create(host, more) {
+    const st = { amounts: false, msg: null, add: { what: "", where: "", role: "", name: "", reach: "" } };
+    const isDemo = () => host.mode() === "demo";
+    const book = () => host.family.book() || Family.empty();
+
+    async function save(r, okText) {
+      if (!r.ok) {
+        st.msg = { kind: "bad", text: r.error };
+        return host.render();
+      }
+      const s = await host.family.save(r.book);
+      st.msg = s.ok ? (okText ? { kind: "ok", text: okText } : null) : { kind: "bad", text: "NOT SAVED: " + (s.text || "the browser refused") + "." };
+      host.render();
+      return s.ok;
+    }
+
+    const money = (v) => SpendUI.money(v.amount, v.cur);
+    /** The places with their values formatted for the paper (only used when the amounts are ticked). */
+    function placesShown() {
+      const p = host.family.places(true);
+      const nw = more && more.netWorth ? more.netWorth() : null;
+      const rows = nw && nw.nw ? nw.nw.rows.filter((r) => r.total !== null) : [];
+      const last = rows.length ? rows[rows.length - 1] : null;
+      return {
+        brokers: p.brokers.map((b) => Object.assign({}, b, { value: b.value ? { text: money(b.value) + " on " + dayLong(b.value.day) + (b.value.part ? " (some holdings without a price are not in it)" : "") } : { text: "no value at hand today (no prices yet)" } })),
+        banks: p.banks.map((b) => Object.assign({}, b, { value: b.value ? { text: money(b.value) + " at the end of " + monthLong(b.value.month) } : null })),
+        sites: p.sites.map((s) => Object.assign({}, s, { value: s.value ? { text: money(s.value) + " at the end of " + monthLong(s.value.month) } : null })),
+        total: last ? { amount: SpendUI.money(last.total.toFixed(2), "EUR"), month: monthLong(last.month) } : null,
+      };
+    }
+
+    // ---------------------------------------------------------------- the form
+
+    function area(key, label, value, onchange, hint, rows) {
+      return el("div", { class: "field wide fam-field" },
+        el("label", { for: "f-" + key, text: label }),
+        el("textarea", { id: "f-" + key, "data-key": key, rows: String(rows || 2), maxlength: String(Family.MAX_TEXT), onchange: (e) => onchange(e.target.value) }, value || ""),
+        hint ? el("span", { class: "fam-hint", text: hint }) : null);
+    }
+    function input(key, label, value, onchange, max) {
+      return el("div", { class: "field" }, el("label", { for: "f-" + key, text: label }), el("input", { id: "f-" + key, type: "text", "data-key": key, value: value || "", maxlength: String(max || 120), onchange: (e) => onchange(e.target.value) }));
+    }
+    const fold = (key, summary, open, ...body) => el("details", { class: "fam-fold", "data-k": key, open: open || false }, el("summary", { "data-key": key, text: summary }), el("div", { class: "fam-fold-body" }, body));
+
+    function placesForm(b, p) {
+      const rows = [];
+      const row = (key, name, sub) => el("li", { class: "fam-place", "data-k": "fam-place:" + key },
+        el("div", { class: "fam-place-head" }, el("strong", { text: name }), el("span", { class: "sub", text: sub })),
+        el("textarea", { "data-key": "fam-note:" + key, "aria-label": "Note for " + name, rows: "2", maxlength: String(Family.MAX_TEXT), placeholder: "Where the statements are, how to reach them, what to do with it", onchange: (e) => save(Family.setNote(book(), key, e.target.value)) }, b.notes[key] || ""));
+      for (const x of p.brokers) rows.push(row(x.key, x.name, "broker" + (x.accounts.length ? " · " + x.accounts.join(", ") : "")));
+      for (const x of p.banks) rows.push(row(x.key, x.name, "bank account · " + x.cur));
+      for (const x of p.sites) rows.push(row(x.key, x.name, "poker site"));
+      const keys = p.brokers.concat(p.banks, p.sites).map((x) => x.key);
+      const gone = Family.stale(b, keys);
+      return [
+        note("Filled in from the tracker: your brokers (Investments), your bank accounts (Cash flow > Net worth) and your poker sites. Add a note to each: where its statements are, how the family reaches it."),
+        rows.length ? el("ul", { class: "fam-places", "data-k": "fam-places" }, rows) : note("Nothing in the tracker yet.", "fam-no-places"),
+        gone.length ? el("div", { class: "banner info", "data-k": "fam-stale" }, el("strong", { text: "Notes of places no longer in the tracker" }), el("ul", { class: "list" }, gone.map((k) => el("li", { "data-k": "fam-stale:" + k }, el("span", { text: k.replace(/^(acct|bank|site):/, "") + ": " + b.notes[k] }), " ", btn("Remove", () => save(Family.setNote(book(), k, "")), "small quiet", "fam-stale-rm:" + k))))) : null,
+        el("h3", { class: "pk-h3", text: "Other things you own or owe" }),
+        b.extra.length ? el("ul", { class: "fam-places", "data-k": "fam-extra" }, b.extra.map((x) => el("li", { class: "fam-place", "data-k": "fam-extra:" + x.id },
+          el("div", { class: "fam-row" }, input("fam-what:" + x.id, "What", x.what, (v) => save(Family.putExtra(book(), x.id, v, x.where)), 120), btn("Remove", () => save(Family.remove(book(), x.id)), "small quiet", "fam-rm:" + x.id)),
+          el("textarea", { "data-key": "fam-where:" + x.id, "aria-label": "Where: " + x.what, rows: "2", onchange: (e) => save(Family.putExtra(book(), x.id, x.what, e.target.value)) }, x.where)))) : null,
+        el("div", { class: "fam-row", "data-k": "fam-add-extra" },
+          input("fam-new-what", "What (a car, a pension, a safe deposit box …)", st.add.what, (v) => { st.add.what = v; }, 120),
+          input("fam-new-where", "Where, and what to do", st.add.where, (v) => { st.add.where = v; }, 2000),
+          btn("Add", async () => { if (await save(Family.putExtra(book(), "", st.add.what, st.add.where))) Object.assign(st.add, { what: "", where: "" }); host.render(); }, "small", "fam-add-extra")),
+      ];
+    }
+
+    function peopleForm(b) {
+      return [
+        note("The first one is the one to call first."),
+        b.people.length ? el("ul", { class: "fam-places", "data-k": "fam-people" }, b.people.map((x) => el("li", { class: "fam-place", "data-k": "fam-person:" + x.id },
+          el("div", { class: "fam-row" },
+            input("fam-role:" + x.id, "Role", x.role, (v) => save(Family.putPerson(book(), x.id, v, x.name, x.reach))),
+            input("fam-name:" + x.id, "Name", x.name, (v) => save(Family.putPerson(book(), x.id, x.role, v, x.reach))),
+            input("fam-reach:" + x.id, "How to reach", x.reach, (v) => save(Family.putPerson(book(), x.id, x.role, x.name, v)), 400)),
+          el("div", { class: "btn-row" },
+            btn("↑", () => save(Family.movePerson(book(), x.id, -1)), "small", "fam-up:" + x.id, "Move " + (x.name || x.role) + " up"),
+            btn("↓", () => save(Family.movePerson(book(), x.id, 1)), "small", "fam-down:" + x.id, "Move " + (x.name || x.role) + " down"),
+            btn("Remove", () => save(Family.remove(book(), x.id)), "small quiet", "fam-rm:" + x.id))))) : null,
+        el("div", { class: "fam-row", "data-k": "fam-add-person" },
+          input("fam-new-role", "Role (tax adviser, notary …)", st.add.role, (v) => { st.add.role = v; }),
+          input("fam-new-name", "Name", st.add.name, (v) => { st.add.name = v; }),
+          input("fam-new-reach", "How to reach", st.add.reach, (v) => { st.add.reach = v; }, 400),
+          btn("Add", async () => { if (await save(Family.putPerson(book(), "", st.add.role, st.add.name, st.add.reach))) Object.assign(st.add, { role: "", name: "", reach: "" }); host.render(); }, "small", "fam-add-person")),
+      ];
+    }
+
+    function textsForm(b) {
+      const set = (f) => (v) => save(Family.setText(book(), f, v));
+      return [
+        area("fam-t-backups", "Where the backup files of the tracker are", b.text.backups, set("backups"), "The file from “Back up everything”: a USB stick, a folder."),
+        area("fam-t-statements", "Where the statements are", b.text.statements, set("statements")),
+        area("fam-t-passwords", "Where the passwords are kept", b.text.passwords, set("passwords"), "Only where they are (a password manager, a sealed envelope). Never type a password here."),
+        area("fam-t-wishes", "Anything else", b.text.wishes, set("wishes"), null, 3),
+      ];
+    }
+
+    // ---------------------------------------------------------------- the paper
+
+    function paperNode(m) {
+      const kids = [el("h1", { text: m.title }), el("p", { class: "meta", "data-k": "fam-made", text: "Printed on " + dayLong(m.made) + (m.amounts ? " · with amounts" : " · without amounts") })];
+      for (const b of m.blocks) {
+        kids.push(el("h2", { text: b.title }));
+        for (const t of b.paras) kids.push(el("p", { class: "fam-p", text: t }));
+        if (b.items.length)
+          kids.push(el("ul", { class: "fam-list", "data-k": "fam-paper:" + b.key }, b.items.map((x) => el("li", { "data-k": "fam-item:" + x.key },
+            el("div", { class: "fam-item-top" }, el("strong", { text: x.main }), x.sub ? el("span", { class: "fam-sub", text: " · " + x.sub }) : null),
+            x.amount ? el("div", { class: "fam-amount", "data-k": "fam-amount:" + x.key, text: x.amount.text }) : null,
+            x.note ? el("div", { class: "fam-note", text: x.note }) : null))));
+      }
+      return el("div", { class: "yr fam-paper", "data-k": "fam-paper" }, kids);
+    }
+
+    async function printIt() {
+      const before = document.title;
+      if (!isDemo()) await save(Family.markPrinted(book(), host.today()), "Marked as printed on " + dayLong(host.today()) + ". The Dashboard reminds you again in a year.");
+      document.title = "For my family " + host.today();
+      document.body.classList.add("yr-open");
+      const restore = () => {
+        document.title = before;
+        document.body.classList.remove("yr-open");
+        window.removeEventListener("afterprint", restore);
+      };
+      window.addEventListener("afterprint", restore);
+      try {
+        window.print();
+      } finally {
+        setTimeout(restore, 1500);
+      }
+    }
+
+    function dueLine(b) {
+      const d = Family.due(b, host.today());
+      if (d.state === "never") return { kind: "warn", text: "Not printed yet." };
+      if (d.state === "due") return { kind: "warn", text: "Last printed on " + dayLong(b.printed) + ", over a year ago: time for a new one." };
+      return { kind: "ok", text: "Last printed on " + dayLong(b.printed) + "; the next one is due on " + dayLong(d.next) + "." };
+    }
+
+    function render(root) {
+      if (typeof document !== "undefined" && !document.getElementById("yr-style") && typeof Review !== "undefined") {
+        const s = document.createElement("style");
+        s.id = "yr-style";
+        s.textContent = Review.CSS;
+        document.head.appendChild(s);
+      }
+      const b = book();
+      const p = host.family.places();
+      const dl = dueLine(b);
+      root.appendChild(el("section", { class: "card", "data-k": "fam-top" },
+        el("div", { class: "card-head" }, el("h2", { text: "For my family" }), el("span", { class: "sub", text: isDemo() ? "invented demo data" : "kept in this browser and in “Back up everything”" })),
+        note("A page to print and hand to your family once a year: where everything is and whom to call. It never holds a password. Amounts are on it only when you tick “Include amounts” before printing."),
+        el("div", { "data-k": "fam-due" }, Dom.chip(dl.text, dl.kind)),
+        host.family.problem() ? el("div", { class: "banner bad" }, el("strong", { text: "The family book could not be read" }), el("span", { text: host.family.problem() + " Nothing was changed. Restore it with “Back up everything”." })) : null,
+        st.msg ? el("div", { class: "banner " + st.msg.kind, "data-k": "fam-msg", role: "status" }, el("span", { text: st.msg.text })) : null,
+        fold("fam-f-start", "Your own words at the top", !b.text.start, area("fam-t-start", "A few words of your own", b.text.start, (v) => save(Family.setText(book(), "start", v)), "Shown under “First steps”.", 3)),
+        fold("fam-f-money", "Where the money is", false, placesForm(b, p)),
+        fold("fam-f-people", "People to contact", !b.people.length, peopleForm(b)),
+        fold("fam-f-papers", "Papers, backups, passwords", false, textsForm(b))));
+      const shown = st.amounts ? placesShown() : null;
+      const m = Family.paper({ book: b, today: host.today(), address: typeof location !== "undefined" ? String(location.origin + location.pathname) : "", amounts: st.amounts, brokers: shown ? shown.brokers : p.brokers, banks: shown ? shown.banks : p.banks, sites: shown ? shown.sites : p.sites, total: shown ? shown.total : null });
+      root.appendChild(el("div", { class: "rp-bar no-print fam-bar", "data-k": "fam-bar" },
+        el("label", { class: "fam-tick" }, el("input", { type: "checkbox", "data-key": "fam-amounts", checked: st.amounts, onchange: (e) => { st.amounts = !!e.target.checked; host.render(); } }), " Include amounts"),
+        btn("Print or save as PDF", () => printIt(), "primary", "fam-print")));
+      root.appendChild(paperNode(m));
+    }
+
+    /** The Dashboard block (56.4): when it was printed, whether it is due, how many places still have no note. */
+    function dash(open) {
+      const b = book();
+      const p = host.family.places();
+      const keys = p.brokers.concat(p.banks, p.sites).map((x) => x.key);
+      const without = keys.filter((k) => !b.notes[k]).length;
+      const dl = dueLine(b);
+      return [
+        el("div", { "data-k": "dash-fam-due" }, Dom.chip(dl.text, dl.kind)),
+        note(keys.length ? (without ? without + " of " + keys.length + " places have no note yet." : "Every place has a note.") : "No places in the tracker yet.", "dash-fam-notes"),
+        note(b.people.length ? b.people.length + (b.people.length === 1 ? " person" : " people") + " to contact." : "Nobody to contact is listed yet.", "dash-fam-people"),
+        el("div", { class: "btn-row" }, btn("Open For my family", () => open(), "small", "dash-fam-open")),
+      ];
+    }
+
+    return { render, dash, state: st };
+  }
+
+  return { create };
+})();
+
 /* ---- src/app/ui-cash.js ---- */
 /*
  * The Cash flow area (browser only; architecture section 41): where the household's money came from and where it went, made from the other
@@ -44219,10 +45045,12 @@ const CashUI = (function () {
     function fcard(o, body) {
       return el("section", { class: "card", "data-k": o.key }, el("div", { class: "card-head" }, el("h2", { text: o.title }), o.sub ? el("span", { class: "sub", text: o.sub }) : null), typeof body === "function" ? body() : body);
     }
-    const TABS = [["overview", "Overview"], ["trends", "Trends"], ["years", "Years"], ["networth", "Net worth"], ["review", "Year in review"], ["details", "Details"]];
+    const TABS = [["overview", "Overview"], ["trends", "Trends"], ["years", "Years"], ["networth", "Net worth"], ["review", "Year in review"], ["family", "For my family"], ["details", "Details"]];
     // the tabs of batch E (architecture 47.6, 47.7): drawn by their own files, from the same host
     const nwUI = NetWorthUI.create(host);
     const reviewUI = typeof ReviewUI !== "undefined" ? ReviewUI.create(host, { cash: () => model(), cashPeriod: (from, to) => cashPeriod(from, to), netWorth: () => nwUI.figures() }) : null;
+    // the page for the family (architecture 56.4), from the same host
+    const familyUI = typeof FamilyUI !== "undefined" && host.family ? FamilyUI.create(host, { netWorth: () => nwUI.figures() }) : null;
     function goTab(t) {
       st.tab = t;
       try {
@@ -44862,9 +45690,10 @@ const CashUI = (function () {
     }
 
     function render(root) {
-      if (st.tab === "networth" || (st.tab === "review" && reviewUI)) {
+      if (st.tab === "networth" || (st.tab === "review" && reviewUI) || (st.tab === "family" && familyUI)) {
         root.appendChild(tabBar());
         if (st.tab === "networth") nwUI.render(root);
+        else if (st.tab === "family") familyUI.render(root);
         else reviewUI.render(root);
         return;
       }
@@ -44895,10 +45724,125 @@ const CashUI = (function () {
       return [el("p", { class: "note", text: span + " · " + v.cur + " · the period chosen on Cash flow" }), missingBanners(v), tilesTop(v), inOutCard(v)];
     }
 
-    return { render, state: st, figures, goTab, dashFlow, dashNetWorth: () => nwUI.dash() };
+    return { render, state: st, figures, goTab, dashFlow, dashNetWorth: () => nwUI.dash(), dashFamily: () => (familyUI ? familyUI.dash(() => { goTab("family"); host.goArea("cash"); }) : "Not available.") };
   }
 
   return { create };
+})();
+
+/* ---- src/app/ui-statements.js ---- */
+/*
+ * The statement links on the screens (browser only; architecture 56.5): the small control under a sale (Tax > Sales in <year>) and a purchase
+ * or sale (Transactions), and the card of links whose row is gone. The book is Statements (src/app/statements.js); this file only draws and
+ * calls it. A link opens in a new tab (rel noopener noreferrer). Text always goes in with textContent; the link itself is checked by
+ * Statements.cleanUrl before it is stored, so only https links ever reach an href.
+ *
+ * host: { book(), save(book), render(), now() (ISO time), describeRow(key) → a short text of the row a key names, or "" }
+ */
+const StatementsUI = (function () {
+  "use strict";
+
+  const { el } = Dom;
+  const btn = (text, onclick, cls, key, label) => el("button", { type: "button", class: "btn " + (cls || ""), onclick, "data-key": key || false, "aria-label": label || false, text });
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const dayText = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || "") ? +d.slice(8, 10) + " " + MONTHS[+d.slice(5, 7) - 1] + " " + d.slice(0, 4) : d || "no day");
+
+  /** A short stable tag of a key for the page's own keys (data-key): FNV-1a, 32 bits, in hex. */
+  function tag(key) {
+    let h = 0x811c9dc5;
+    const s = String(key);
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return ("0000000" + h.toString(16)).slice(-8);
+  }
+
+  /** What a key says about its row, in words ("Sell · 4 Mar 2025 · ACC · TICK · 10 units"). */
+  function rowText(key) {
+    const d = Statements.describe(key);
+    if (!d) return String(key).slice(0, 80);
+    if (d.kind === "manual") return "a transaction you typed in";
+    if (d.kind === "tbsz") return "a TBSZ closure you typed in";
+    return [d.type, dayText(d.day), d.account, d.ticker, d.qty ? d.qty + " units" : ""].filter(Boolean).join(" · ");
+  }
+
+  function create(host) {
+    const st = { open: null, msg: {} };
+    const book = () => host.book() || Statements.empty();
+
+    async function save(r, key, okText) {
+      if (!r.ok) {
+        st.msg[key] = { kind: "bad", text: r.error };
+        return host.render();
+      }
+      const s = await host.save(r.book);
+      st.msg[key] = s.ok ? (okText ? { kind: "ok", text: okText } : null) : { kind: "bad", text: "NOT SAVED: " + (s.text || "the browser refused") + "." };
+      if (s.ok) st.open = null;
+      host.render();
+    }
+
+    /**
+     * The control of one row. key: its link key (null: this row cannot carry a link, nothing is drawn). o: { label (what the row is, for the
+     * screen reader), open (true: the paste field shows at once when there is no link yet) }.
+     */
+    function control(key, o) {
+      if (!key) return null;
+      const t = tag(key);
+      const url = Statements.urlOf(book(), key);
+      const label = (o && o.label) || "this row";
+      const msg = st.msg[key];
+      const editing = st.open === key || (!url && o && o.open === true);
+      const kids = [];
+      if (url && !editing) {
+        kids.push(el("a", { class: "stmt-link", href: url, target: "_blank", rel: "noopener noreferrer", "data-key": "stmt-open:" + t, "aria-label": "Open the statement of " + label + " (new tab)", text: "Open the statement ↗" }),
+          btn("Change", () => { st.open = key; st.msg[key] = null; host.render(); }, "small quiet", "stmt-change:" + t),
+          btn("Remove", () => save(Statements.remove(book(), key), key, "The link was removed."), "small quiet", "stmt-remove:" + t, "Remove the statement link of " + label));
+      } else if (editing) {
+        const field = el("input", { type: "url", inputmode: "url", class: "stmt-input", "data-key": "stmt-url:" + t, "aria-label": "Link to the statement of " + label, placeholder: "Paste the link to the statement (https://…)", value: url || "", maxlength: String(Statements.MAX_URL), autocomplete: "off", spellcheck: "false" });
+        kids.push(field,
+          btn("Save", (e) => {
+            const box = e.currentTarget.parentNode.querySelector("input.stmt-input");
+            save(Statements.set(book(), key, box ? box.value : "", host.now()), key, "Saved. Open it once to be sure the link works.");
+          }, "small", "stmt-save:" + t),
+          st.open === key ? btn("Cancel", () => { st.open = null; st.msg[key] = null; host.render(); }, "small quiet", "stmt-cancel:" + t) : null);
+      } else {
+        kids.push(btn("Add a statement link", () => { st.open = key; st.msg[key] = null; host.render(); }, "small quiet", "stmt-add:" + t, "Add the statement link of " + label));
+      }
+      return el("div", { class: "stmt", "data-k": "stmt:" + t },
+        el("span", { class: "stmt-h", text: url ? "Statement" : "Statement link" }),
+        el("div", { class: "stmt-row" }, kids),
+        msg ? el("div", { class: "stmt-msg " + msg.kind, role: "status", "data-k": "stmt-msg:" + t, text: msg.text }) : null);
+    }
+
+    /**
+     * The card of links whose row is no longer in the data (rows: [{ key, account, day, type, ticker }] of every row that can carry a link
+     * now), with "Attach to …" for each candidate row and Remove. null when there is none.
+     */
+    function orphansCard(rows) {
+      const b = book();
+      const m = Statements.match(b, rows.map((r) => r.key));
+      if (!m.orphans.length) return null;
+      return el("section", { class: "card", "data-k": "stmt-orphans" },
+        el("div", { class: "card-head" }, el("h2", { text: "Statement links without their row" }), el("span", { class: "sub", text: m.orphans.length + (m.orphans.length === 1 ? " link" : " links") })),
+        el("p", { class: "note", text: "These links belong to rows that are no longer in your data the way they were (a row changed in PortfolioSlicer, or a typed transaction removed). Attach each one to the right row, or remove it. Nothing is moved on a guess." }),
+        el("ul", { class: "list stmt-orphan-list" }, m.orphans.map((k) => {
+          const t = tag(k);
+          const cands = Statements.candidates(b, k, rows);
+          return el("li", { class: "stmt-orphan", "data-k": "stmt-orphan:" + t },
+            el("div", {}, el("strong", { text: rowText(k) })),
+            el("div", { class: "stmt-row" },
+              el("a", { class: "stmt-link", href: Statements.urlOf(b, k), target: "_blank", rel: "noopener noreferrer", "data-key": "stmt-open:" + t, text: "Open the statement ↗" }),
+              cands.map((c) => btn("Attach to " + (host.describeRow(c) || rowText(c)), () => save(Statements.move(book(), k, c), c, "The link was attached."), "small", "stmt-attach:" + t + ":" + tag(c))),
+              btn("Remove", () => save(Statements.remove(book(), k), k, null), "small quiet", "stmt-remove:" + t)),
+            cands.length ? null : el("div", { class: "sub", text: "No row of the same account, security and kind is without a link." }));
+        })));
+    }
+
+    return { control, orphansCard, state: st };
+  }
+
+  return { create, tag, rowText };
 })();
 
 /* ---- src/app/ui-pack.js ---- */
@@ -44930,7 +45874,7 @@ const PackUI = (function () {
   const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
   function create(host) {
-    const st = { view: null, msg: {}, confirm: null, remove: null, restore: null, wipe: false, open: {}, cache: { key: "", pack: null }, files: { pack: null, f: null } };
+    const st = { view: null, msg: {}, confirm: null, remove: null, restore: null, wipe: false, open: {}, cache: { key: "", pack: null }, files: { pack: null, links: false, f: null }, links: false };
     const viewOf = new WeakMap(); // the view each pack was made from (the workbook with formulas needs its engine log)
     const isDemo = () => host.mode() === "demo";
 
@@ -44987,39 +45931,44 @@ const PackUI = (function () {
      * The workbook of a pack: the workbook WITH FORMULAS (architecture 50) when its model can be made, else the workbook of figures (39.4),
      * and the reason. { ok, bytes, formulas: true|false, why, checks }.
      */
-    function workbookOf(pack) {
+    function workbookOf(pack, opts) {
       const v = viewOf.get(pack);
       const base = host.base();
       if (v && base) {
         const model = Calc.build({ view: v, year: pack.year, events: base.events, settings: base.settings, meta: host.meta() || {}, secTypes: secTypes(), stepUpCcy: stepUpCcy(), pack });
         if (model.ok) {
-          const w = CalcSheets.workbook(pack, model);
+          const w = CalcSheets.workbook(pack, model, opts);
           if (w.ok) return { ok: true, bytes: w.bytes, formulas: true, why: "", checks: w.checks };
-          const old = PackSheets.workbook(pack);
+          const old = PackSheets.workbook(pack, opts);
           return Object.assign(old, { formulas: false, why: w.problems.join("; ") });
         }
-        const old = PackSheets.workbook(pack);
+        const old = PackSheets.workbook(pack, opts);
         return Object.assign(old, { formulas: false, why: model.why });
       }
-      return Object.assign(PackSheets.workbook(pack), { formulas: false, why: "the calculation of this view is not at hand" });
+      return Object.assign(PackSheets.workbook(pack, opts), { formulas: false, why: "the calculation of this view is not at hand" });
     }
 
-    /** The workbook bytes, the report model and its HTML of a pack (made when a button is pressed). */
-    function files(pack) {
-      if (st.files.pack === pack && st.files.f) return st.files.f; // made once per pack (the report view draws often)
-      const wb = workbookOf(pack);
+    /**
+     * The workbook bytes, the report model and its HTML of a pack (made when a button is pressed). withLinks: the statement links he ticked
+     * (architecture 56.5) go in as a last column; without them the files are exactly those of a pack without links.
+     */
+    function files(pack, withLinks) {
+      const links = withLinks === true && typeof host.statementLink === "function";
+      if (st.files.pack === pack && st.files.links === links && st.files.f) return st.files.f; // made once per pack (the report view draws often)
+      const opts = links ? { link: (id) => host.statementLink(id) || "" } : undefined;
+      const wb = workbookOf(pack, opts);
       if (!wb.ok) return { ok: false, error: "The workbook could not be made: " + wb.problems.join("; ") };
       const sha = Sha256.hex(wb.bytes);
-      const model = Report.model(pack, { xlsxSha256: sha });
+      const model = Report.model(pack, Object.assign({ xlsxSha256: sha }, opts || {}));
       const f = { ok: true, bytes: wb.bytes, sha, model, html: Report.toHtml(model), formulas: wb.formulas, why: wb.why, checks: wb.checks || 0 };
-      st.files = { pack, f };
+      st.files = { pack, links, f };
       return f;
     }
 
     const stem = (year, day, kind) => "steuerpaket-" + year + "-" + kind + "-" + day;
 
     async function downloadXlsx(pack) {
-      const f = files(pack);
+      const f = files(pack, st.links);
       if (!f.ok) return say("pack", "bad", f.error);
       const r = await host.download(stem(pack.year, host.today(), "stand") + ".xlsx", f.bytes, XLSX_TYPE);
       const how = f.formulas
@@ -45045,7 +45994,7 @@ const PackUI = (function () {
       const day = at.slice(0, 10);
       const pack = Object.assign({}, pack0, { made: { day, at } }); // the same figures (the hash leaves the moment out), stamped with the moment it was kept
       if (viewOf.has(pack0)) viewOf.set(pack, viewOf.get(pack0));
-      const f = files(pack);
+      const f = files(pack, false); // a frozen copy holds the figures only, never the statement links (56.5)
       if (!f.ok) return say("filed", "bad", f.error);
       const c = Filed.makeCopy({ pack, xlsxBytes: f.bytes, reportHtml: f.html, at, day, xlsxName: stem(pack.year, day, "eingereicht") + ".xlsx", reportName: stem(pack.year, day, "eingereicht") + ".html" });
       if (!c.ok) return say("filed", "bad", c.error);
@@ -45092,6 +46041,7 @@ const PackUI = (function () {
     /** The blocks of a report model drawn with Dom (text only); the same blocks Report.toHtml writes. */
     function reportNode(m) {
       const cell = (tag, c, num) => {
+        if (c && typeof c === "object" && typeof c.href === "string" && /^https:\/\//.test(c.href)) return el(tag, {}, el("a", { href: c.href, target: "_blank", rel: "noopener noreferrer", text: c.text }));
         if (c && typeof c === "object") return el(tag, { class: num ? "num" : c.mono ? "mono" : false, "data-k": c.k || false, "data-v": c.v === null || c.v === undefined ? false : c.v, text: c.text });
         return el(tag, { class: num ? "num" : false, text: c === null || c === undefined ? "" : String(c) });
       };
@@ -45150,7 +46100,7 @@ const PackUI = (function () {
           document.body.classList.remove("rp-open");
           return false;
         }
-        const f = files(pack);
+        const f = files(pack, st.links);
         m = f.model;
         html = f.html;
         name = stem(pack.year, host.today(), "stand") + ".html";
@@ -45280,6 +46230,11 @@ const PackUI = (function () {
       kids.push(e1kvTable(pack));
       if (pack.filedWay) kids.push(note("Filed " + (pack.filedWay.way === "OPTION" ? "with the normal tax scale (the option is ticked in form E 1, point 8.1)" : "with the special rates") + (pack.filedWay.assumed ? ": assumed, because no KESt was withheld; say how you filed in the card above." : "."), "pk-way"));
       if (st.msg.pack) kids.push(banner(st.msg.pack.kind, st.msg.pack.kind === "bad" ? "Not done" : "Done", el("span", { text: st.msg.pack.text })));
+      if (typeof host.statementLink === "function")
+        kids.push(el("label", { class: "pk-links", "data-k": "pk-links" },
+          el("input", { type: "checkbox", "data-key": "pk-links", checked: st.links, onchange: (e) => { st.links = !!e.target.checked; host.render(); } }),
+          el("span", { text: " Include statement links in the workbook and the report" }),
+          el("span", { class: "sub block", text: "A last column with the link to each sale's broker statement (Tax > Sales). A link opens only for someone your cloud storage lets in; for an audit the files themselves are usually handed over. A copy marked as filed never holds the links." })));
       kids.push(el("div", { class: "btn-row" },
         btn("Download the workbook with formulas (.xlsx)", () => downloadXlsx(pack), "primary", "pk-xlsx"),
         btn("Show the report", () => openReport(year, null), "", "pk-report"),
@@ -45309,8 +46264,18 @@ const PackUI = (function () {
 
 /* ---- src/app/ui-dashboard.js ---- */
 /*
- * The Dashboard (browser only; architecture 54.5): blocks made of what the four parts already draw, which he can hide, reorder and set to
- * one, two or three columns wide. This file lays them out and edits the layout (DashLayout); it computes no figure and writes no book.
+ * The Dashboard (browser only; architecture 54.5, 56.3): blocks made of what the four parts already draw, which he can drag by the grip on
+ * their title, hide, and set to one, two or three columns wide. This file lays them out and edits the layout (DashLayout); it computes no
+ * figure and writes no book.
+ *
+ * Gaps (56.3 b): the grid has rows of ROW px and no row gap; settle() measures every block after each drawing and whenever a block changes
+ * size, and lets it span ceil((height + GAP) / ROW) rows; grid-auto-flow "row dense" lets a later block move up into a hole. Until the first
+ * measurement the grid is an ordinary one (class "packed" is added only by settle()), so a page whose script stops never shows blocks on
+ * top of each other.
+ *
+ * Drag (56.3 a): pointer events on the grip only (touch-action: none there, so a finger elsewhere still scrolls the page); the block follows
+ * the pointer, the block under it shows where it will land, the page scrolls near its top and bottom edge; Escape puts it back. The grip
+ * takes the arrow keys too.
  *
  * host: { mode(), store: { get(), set(text) }, render(),
  *         blocks: { <id>: { title, from, build(), open() } } }   build() returns a list of elements, or a text saying what is missing.
@@ -45319,12 +46284,19 @@ const DashUI = (function () {
   "use strict";
 
   const { el } = Dom;
+  const ROW = 8; // px: the height of one grid row
+  const GAP = 16; // px: the space under a block (and between columns)
+  const EDGE = 72; // px from the top or bottom of the window where a drag scrolls the page
   const btn = (text, onclick, cls, key, label, disabled) => el("button", { type: "button", class: "btn " + (cls || ""), onclick, "data-key": key, "aria-label": label || false, disabled: !!disabled, text });
   const note = (text, k) => el("p", { class: "note", "data-k": k || false, text });
+  const spanOf = (h) => Math.max(1, Math.ceil((h + GAP) / ROW));
 
   function create(host) {
-    const st = { arrange: false };
+    const st = { arrange: false, packed: false, spans: {}, focus: null };
     let layout = null;
+    let drag = null;
+    let ro = null;
+    const observed = new Set();
     const current = () => {
       if (layout) return layout;
       let text = "";
@@ -45377,31 +46349,207 @@ const DashUI = (function () {
         btn("Hide", () => change(DashLayout.setHidden(current(), b.id, true)), "small quiet", "dash-hide:" + b.id, "Hide " + spec.title));
     }
 
+    // ---------------------------------------------------------------- the grip: drag with a pointer, or the arrow keys
+
+    function gripKey(e, id) {
+      const by = e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : 0;
+      if (!by) return;
+      e.preventDefault();
+      st.focus = id;
+      change(DashLayout.move(current(), id, by));
+    }
+
+    const oneColumn = (grid) => String(getComputedStyle(grid).gridTemplateColumns || "").trim().split(/\s+/).length < 2;
+
+    function mark(target, after) {
+      if (drag.target === target && drag.after === after) return;
+      if (drag.target) drag.target.classList.remove("drop-before", "drop-after");
+      drag.target = target;
+      drag.after = after;
+      if (target) target.classList.add(after ? "drop-after" : "drop-before");
+    }
+
+    function follow(x, y) {
+      if (!drag) return;
+      drag.x = x;
+      drag.y = y;
+      const dx = x - drag.x0;
+      const dy = y - drag.y0 + (window.scrollY - drag.sy0);
+      drag.card.style.transform = "translate(" + dx + "px, " + dy + "px)";
+      let target = null;
+      const under = document.elementsFromPoint ? document.elementsFromPoint(x, y) : [];
+      for (const n of under) {
+        const c = n.closest ? n.closest(".dash-card") : null;
+        if (c && c !== drag.card && c.parentNode === drag.grid) {
+          target = c;
+          break;
+        }
+      }
+      if (!target) return mark(null, false);
+      const r = target.getBoundingClientRect();
+      mark(target, drag.single ? y > r.top + r.height / 2 : x > r.left + r.width / 2);
+    }
+
+    function autoScroll() {
+      if (!drag) return;
+      const h = window.innerHeight;
+      const v = drag.y < EDGE ? -Math.ceil((EDGE - drag.y) / 4) : drag.y > h - EDGE ? Math.ceil((drag.y - (h - EDGE)) / 4) : 0;
+      if (v) {
+        window.scrollBy(0, v);
+        follow(drag.x, drag.y);
+      }
+      drag.raf = window.requestAnimationFrame(autoScroll);
+    }
+
+    function stopDrag(commit) {
+      const d = drag;
+      if (!d) return;
+      drag = null;
+      if (d.raf) window.cancelAnimationFrame(d.raf);
+      d.grip.removeEventListener("pointermove", d.onMove);
+      d.grip.removeEventListener("pointerup", d.onUp);
+      d.grip.removeEventListener("pointercancel", d.onCancel);
+      d.grip.removeEventListener("lostpointercapture", d.onCancel);
+      window.removeEventListener("keydown", d.onKey, true);
+      try {
+        if (d.grip.hasPointerCapture && d.grip.hasPointerCapture(d.pid)) d.grip.releasePointerCapture(d.pid);
+      } catch (e) {
+        /* already released */
+      }
+      d.card.classList.remove("dragging");
+      d.card.style.transform = "";
+      document.body.classList.remove("dash-dragging");
+      if (d.target) d.target.classList.remove("drop-before", "drop-after");
+      if (commit && d.target) {
+        const to = String(d.target.getAttribute("data-k") || "").slice("dash:".length);
+        st.focus = d.id;
+        change(DashLayout.place(current(), d.id, to, d.after));
+      }
+    }
+
+    function startDrag(e, id) {
+      if (drag || (e.pointerType === "mouse" && e.button !== 0)) return;
+      const grip = e.currentTarget;
+      const card = grip.closest(".dash-card");
+      if (!card || !card.parentNode) return;
+      e.preventDefault();
+      const d = { id, grip, card, grid: card.parentNode, pid: e.pointerId, x0: e.clientX, y0: e.clientY, sy0: window.scrollY, x: e.clientX, y: e.clientY, target: null, after: false, raf: 0 };
+      d.single = oneColumn(d.grid);
+      d.onMove = (ev) => {
+        if (ev.pointerId === d.pid) follow(ev.clientX, ev.clientY);
+      };
+      d.onUp = (ev) => {
+        if (ev.pointerId !== d.pid) return;
+        follow(ev.clientX, ev.clientY);
+        stopDrag(true);
+      };
+      d.onCancel = () => stopDrag(false);
+      d.onKey = (ev) => {
+        if (ev.key === "Escape") {
+          ev.preventDefault();
+          stopDrag(false);
+        }
+      };
+      drag = d;
+      try {
+        grip.setPointerCapture(d.pid);
+      } catch (err) {
+        /* the events still reach the grip while the pointer is over it */
+      }
+      grip.addEventListener("pointermove", d.onMove);
+      grip.addEventListener("pointerup", d.onUp);
+      grip.addEventListener("pointercancel", d.onCancel);
+      grip.addEventListener("lostpointercapture", d.onCancel);
+      window.addEventListener("keydown", d.onKey, true);
+      card.classList.add("dragging");
+      document.body.classList.add("dash-dragging");
+      d.raf = window.requestAnimationFrame(autoScroll);
+    }
+
+    // ---------------------------------------------------------------- the gaps: each block spans the rows of its own height
+
+    function measure(grid) {
+      let any = false;
+      for (const c of Array.from(grid.children)) {
+        if (!c.classList || !c.classList.contains("dash-card")) continue;
+        const id = String(c.getAttribute("data-k") || "").slice("dash:".length);
+        const span = spanOf(c.getBoundingClientRect().height);
+        st.spans[id] = span;
+        const want = "span " + span;
+        if (c.style.gridRowEnd !== want) c.style.gridRowEnd = want;
+        any = true;
+      }
+      if (any && !grid.classList.contains("packed")) grid.classList.add("packed");
+      st.packed = st.packed || any;
+    }
+
+    /** After every drawing (ui.js calls it once the screen is painted): spans, the size watch, the focus of a grip moved with the keys. */
+    function settle(root) {
+      const grid = root && root.querySelector ? root.querySelector('[data-k="dash-grid"]') : null;
+      if (!grid) return;
+      if (drag && !grid.contains(drag.card)) stopDrag(false); // the screen was drawn anew under the drag
+      else if (drag) {
+        // the page was redrawn during the drag (a file arrived): the redraw takes the marks off the blocks, so they are put back
+        drag.card.classList.add("dragging");
+        document.body.classList.add("dash-dragging");
+        drag.target = null;
+        follow(drag.x, drag.y);
+      }
+      measure(grid);
+      if (typeof ResizeObserver !== "undefined") {
+        if (!ro)
+          ro = new ResizeObserver((entries) => {
+            const g = entries.length && entries[0].target.parentNode;
+            if (g && g.isConnected) measure(g);
+          });
+        for (const c of Array.from(observed))
+          if (!c.isConnected) {
+            ro.unobserve(c);
+            observed.delete(c);
+          }
+        for (const c of Array.from(grid.children))
+          if (c.classList && c.classList.contains("dash-card") && !observed.has(c)) {
+            observed.add(c);
+            ro.observe(c);
+          }
+      }
+      if (st.focus) {
+        const g = grid.querySelector('[data-key="dash-grip:' + st.focus + '"]');
+        st.focus = null;
+        if (g && document.activeElement !== g) g.focus({ preventScroll: false });
+      }
+    }
+
     function render(root) {
       const all = current().filter((b) => host.blocks[b.id]);
       const shown = all.filter((b) => !b.hidden);
       const hidden = all.filter((b) => b.hidden);
       root.appendChild(el("div", { class: "dash-bar", "data-k": "dash-bar" },
         el("h2", { text: "Dashboard" }),
+        el("span", { class: "sub dash-hint", "data-k": "dash-hint", text: "Drag a block by ⠿ to move it" }),
         hidden.length && !st.arrange ? el("span", { class: "sub", "data-k": "dash-hidden-count", text: hidden.length + (hidden.length === 1 ? " block hidden" : " blocks hidden") }) : null,
         btn(st.arrange ? "Done" : "Arrange", () => { st.arrange = !st.arrange; host.render(); }, st.arrange ? "small primary" : "small", "dash-arrange")));
       if (st.arrange) {
         root.appendChild(el("div", { class: "card", "data-k": "dash-arrange-card" },
-          note("Move, widen or hide each block below. On a phone every block is one column wide. The layout is kept in this browser only."),
+          note("Drag a block by ⠿, or move, widen or hide it below. On a phone every block is one column wide. The layout is kept in this browser only."),
           hidden.length ? el("div", { class: "btn-row", "data-k": "dash-hidden" }, el("span", { class: "sub", text: "Hidden:" }), hidden.map((b) => btn("Show " + host.blocks[b.id].title, () => change(DashLayout.setHidden(current(), b.id, false)), "small", "dash-show:" + b.id))) : null,
           el("div", { class: "btn-row" }, btn("Reset layout", () => change(DashLayout.defaults()), "small quiet", "dash-reset", null, DashLayout.isDefault(current())))));
       }
-      root.appendChild(el("div", { class: "dash-grid", "data-k": "dash-grid" }, shown.map((b, i) => {
+      root.appendChild(el("div", { class: "dash-grid" + (st.packed ? " packed" : ""), "data-k": "dash-grid" }, shown.map((b, i) => {
         const spec = host.blocks[b.id];
-        return el("section", { class: "card dash-card w" + b.w, "data-k": "dash:" + b.id, "aria-label": spec.title },
-          el("div", { class: "dash-head" }, el("h2", { text: spec.title }), btn("Open " + spec.from, () => spec.open(), "small quiet", "dash-open:" + b.id)),
+        const span = st.spans[b.id];
+        return el("section", { class: "card dash-card w" + b.w, "data-k": "dash:" + b.id, "aria-label": spec.title, style: span ? "grid-row-end: span " + span + ";" : false },
+          el("div", { class: "dash-head" },
+            el("button", { type: "button", class: "dash-grip", "data-key": "dash-grip:" + b.id, "aria-label": "Move " + spec.title + ": drag, or use the arrow keys", title: "Drag to move", onpointerdown: (e) => startDrag(e, b.id), onkeydown: (e) => gripKey(e, b.id), text: "⠿" }),
+            el("h2", { text: spec.title }),
+            el("button", { type: "button", class: "dash-open", "data-key": "dash-open:" + b.id, "aria-label": "Open " + spec.from, onclick: () => spec.open(), text: spec.from + " →" })),
           st.arrange ? tools(b, spec, i, shown.length) : null,
           el("div", { class: "dash-body" }, body(b.id, spec)));
       })));
       if (!shown.length) root.appendChild(note("Every block is hidden. Press Arrange to show them again.", "dash-none"));
     }
 
-    return { render, state: st };
+    return { render, settle, state: st, place: (id, to, after) => change(DashLayout.place(current(), id, to, after)) };
   }
 
   return { create };
@@ -45589,6 +46737,47 @@ const DashUI = (function () {
     targets.loaded = true;
     render();
   }
+
+  // Two small books of batch 56 (architecture 56.4, 56.5): the page for the family and the statement links. Each a book of its own with its own
+  // backup text in "Back up everything"; the tax never reads them. The demo keeps made-up ones in memory.
+  function smallBook(key, book0) {
+    const persist = Persist.create({ env: window, navigator: window.navigator, key });
+    const b = { book: book0.empty(), loaded: false, problem: null, lastSave: null, demoBook: null };
+    b.save = async (book) => {
+      if (ui.mode === "demo") {
+        b.demoBook = book;
+        return { ok: true, durable: false };
+      }
+      let r = null;
+      try {
+        r = await persist.save(book);
+      } catch (e) {
+        r = { ok: false, problems: [e && e.message ? e.message : String(e)] };
+      }
+      b.lastSave = r;
+      if (r.ok) {
+        b.book = book;
+        b.problem = null;
+      }
+      return { ok: !!r.ok, durable: !!r.durable, text: r.ok ? "" : (r.problems || []).join("; ").slice(0, 300) || "the browser refused" };
+    };
+    b.load = async () => {
+      let r = null;
+      try {
+        r = await persist.load();
+      } catch (e) {
+        r = { payload: null, problems: [e && e.message ? e.message : String(e)] };
+      }
+      const n = book0.normalize(r && r.payload);
+      if (n.ok) b.book = n.book;
+      else b.problem = n.error;
+      b.loaded = true;
+      render();
+    };
+    return b;
+  }
+  const family = smallBook("family", Family);
+  const statements = smallBook("statements", Statements);
 
   // Which cards of the Holdings tab are open (architecture 37). What the owner chose is kept in the browser (a way of looking, not part of the document); a browser that
   // does not let the page keep things (blocked storage) still lets it open and shut cards for as long as the page is open.
@@ -46308,12 +47497,80 @@ const DashUI = (function () {
 
   const KIND_TEXT = { DIVIDEND: "Dividend", AGE: "Fund income (agE)", INTEREST_BANK: "Bank interest", INTEREST_OTHER: "Other interest", OTHER_SPECIAL: "Other income" };
 
+  // ---------------------------------------------------------------- statement links (architecture 56.5)
+  // The link key of a ledger line: "row:" + the importer's key of a row of the file, "manual:<id>" for a typed one; null when it has none.
+  const stmtKeyOfLine = (l) => (!l ? null : l.src === "TYPED" ? (l.entry ? "manual:" + l.entry : null) : l.rowKey ? "row:" + l.rowKey : null);
+  let stmtIdx = { conv: null, map: new Map() };
+  function stmtLineOf(id) {
+    if (stmtIdx.conv !== conv) {
+      const map = new Map();
+      for (const l of (conv && conv.tables && conv.tables.ledger) || []) if (l && l.key && l.status !== "LEFT_OUT") map.set(l.key, l);
+      stmtIdx = { conv, map };
+    }
+    return stmtIdx.map.get(id) || null;
+  }
+  /** The link key of an engine event (a sale: its row; a transfer counted as a sale: its "out" row; a typed TBSZ closure: its own id). */
+  function stmtKeyOfEvent(id) {
+    const e = String(id || "");
+    if (ui.mode === "demo") return e ? "manual:demo-" + e.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) : null;
+    if (e.slice(0, 5) === "tbsz:") return e;
+    if (e.slice(0, 5) === "plan:" || e.slice(0, 8) === "MISSING:" || e.slice(0, 9) === "FLATRATE:") return null;
+    return stmtKeyOfLine(stmtLineOf(e.replace(/^xfer:/, "")));
+  }
+  const stmtKeyOfSale = (r) => stmtKeyOfEvent(r.viaTransferId || r.id);
+  function stmtBook() {
+    if (ui.mode !== "demo") return statements.book;
+    if (!statements.demoBook) {
+      // the demo: made-up links on its first two sales (example.com leads nowhere)
+      const keys = [];
+      for (const y of (R && R.years) || []) for (const r of M.realizationsOf(cur().engine, y)) if (keys.length < 2) keys.push(stmtKeyOfSale(r));
+      statements.demoBook = Statements.demo(keys.filter(Boolean));
+    }
+    return statements.demoBook;
+  }
+  /** The rows that can carry a link now, for the card of links without their row: { key, account, day, type, ticker }. */
+  function stmtRows() {
+    const out = [];
+    for (const l of (conv && conv.tables && conv.tables.ledger) || []) {
+      if (!l || l.status === "LEFT_OUT" || (l.kind !== "BUY" && l.kind !== "SELL")) continue;
+      const k = stmtKeyOfLine(l);
+      if (k) out.push({ key: k, account: l.account, day: l.date, type: l.type, ticker: l.ticker, line: l });
+    }
+    return out;
+  }
+  const stmtUI = StatementsUI.create({
+    book: () => stmtBook(),
+    save: (b) => statements.save(b),
+    render: () => render(),
+    now: () => new Date().toISOString(),
+    describeRow: (key) => {
+      const r = stmtRows().find((x) => x.key === key);
+      return r ? [fd(r.day), r.line.account, r.line.ticker, r.line.qty ? fq(r.line.qty) + " units" : ""].filter(Boolean).join(" · ") : "";
+    },
+  });
+  /** How many purchases of the sale's security in its depot, up to its day, carry a link: { n, linked }. */
+  function stmtBuysOf(r) {
+    if (ui.mode === "demo" || !conv || !conv.tables) return null;
+    const depotOf = new Map((conv.tables.accounts || []).map((a) => [a.name, a.depot]));
+    const b = stmtBook();
+    let n = 0;
+    let linked = 0;
+    for (const l of conv.tables.ledger || []) {
+      if (!l || l.kind !== "BUY" || l.status === "LEFT_OUT" || l.isin !== r.isin || depotOf.get(l.account) !== r.depot || !(l.date <= r.date)) continue;
+      n++;
+      if (Statements.urlOf(b, stmtKeyOfLine(l))) linked++;
+    }
+    return { n, linked };
+  }
+
   function realizationRow(r) {
     const gain = r.taxGainEur;
     const blocked = r.status === "BLOCKED";
     // a deemed sale is a transfer counted as a sale: a TBSZ closure, or a move to another depot or broker (architecture 52.3)
     const title = secShort(r.isin) + (r.kind === "DEEMED_SALE" ? " · transfer counted as a sale" : " · sale");
-    const sub = fd(r.date) + " · " + depotLabel(r.depot) + " · " + fq(r.qty) + " units";
+    const skey = stmtKeyOfSale(r);
+    const linked = !!Statements.urlOf(stmtBook(), skey);
+    const sub = fd(r.date) + " · " + depotLabel(r.depot) + " · " + fq(r.qty) + " units" + (linked ? " · statement linked" : "");
     const val = blocked ? el("span", { class: "rc-val", text: "blocked" }) : el("span", { class: "rc-val", text: fm(gain, { plus: true }) });
     const body = el("dl", { class: "kv nums" });
     const kv = (k, v2) => {
@@ -46334,7 +47591,11 @@ const DashUI = (function () {
       kv("What you really made (fees in)", fm(r.econGainEur, { plus: true }));
       if (r.avgTaxPerShareBefore) kv("Average tax cost per unit before", M.fmtUnit(r.avgTaxPerShareBefore));
     }
-    return el("div", { class: "row-card", "data-k": "real:" + r.id }, el("details", { "data-k": "real-d:" + r.id }, el("summary", {}, el("span", { class: "rc-main" }, el("span", { class: "rc-title", text: title, "data-tip": nameTip(r.isin), tabindex: nameTip(r.isin) ? "0" : false }), el("br"), el("span", { class: "rc-sub", text: sub })), val), body));
+    const buys = stmtBuysOf(r);
+    const stmtBox = el("div", { class: "stmt-box", "data-k": "real-stmt:" + r.id },
+      skey ? stmtUI.control(skey, { label: "the sale of " + secShort(r.isin) + " on " + fd(r.date), open: true }) : el("p", { class: "note", text: "This sale has no row of its own that a link could stay with." }),
+      buys && buys.n ? el("p", { class: "note", "data-k": "real-buys:" + r.id, text: "Purchases of this security in this account up to the sale: " + buys.linked + " of " + buys.n + " with a statement link (Transactions tab)." }) : null);
+    return el("div", { class: "row-card", "data-k": "real:" + r.id }, el("details", { "data-k": "real-d:" + r.id }, el("summary", {}, el("span", { class: "rc-main" }, el("span", { class: "rc-title", text: title, "data-tip": nameTip(r.isin), tabindex: nameTip(r.isin) ? "0" : false }), el("br"), el("span", { class: "rc-sub", text: sub })), val), body, stmtBox));
   }
 
   /**
@@ -46402,7 +47663,8 @@ const DashUI = (function () {
     root.appendChild(packUI.card(y));
 
     const reals = M.realizationsOf(v.engine, y);
-    root.appendChild(card("Sales in " + y, reals.length + (reals.length === 1 ? " sale" : " sales"), lateSalesNote(v, y), reals.length ? el("div", { class: "rows" }, reals.map(realizationRow)) : el("p", { class: "note", text: "No sales or deemed sales." }), el("p", { class: "note", text: "Open a sale to see how its cost was found: average cost per unit times the units sold, split into purchases, the step-up of 28 Jan 2020 and fund corrections." })));
+    const withLink = reals.filter((r) => Statements.urlOf(stmtBook(), stmtKeyOfSale(r))).length;
+    root.appendChild(card("Sales in " + y, reals.length + (reals.length === 1 ? " sale" : " sales"), lateSalesNote(v, y), reals.length ? el("p", { class: "note", "data-k": "sales-stmt:" + y, text: "Statement links: " + withLink + " of " + reals.length + (reals.length === 1 ? " sale" : " sales") + ". Open a sale to paste the link to its broker statement (a file in your own cloud storage), in case of a tax audit." }) : null, reals.length ? el("div", { class: "rows" }, reals.map(realizationRow)) : el("p", { class: "note", text: "No sales or deemed sales." }), el("p", { class: "note", text: "Open a sale to see how its cost was found: average cost per unit times the units sold, split into purchases, the step-up of 28 Jan 2020 and fund corrections." })));
 
     const inc = yr.lines.income;
     root.appendChild(card("Income in " + y, inc.length + (inc.length === 1 ? " item" : " items"), inc.length
@@ -46973,6 +48235,74 @@ const DashUI = (function () {
   // ---------------------------------------------------------------- the Cash flow area (architecture 41): it only reads the other books
 
   let cashDemoLedger = null; // the demo's made-up investments for Cash flow (the demo of Investments keeps no ledger)
+  /**
+   * The places the family page lists (architecture 56.4): the brokers with their accounts (Investments), the bank accounts (Spending book) and the
+   * poker sites (Poker book). With values (only when he ticks "Include amounts"): per broker the sum of "If you sold everything today" over its
+   * depots (before tax; part: some positions had no value), per bank account its newest typed balance, per site its newest closing balance.
+   * Nothing is calculated anew: every value is one the page already shows.
+   */
+  function familyPlaces(withValues) {
+    const out = { brokers: [], banks: [], sites: [] };
+    const byBroker = new Map();
+    const add = (broker, acc) => {
+      if (!broker) return;
+      if (!byBroker.has(broker)) byBroker.set(broker, new Set());
+      if (acc) byBroker.get(broker).add(acc);
+    };
+    if (ui.mode !== "demo" && conv && conv.tables && Array.isArray(conv.tables.accounts)) for (const a of conv.tables.accounts) add(a && a.broker ? String(a.broker) : "", a && a.name ? String(a.name) : "");
+    else for (const d of Object.keys((meta && meta.depots) || {})) add(meta.depots[d].broker || "", meta.depots[d].label || d);
+    let res = null;
+    if (withValues && R && R.filed && R.filed.ok) {
+      try {
+        const r = sellUI.result();
+        res = r && !r.error && r.all && r.all.res ? r.all.res : null;
+      } catch (e) {
+        res = null;
+      }
+    }
+    for (const broker of Array.from(byBroker.keys()).sort()) {
+      const b = { key: "acct:" + broker, name: broker, accounts: Array.from(byBroker.get(broker)).sort(), value: null };
+      if (res && Array.isArray(res.positions)) {
+        let sum = Dec.parse("0");
+        let n = 0;
+        let part = false;
+        for (const p of res.positions) {
+          const dep = (meta && meta.depots && meta.depots[p.depot]) || {};
+          if (dep.broker !== broker) continue;
+          if (p.status === "OK" && p.valueEur) {
+            sum = Dec.add(sum, Dec.parse(p.valueEur));
+            n++;
+          } else part = true;
+        }
+        if (n) b.value = { amount: Dec.str(sum, 2), cur: "EUR", day: res.date, part };
+      }
+      out.brokers.push(b);
+    }
+    const sb = spendBook();
+    const bal = (sb && sb.balances) || SpendBalances.empty();
+    const months = Object.keys(bal.months || {}).sort().reverse();
+    for (const a of bal.accounts || []) {
+      const b = { key: "bank:" + a.id, name: a.name, cur: a.cur, closed: a.closed || "", value: null };
+      if (withValues) {
+        const m = months.find((x) => bal.months[x][a.id] !== undefined && bal.months[x][a.id] !== null && bal.months[x][a.id] !== "");
+        if (m) b.value = { amount: String(bal.months[m][a.id]), cur: a.cur, month: m };
+      }
+      out.banks.push(b);
+    }
+    try {
+      const rows = PokerStats.rows(pokerBook(), "USD", pokerRates()).rows || [];
+      const seen = new Map();
+      for (const r of rows) for (const st of r.sites || []) seen.set(st.name, { amount: st.close, cur: st.cur, month: r.month });
+      for (const name of Array.from(seen.keys()).sort()) {
+        const v = seen.get(name);
+        out.sites.push({ key: "site:" + name, name, value: withValues && v.amount !== null && v.amount !== undefined && v.amount !== "" ? { amount: String(v.amount), cur: v.cur, month: v.month } : null });
+      }
+    } catch (e) {
+      /* no poker book: no sites */
+    }
+    return out;
+  }
+
   const cashUI = CashUI.create({
     mode: () => ui.mode,
     spendBook,
@@ -47002,6 +48332,13 @@ const DashUI = (function () {
     saveSpend: (book) => spendSave(book),
     nwStore: { get: () => (foldStorage && foldStorage.getItem("att-cash-nw-v1")) || "", set: (t) => { if (foldStorage) foldStorage.setItem("att-cash-nw-v1", String(t)); } },
     reviewStore: { get: () => (foldStorage && foldStorage.getItem("att-cash-review-v1")) || "", set: (t) => { if (foldStorage) foldStorage.setItem("att-cash-review-v1", String(t)); } },
+    // the tab "For my family" (architecture 56.4)
+    family: {
+      book: () => (ui.mode === "demo" ? family.demoBook || (family.demoBook = Family.demo(((fp) => [fp.brokers[0], fp.banks[0], fp.sites[0]].filter(Boolean).map((x) => x.key))(familyPlaces(false)))) : family.book),
+      save: (b) => family.save(b),
+      problem: () => (ui.mode === "demo" ? null : family.problem),
+      places: (withValues) => familyPlaces(withValues),
+    },
     // the tax paid of a year as filed (Model.taxPaid, read only), or null when the Investments book has no such year
     taxPaid: (year) => {
       if (!R || !R.filed || !R.years || R.years.map(String).indexOf(String(year)) < 0) return null;
@@ -47072,6 +48409,7 @@ const DashUI = (function () {
       spendCats: { title: "Where the money goes", from: "Spending", build: () => spendUI.dash("categories"), open: () => { spendUI.goTab("overview"); goArea("spend"); } },
       poker: { title: "Poker running total", from: "Poker", build: () => pokerUI.dash(), open: () => { pokerUI.goTab("overview"); goArea("poker"); } },
       mix: { title: "Target mix", from: "What-if", build: () => rebalUI.dash(), open: () => goTab("whatif") },
+      family: { title: "For my family", from: "Cash flow", build: () => cashUI.dashFamily(), open: () => { cashUI.goTab("family"); goArea("cash"); } },
     },
   });
 
@@ -47196,7 +48534,7 @@ const DashUI = (function () {
 
   const ALLB_KEY = "att-allbackup-v1";
   const allb = { msg: null, preview: null, busy: false, memo: new Map() };
-  const allReady = () => ui.loaded && spend.loaded && poker.loaded && filed.loaded && costs.loaded && targets.loaded;
+  const allReady = () => ui.loaded && spend.loaded && poker.loaded && filed.loaded && costs.loaded && targets.loaded && family.loaded && statements.loaded;
   function readAllRec() {
     try {
       return AllBackup.readRecord(JSON.parse(localStorage.getItem(ALLB_KEY) || "null"));
@@ -47226,13 +48564,13 @@ const DashUI = (function () {
     }
     return allb.memo.get(b);
   }
-  const allFps = () => ({ invest: fpOf(doc), spend: bookFp(spend.book), poker: bookFp(poker.book), filed: bookFp(filed.book), costs: bookFp(costs.book), targets: targetsFp() });
+  const allFps = () => ({ invest: fpOf(doc), spend: bookFp(spend.book), poker: bookFp(poker.book), filed: bookFp(filed.book), costs: bookFp(costs.book), targets: targetsFp(), family: Family.isEmpty(family.book) ? "" : bookFp(family.book), statements: Statements.count(statements.book) ? bookFp(statements.book) : "" });
   /** An empty target mix has no fingerprint, so a backup made before the target mix existed (55.3) does not look out of date because of it. */
   const targetsFp = () => {
     const c = Targets.count(targets.book);
     return c.groups || c.members ? bookFp(targets.book) : "";
   };
-  const allHasData = () => hasData() || SpendBook.count(spend.book) > 0 || SpendBalances.count((spend.book && spend.book.balances) || SpendBalances.empty()) > 0 || PokerBook.count(poker.book).months > 0 || BrokerCosts.count(costs.book).places > 0 || Targets.count(targets.book).groups > 0 || Filed.count(filed.book) > 0;
+  const allHasData = () => hasData() || SpendBook.count(spend.book) > 0 || SpendBalances.count((spend.book && spend.book.balances) || SpendBalances.empty()) > 0 || PokerBook.count(poker.book).months > 0 || BrokerCosts.count(costs.book).places > 0 || Targets.count(targets.book).groups > 0 || !Family.isEmpty(family.book) || Statements.count(statements.book) > 0 || Filed.count(filed.book) > 0;
   const allStatus = () => AllBackup.status({ now: new Date().toISOString(), rec: readAllRec(), fps: allFps(), hasData: allHasData() });
 
   async function makeAll() {
@@ -47251,6 +48589,8 @@ const DashUI = (function () {
       filed: filed.problem ? null : Filed.toBackup(filed.book, now),
       costs: costs.problem ? null : BrokerCosts.toBackup(costs.book, now),
       targets: targets.problem ? null : Targets.toBackup(targets.book, now),
+      family: family.problem ? null : Family.toBackup(family.book, now),
+      statements: statements.problem ? null : Statements.toBackup(statements.book, now),
     }, now);
     if (!made.ok) {
       allb.busy = false;
@@ -47285,6 +48625,11 @@ const DashUI = (function () {
     if (b === "spend") return plural(Object.keys(x.book.wallets).length, "wallet") + " · " + plural(SpendBook.count(x.book), "row") + (x.book.balances && SpendBalances.count(x.book.balances) ? " · " + plural(SpendBalances.count(x.book.balances), "month") + " of bank balances" : "");
     if (b === "poker") return plural(PokerBook.count(x.book).months, "month");
     if (b === "targets") return plural(Targets.count(x.book).groups, "group") + " of the target mix";
+    if (b === "family") {
+      const c = Family.count(x.book);
+      return plural(c.notes, "note") + " · " + plural(c.people, "person", "people") + " to contact";
+    }
+    if (b === "statements") return plural(Statements.count(x.book), "statement link");
     if (b === "costs") {
       const c = BrokerCosts.count(x.book);
       return plural(c.places, "account") + " · " + plural(c.rules, "rule") + " · " + plural(c.payments, "payment");
@@ -47308,7 +48653,7 @@ const DashUI = (function () {
       return render();
     }
     const read = {};
-    const readers = { invest: (t) => Store.parseBackup(t), spend: SpendBook.fromBackup, poker: PokerBook.fromBackup, filed: Filed.fromBackup, costs: BrokerCosts.fromBackup, targets: Targets.fromBackup };
+    const readers = { invest: (t) => Store.parseBackup(t), spend: SpendBook.fromBackup, poker: PokerBook.fromBackup, filed: Filed.fromBackup, costs: BrokerCosts.fromBackup, targets: Targets.fromBackup, family: Family.fromBackup, statements: Statements.fromBackup };
     for (const b of AllBackup.BOOKS) {
       if (r.parts[b] === undefined) continue;
       const x = readers[b](r.parts[b]);
@@ -47347,6 +48692,14 @@ const DashUI = (function () {
       const x = await targetsSave(pv.read.targets.book);
       if (!x.ok) bad.push("Target mix (" + x.text + ")");
     }
+    if (pv.read.family) {
+      const x = await family.save(pv.read.family.book);
+      if (!x.ok) bad.push("For my family (" + x.text + ")");
+    }
+    if (pv.read.statements) {
+      const x = await statements.save(pv.read.statements.book);
+      if (!x.ok) bad.push("Statement links (" + x.text + ")");
+    }
     if (pv.read.invest) {
       await restoreDoc(pv.read.invest.doc, { savedAt: pv.read.invest.savedAt, name: pv.name });
       if (!(ui.lastSave && ui.lastSave.ok)) bad.push("Investments");
@@ -47378,7 +48731,7 @@ const DashUI = (function () {
     const s = allReady() ? allStatus() : null;
     const pv = allb.preview;
     const kids = [
-      el("p", { class: "note", text: "One file with every book: Investments, Spending, Poker, the filed tax years, the broker costs and your target mix. Your data lives in this browser only, so this file is the safe copy. Keep it somewhere private, never on GitHub. The backups of single books further down still work." }),
+      el("p", { class: "note", text: "One file with every book: Investments, Spending, Poker, the filed tax years, the broker costs, your target mix, the page for your family and your statement links. Your data lives in this browser only, so this file is the safe copy. Keep it somewhere private, never on GitHub. The backups of single books further down still work." }),
       s && s.text ? el("p", { class: "note", "data-k": "allb-last", text: s.kind === "never" ? "No full backup made in this browser yet." : s.text }) : null,
       el("div", { class: "btn-row" }, btn("Back up everything", () => makeAll(), "primary", "allb-make")),
       el("div", { class: "field wide" }, el("label", { for: "allb-file", text: "Restore everything from a file" }), el("input", { id: "allb-file", type: "file", accept: ".json,application/json", "data-key": "allb-file", onchange: (e) => pickAll(e.target.files && e.target.files[0]) })),
@@ -47510,6 +48863,7 @@ const DashUI = (function () {
     ui.lastKey = key;
     Dom.paint($("#view"), buildView, isHard);
     if (typeof Fit !== "undefined") Fit.apply($("#view")); // tables and the quilt that are wider than their card (architecture 53.4)
+    if (ui.area === "dash") dashUI.settle($("#view")); // each block spans the rows of its own height, so the gaps fill (architecture 56.3)
     Tip.refresh();
     const f = R && R.filed ? R.filed.engine : null;
     $("#fingerprint").textContent = f ? "engine " + f.engine.version + " · input " + String(f.inputHash).slice(0, 12) + " · output " + String(f.outputHash).slice(0, 12) + (conv && conv.hashes && conv.hashes.events ? " · events " + String(conv.hashes.events).slice(0, 12) : "") : "";
@@ -47609,6 +48963,11 @@ const DashUI = (function () {
     names: () => names(),
     go: goTab,
     openStep: (k) => { dataUI.state.open[k] = true; goTab("data"); },
+    // statement links on purchases and sales (architecture 56.5)
+    stmt: {
+      control: (l) => (l && (l.kind === "BUY" || l.kind === "SELL") && l.status !== "LEFT_OUT" ? stmtUI.control(stmtKeyOfLine(l), { label: (l.kind === "BUY" ? "the purchase of " : "the sale of ") + (l.ticker || "") + " on " + fd(l.date) }) : null),
+      orphans: () => (ui.mode === "demo" ? null : stmtUI.orphansCard(stmtRows())),
+    },
   });
 
   // How the portfolio did, and the daily prices behind it. Prices are kept in their own place; only the Yahoo symbols go through commit().
@@ -47647,6 +49006,8 @@ const DashUI = (function () {
   // The tax adviser pack (architecture 39): the workbook, the report and the filed copies, for the year and the view the Tax tab shows.
   packUI = PackUI.create({
     mode: () => ui.mode,
+    // the statement link of an engine event, for the pack only when he ticks it (architecture 56.5)
+    statementLink: (eventId) => Statements.urlOf(stmtBook(), stmtKeyOfEvent(eventId)),
     R: () => R,
     cur: () => cur(),
     base: () => base,
@@ -47868,6 +49229,8 @@ const DashUI = (function () {
     loadFiled();
     loadCosts();
     loadTargets();
+    family.load();
+    statements.load();
   }
 
   init();
