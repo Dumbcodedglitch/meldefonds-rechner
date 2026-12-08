@@ -207,7 +207,7 @@ body.parts-top-on .areas { opacity: 0; visibility: hidden; transform: translate(
 .tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; display: flex; gap: 2px; margin: 14px -16px 0; padding: 8px 12px; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px) saturate(1.2); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .tab { flex: 1 1 auto; background: transparent; border: 1px solid transparent; color: var(--muted); border-radius: 999px; padding: 8px 10px; min-height: 40px; cursor: pointer; font-weight: 600; font-size: 14px; white-space: nowrap; transition: color 0.15s, background 0.15s, box-shadow 0.2s; }
-@media (min-width: 520px) { .tab { flex: 0 0 auto; padding-inline: 16px; font-size: 15px; } .tabs { gap: 4px; padding-inline: 16px; } }
+@media (min-width: 520px) { .tab { flex: 0 0 auto; padding-inline: 16px; font-size: 15px; } .tabs { gap: 4px; padding-inline: 16px; flex-wrap: wrap; overflow-x: visible; } }
 .tab:hover { color: var(--fg); }
 .tab[aria-selected="true"] { color: var(--accent-ink); background: linear-gradient(180deg, #AEC0FF, var(--accent)); font-weight: 700; box-shadow: 0 0 0 1px rgba(143, 168, 255, 0.55), 0 6px 22px -6px var(--accent-glow); }
 
@@ -645,6 +645,7 @@ button.rowlink:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .bm2 { --bm: var(--c-bm-2); }
 .bm3 { --bm: var(--c-bm-3); }
 .bm4 { --bm: var(--c-bm-4); }
+.bsw.bm0 { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-hi); } /* a benchmark that is off has no colour yet: it takes the lowest free one when switched on (53.5) */
 /* the choices above the comparison cards (36): which funds, and whose returns; and the choice of nominal or real figures above the whole tab */
 .scopebar, .realbar { display: grid; gap: 8px; min-width: 0; }
 .scopebar-row, .realbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
@@ -855,13 +856,73 @@ input.invalid, select.invalid { border-color: var(--bad) !important; box-shadow:
 .ter-tot-row > span { color: var(--muted); font-size: 13px; }
 .ter-tot-row > strong { white-space: nowrap; }
 .note.bad-note { color: var(--bad); }
+.hint.warn-hint { color: var(--warn); font-weight: 600; }
+/* badges of accounts, brokers and bank accounts (architecture 53.9): letters on a colour, or his own picture */
+.badge { display: inline-grid; place-items: center; width: var(--bs, 22px); height: var(--bs, 22px); border-radius: 28%; background: var(--bd, var(--c-sec-1)); color: var(--bi, #FFFFFF); font: 800 calc(var(--bs, 22px) * 0.4)/1 var(--font-body); letter-spacing: 0.02em; flex: 0 0 auto; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10); overflow: hidden; vertical-align: middle; }
+.badge.pic { background: #FFFFFF; }
+.badge img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.badge::before { content: attr(data-t); }
+.badge.pic::before { content: none; }
+.with-badge { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.badge-ed { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.badge-ed .be-name { font-weight: 600; }
+.badge-ed .be-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.badge-ed .be-tools input[type="text"] { width: 4.5em; }
+.swatches { display: flex; flex-wrap: wrap; gap: 4px; }
+.sw { width: 22px; height: 22px; border-radius: 6px; border: 0; padding: 0; cursor: pointer; background: var(--bd); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--fg), inset 0 0 0 1px rgba(0, 0, 0, 0.3); }
+.pick-row .badge { margin-right: 2px; }
+/* several places and securities on the Performance tab (53.6) */
+details.pick { margin-top: 6px; }
+details.pick > summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; padding: 4px 0; list-style-position: inside; }
+.pick-list { display: grid; gap: 2px; max-height: 320px; overflow-y: auto; padding: 6px 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.pick-row { display: flex; align-items: center; gap: 8px; padding: 6px 6px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+.pick-row:hover { background: rgba(143, 168, 255, 0.07); }
+.pick-row.sub { padding-left: 28px; }
+.pick-row.off { opacity: 0.6; cursor: default; }
+.pick-row input { width: 18px; height: 18px; flex: 0 0 auto; accent-color: var(--accent); }
+/* the securities of the Performance tab (53.7): held now first with a mark in the gain colour and the value in bold; then "No longer held", dimmed */
+.perf-tbl tr.divider th, .sec-list li.divider { padding: 14px 8px 6px; color: var(--muted); font: 700 12px/1.2 var(--font-body); letter-spacing: 0.04em; text-transform: uppercase; border-bottom: 1px solid var(--line-hi); background: transparent; }
+.perf-tbl tr.gone th, .perf-tbl tr.gone td, .sec-list li.gone { opacity: 0.62; }
+.perf-tbl tr.gone:hover th, .perf-tbl tr.gone:hover td { opacity: 0.9; }
+.held-mark { display: inline-block; width: 4px; height: 18px; border-radius: 2px; flex: 0 0 auto; background: var(--c-gain); }
+tr.gone .held-mark { background: transparent; box-shadow: inset 0 0 0 1px var(--line-hi); }
+.perf-tbl td.strong-num { font-weight: 700; color: var(--fg); }
+.sec-list li.held { border-left: 3px solid var(--c-gain); padding-left: 10px; }
+.sec-list .sec-sub span.pos { color: var(--ok); }
+.sec-list .sec-sub span.neg { color: var(--bad); }
 /* winners and losers by calendar year (34.5): a column for each year, every column sorted from the best to the worst */
+/* parts wider than their card (architecture 53.4, src/app/fit.js): the tight look first; then a scroller whose first column stays in place,
+   with a line that says where there is more and a fading edge on the right while there is more there */
+[data-fit] .tbl { font-size: 13px; }
+[data-fit] .tbl th, [data-fit] .tbl td { padding: 6px 5px; }
+[data-fit] .tbl thead th, [data-fit] .tbl thead th.r { white-space: normal; }
+[data-fit="tighter"] .tbl td.r, [data-fit="tighter"] .tbl tbody th.r { white-space: normal; }
+[data-fit] .tbl tbody th { min-width: 7.5em; }
+[data-fit] .tbl td.tc { padding: 2px 3px; }
+[data-fit] .tbl td.tc .hc { padding: 0 5px; }
+[data-fit] .heat td { min-width: 32px; }
+[data-fit] .heat { font-size: 10.5px; }
+[data-fit] .quilt { gap: 3px; }
+[data-fit] .q-col { flex-basis: 68px; }
+[data-fit] .q-col.per { flex-basis: 76px; margin-left: 6px; padding-left: 6px; }
+[data-fit] .qc { padding: 4px 5px; }
+[data-fit] .qc .qn { font-size: 11px; }
+[data-fit="scroll"] { scrollbar-width: thin; scrollbar-color: var(--line-hi) transparent; }
+[data-fit="scroll"] .tbl tr > :first-child { position: sticky; left: 0; z-index: 1; background-color: var(--surface); }
+[data-fit="scroll"] .tbl tfoot tr > :first-child { background-color: var(--surface-2); }
+[data-fit="scroll"] .tbl tr.warnrow > :first-child { background-image: linear-gradient(var(--warn-bg), var(--warn-bg)); }
+[data-fit="scroll"]::before { display: block; position: sticky; left: 0; width: max-content; max-width: 100%; padding: 0 0 6px; font: 600 11.5px/1.3 var(--font-body); color: var(--muted); content: ""; }
+[data-fit="scroll"][data-more="right"]::before { content: "More to the right \2192  scroll sideways"; }
+[data-fit="scroll"][data-more="left"]::before { content: "\2190  More to the left: scroll back"; }
+[data-fit="scroll"][data-more="both"]::before { content: "\2190  More on both sides  \2192"; }
+[data-fit="scroll"][data-more="right"], [data-fit="scroll"][data-more="both"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), rgba(0, 0, 0, 0.25)); mask-image: linear-gradient(to right, #000 calc(100% - 40px), rgba(0, 0, 0, 0.25)); }
 .quilt-box { display: grid; gap: 10px; min-width: 0; }
 .quilt-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 8px; scrollbar-width: thin; }
 .quilt-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-.quilt { display: flex; gap: 4px; align-items: flex-start; width: max-content; }
-.q-col { flex: 0 0 104px; display: grid; gap: 3px; }
-.q-col.per { margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--line-hi); flex-basis: 113px; }
+.quilt { display: flex; gap: 4px; align-items: flex-start; width: 100%; }
+.q-col { flex: 1 0 78px; max-width: 150px; display: grid; gap: 3px; min-width: 0; }
+.q-col.per { margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--line-hi); flex: 1 0 86px; max-width: 160px; }
 .q-head { text-align: center; font: 600 12px var(--font-mono); color: var(--muted); padding: 2px 0 4px; }
 .qc { position: relative; display: grid; align-content: center; gap: 1px; height: 64px; padding: 4px 7px; border-radius: 6px; overflow: hidden; min-width: 0; cursor: pointer; color: var(--q-ink, #0B1020); background: var(--q-bg, var(--surface-2)); transition: opacity 0.12s; }
 .qc .qn { font-size: 11.5px; line-height: 1.15; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
@@ -10248,7 +10309,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Dec, Hash, PS, Ecb, Oekb, Store, Ledger) {
   "use strict";
 
-  const VERSION = "convert-0.3.0";
+  const VERSION = "convert-0.4.0";
   const ISIN_SHAPE = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
   // Treaty rates the Austrian credit allows for dividends to a private person (Auslands-KESt-VO § 1 Abs 2 caps the credit at 15 %;
   // the DBA with the US and Switzerland set 15 %). Other countries have no default: the owner enters the rate, or the foreign tax gets no credit.
@@ -10677,6 +10738,26 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     const liveTickers = tickerList.filter((t) => t.needed);
     // two tickers with one ISIN are fine (same fund on two exchanges); one ticker per row decides which pool a row goes to
     const secOf = (ticker) => tickers.get(ticker);
+    // The type decides whether OeKB reports are due and taxed (architecture 53.3, the external review of 5 Dec 2026). A type that
+    // contradicts the OeKB data, or tickers of one ISIN that disagree, would drop or change taxable fund income without a word, so
+    // they stop the figures. With settings that agree nothing here changes any figure.
+    const TYPE_WORD = { REPORTING_FUND: "fund with OeKB reports", SHARE: "share", NON_REPORTING_FUND: "fund without reports", BOND: "bond", "": "no type yet" };
+    for (const t of liveTickers) {
+      if (t.isinStatus !== "OK" || !isinsWithReports.has(t.isin) || t.typeSet === "" || t.typeSet === "REPORTING_FUND") continue;
+      P.group("error", "securities", "TYPE_VS_OEKB", "The OeKB data has fund reports for these securities, but they are set as " + (t.typeSet === "BOND" ? "a bond" : t.typeSet === "SHARE" ? "a share" : "a fund without reports") + ". A security with OeKB reports is a fund that reports, and its deemed income is taxed every year. Set the type to “fund with OeKB reports” in step 2 of the Data tab (or correct the ISIN if it is wrong)", t.ticker + " = " + t.isin + " (" + TYPE_WORD[t.typeSet] + ")");
+    }
+    const aliases = new Map(); // isin -> the needed tickers with that ISIN
+    for (const t of liveTickers) if (t.isinStatus === "OK") (aliases.get(t.isin) || aliases.set(t.isin, []).get(t.isin)).push(t);
+    for (const [isin, list] of aliases) {
+      if (list.length < 2) continue;
+      const typed = list.filter((t) => t.type !== "");
+      const typeDiff = new Set(typed.map((t) => t.type)).size > 1;
+      const countryDiff = new Set(list.map((t) => t.country)).size > 1;
+      const capDiff = new Set(list.map((t) => t.capRate)).size > 1;
+      if (!typeDiff && !countryDiff && !capDiff) continue;
+      const what = [typeDiff ? "type" : "", countryDiff ? "country" : "", capDiff ? "treaty rate" : ""].filter(Boolean).join(", ");
+      P.group("error", "securities", "TYPE_ALIAS", "These tickers are one security (the same ISIN) but have a different " + what + ". The tax works by ISIN, so the settings must agree: give each ticker of the ISIN the same " + what + " in step 2 of the Data tab", isin + ": " + list.map((t) => t.ticker + " (" + [typeDiff ? TYPE_WORD[t.type] || t.type : "", countryDiff ? "country " + (t.country || "–") : "", capDiff ? "treaty rate " + (t.capRate || "–") : ""].filter(Boolean).join(", ") + ")").join(", "));
+    }
 
     // ------------------------------------------------ 4. exchange rates
     const needed = new Map(); // ccy -> earliest date a rate is needed
@@ -11046,6 +11127,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     if (transferTable.length) {
       const sold = transferTable.filter((g) => g.treatment === "DEEMED_SALE" && !g.beforeArrival).length;
       P.add("info", "transfers", "TRANSFERS", plural(transferTable.length, "transfer") + " between your accounts (a transfer out and a transfer in of the same units). How each counts for the tax is your choice in step 3 of the Data tab: " + (transferTable.length - sold) + " not a sale (the cost moves with the units), " + sold + " counted as a sale at its price.", { count: transferTable.length });
+      // at one broker the default (not a sale) is his filed position and the statute; the guideline (EStR Rz 6163a) adds a condition for a
+      // foreign custodian, so the default is shown as not confirmed until he confirms it (architecture 53.3); inside one depot nothing moves
+      for (const g of transferTable) if (!g.decided && g.sameBroker && !g.sameDepot && !g.beforeArrival) P.group("warn", "transfers", "TRANSFER_SAME_BROKER", "These transfers stay at one broker and count as not a sale: the cost moves with the units (§ 27 Abs 6 Z 2 EStG, the reading your returns were filed on). The BMF guideline (EStR Rz 6163a) adds, for a broker abroad, that the broker carries the old cost on or the Finanzamt is told within one month, and your Steuerberater's view decides. Confirm each one, or count it as a sale, in step 3 of the Data tab", g.date + " " + g.from + " to " + g.to);
       for (const g of transferTable) if (!g.decided && !g.sameBroker && !g.beforeArrival) P.group("warn", "transfers", "TRANSFER_BROKERS", "These transfers go to another broker. They count as a sale at their price, because a move to another bank is neutral only when the Finanzamt was told within one month (§ 27 Abs 6 Z 2 EStG). Confirm it, or say that you told it, in step 3 of the Data tab", g.date + " " + g.from + " to " + g.to);
     }
     const transferUnused = Object.keys(doc.decisions.transfers).filter((k) => !transferGroups.has(k)).sort();
@@ -13675,7 +13759,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Prices) {
   "use strict";
 
-  const VERSION = "perf-0.8.0";
+  const VERSION = "perf-0.9.0";
   const DAY = 86400000;
   const EPS = 1e-9;
   const dayNumber = Prices.dayNumber;
@@ -13817,7 +13901,10 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
           P.add("warn", "BAD_ROW", "A " + (l.kind === "BUY" ? "purchase" : "sale") + " of " + l.ticker + " on " + l.date + " has no usable quantity or price and is not part of the figures.", l.ticker);
           continue;
         }
-        g.trades.push({ dn, date: l.date, buy: l.kind === "BUY", qty: q, price: price !== null && price > 0 ? price : null, fee: Math.max(0, num(l.fee) || 0), ccy: str(l.ccy) });
+        // A sale at 0 (a write-off) received nothing: 0 is its price, never "no price" (which would value it at the last close; review RB-009,
+        // architecture 53.8). A purchase or a move without a price stays a flow in kind, valued at the close of its day.
+        const zeroSale = price === 0 && l.kind === "SELL" && l.move !== true;
+        g.trades.push({ dn, date: l.date, buy: l.kind === "BUY", qty: q, price: price !== null && (price > 0 || zeroSale) ? price : null, fee: Math.max(0, num(l.fee) || 0), ccy: str(l.ccy) });
       }
     }
     if (unmatchedTax) P.add("info", "UNMATCHED_TAX", unmatchedTax + (unmatchedTax === 1 ? " withholding-tax row" : " withholding-tax rows") + " without a dividend are left out (cash is not tracked).", "");
@@ -13996,7 +14083,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         const dev = [];
         let ci = -1;
         for (const t of g.trades) {
-          if (t.price === null) continue;
+          if (t.price === null || t.price === 0) continue; // a write-off at 0 says nothing about the symbol (53.8)
           while (ci + 1 < ser.dns.length && ser.dns[ci + 1] <= t.dn) ci++;
           if (ci < 0 || t.dn - ser.dns[ci] > 3) continue;
           const ft = fx(t.ccy || ser.ccy, t.dn);
@@ -14351,7 +14438,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 
   /**
    * The ledger lines of a view, ready for compute(). scope: { accounts: [account names] | null (every account), ticker: "" (every security) }.
-   *  - A line belongs to the view when its account is one of the accounts and, with a ticker, the ticker is that one.
+   *  - A line belongs to the view when its account is one of the accounts and, with a ticker (or a list of tickers), its ticker is one of them.
    *  - A paired move between two accounts (line.move, with moveWith: the account on the other side, and moveDate: the day the units
    *    left): both sides inside the view: left out, as in the whole portfolio. Only one side inside: a flow in kind on moveDate, with no
    *    price and no fee, so that compute() values it at the close of that day: money in or out, never a gain (architecture 25.3, rule 2).
@@ -14361,12 +14448,15 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   function scopeLines(lines, scope) {
     const src = Array.isArray(lines) ? lines : [];
     const accs = scope && Array.isArray(scope.accounts) ? new Set(scope.accounts) : null;
-    const tk = scope && typeof scope.ticker === "string" ? scope.ticker : "";
-    if (!accs && !tk) return src;
+    // several securities at once (architecture 53.6): tickers, a list; the single ticker of before still reads
+    const list = scope && Array.isArray(scope.tickers) ? scope.tickers.filter((t) => typeof t === "string" && t !== "") : [];
+    const one = scope && typeof scope.ticker === "string" ? scope.ticker : "";
+    const tks = list.length ? new Set(list) : one ? new Set([one]) : null;
+    if (!accs && !tks) return src;
     const out = [];
     for (const l of src) {
       if (!l || typeof l !== "object") continue;
-      if (tk && l.ticker !== tk) continue;
+      if (tks && !tks.has(l.ticker)) continue;
       if (accs && !accs.has(l.account)) continue;
       if (l.move === true && (l.kind === "BUY" || l.kind === "SELL")) {
         const other = typeof l.moveWith === "string" && l.moveWith !== "" ? l.moveWith : null;
@@ -14458,36 +14548,69 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   }
 
   /** The annual rate that makes the flows worth nothing, Act/365: [{ t (day number), v }]. null when there is none to find. */
-  function xirr(flows) {
-    if (!flows.length || !flows.some((f) => f.v > 0) || !flows.some((f) => f.v < 0)) return null;
+  /**
+   * The money-weighted rate per year (Act/365 from the first flow) and why there is none: { rate, why } with why "" (found), "ONE_SIGN" (no
+   * money both ways), "SEVERAL" (more than one rate fits: the net present value changes sign more than once) or "NONE" (no rate found).
+   * It is solved for x = ln(1 + rate) (review RB-002, architecture 53.8): the growth over the whole span T (in years) is exp(x T). Only
+   * rates whose growth over the span lies between 1/100 and 100 times (a period return from -99 % to +9,900 %) are looked for: flows with
+   * money taken out between can have further roots far outside (a period return of -99.997 % or of +10^5 times) that no portfolio earns,
+   * and they must not hide the one that makes sense (found by the cross-check of 6 Dec 2026). So |x| <= ln(100) / T, and a short
+   * time-frame with a large move is found too (the old bracket on the rate itself missed a fall of 4 % in one day). A grid of 1,001
+   * points finds the sign changes; two or more inside the range give "SEVERAL"; the one change is closed in by halving (200 times,
+   * below the precision of a double).
+   */
+  function xirrInfo(flows) {
+    if (!flows.length || !flows.some((f) => f.v > 0) || !flows.some((f) => f.v < 0)) return { rate: null, why: "ONE_SIGN" };
     const t0 = Math.min(...flows.map((f) => f.t));
-    const npv = (r) => {
-      let s = 0;
-      for (const f of flows) s += f.v / Math.pow(1 + r, (f.t - t0) / 365);
-      return s;
+    const T = Math.max(...flows.map((f) => f.t - t0)) / 365;
+    if (!(T > 0)) return { rate: null, why: "NONE" };
+    const npv = (x) => {
+      let sum = 0;
+      for (const f of flows) sum += f.v * Math.exp(-x * ((f.t - t0) / 365));
+      return sum;
     };
-    let lo = -0.999999;
-    let hi = 1;
-    let fl = npv(lo);
-    let fh = npv(hi);
-    for (let k = 0; k < 40 && fl * fh > 0; k++) {
-      hi *= 4;
-      fh = npv(hi);
+    const X = Math.log(100) / T;
+    const N = 1000;
+    const roots = [];
+    let px = -X;
+    let pv = npv(px);
+    if (pv === 0) roots.push([px, px]);
+    for (let k = 1; k <= N; k++) {
+      const x = -X + (2 * X * k) / N;
+      const v = npv(x);
+      if (!Number.isFinite(v) || !Number.isFinite(pv)) {
+        px = x;
+        pv = v;
+        continue;
+      }
+      if (v === 0) roots.push([x, x]);
+      else if (pv !== 0 && (pv < 0) !== (v < 0)) roots.push([px, x]);
+      px = x;
+      pv = v;
     }
-    if (!(fl * fh <= 0) || !Number.isFinite(fl) || !Number.isFinite(fh)) return null;
-    for (let k = 0; k < 200; k++) {
+    if (roots.length > 1) return { rate: null, why: "SEVERAL" };
+    if (!roots.length) return { rate: null, why: "NONE" };
+    let [lo, hi] = roots[0];
+    let fl = npv(lo);
+    for (let k = 0; k < 200 && lo !== hi; k++) {
       const mid = (lo + hi) / 2;
       const fm = npv(mid);
-      if (fm === 0) return mid;
-      if (fl * fm < 0) {
-        hi = mid;
-        fh = fm;
-      } else {
+      if (fm === 0) {
+        lo = hi = mid;
+        break;
+      }
+      if ((fl < 0) !== (fm < 0)) hi = mid;
+      else {
         lo = mid;
         fl = fm;
       }
     }
-    return (lo + hi) / 2;
+    return { rate: Math.expm1((lo + hi) / 2), why: "" };
+  }
+
+  /** The money-weighted rate per year, or null (see xirrInfo for why). */
+  function xirr(flows) {
+    return xirrInfo(flows).rate;
   }
 
   /** Figures of the whole portfolio over a time-frame (see resolve). */
@@ -14523,7 +14646,8 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     const annual = (r) => (days >= 365 ? Math.pow(1 + r, 365 / days) - 1 : null);
     // the money-weighted return runs from the first flow to the last one (a time-frame that starts with nothing held starts at the first purchase)
     const span = flows.length ? flows[flows.length - 1].t - flows[0].t : 0;
-    const x = span >= 1 ? xirr(flows) : null;
+    const xi = span >= 1 ? xirrInfo(flows) : { rate: null, why: flows.length ? "SHORT" : "ONE_SIGN" };
+    const x = xi.rate;
     return {
       from: model.days[s],
       to: model.days[e],
@@ -14539,6 +14663,8 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       twrAnnual: annual(twr),
       xirr: x !== null && span >= 365 ? x : null,
       moneyWeighted: x !== null ? Math.pow(1 + x, span / 365) - 1 : null,
+      // why there is no money-weighted figure: "SEVERAL" rates fit, "NONE" found, "ONE_SIGN" (money only one way), "SHORT" (all on one day); "" when there is one
+      mwrWhy: xi.why,
       // what the money-weighted return was made from (for the hover box): the dated flows, first and last
       flows: flows.length,
       flowFrom: flows.length ? model.days[flows[0].t - model.dn0] : "",
@@ -15178,15 +15304,15 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     };
   }
 
-  return { VERSION, PRESETS, addMonths, median, xirr, compute, scopeLines, decisions, resolve, stats, years, byTicker, thin, chartSeries, months, periods, drawdown, drawdowns, risk, riskAdjusted, bridge, realizedSeries, allocation, withCharges };
+  return { VERSION, PRESETS, addMonths, median, xirr, xirrInfo, compute, scopeLines, decisions, resolve, stats, years, byTicker, thin, chartSeries, months, periods, drawdown, drawdowns, risk, riskAdjusted, bridge, realizedSeries, allocation, withCharges };
 });
 
 /* ---- src/perf/bench.js ---- */
 /*
  * Bench: the benchmarks of the Performance tab, and the euro price series of any fund in the price book.
  *
- * What a benchmark is here: a fund (or a blend of two) whose daily price is compared with the portfolio. VWCE, VGLA, VAGF and a 60/40 blend
- * of VWCE and VAGF are built in. All four accumulate, so the price is the total return. Nothing here is a tax figure: ordinary floating
+ * What a benchmark is here: a fund (or a blend of two) whose daily price is compared with the portfolio. VWCE, VGLA, VAGF, a 60/40 blend
+ * of VWCE and VAGF and the three Vanguard LifeStrategy funds (80, 60 and 40 % equity) are built in. All accumulate, so the price is the total return. Nothing here is a tax figure: ordinary floating
  * point numbers, before tax, never fed into the tax (architecture 34).
  *
  * The rules, in the order they matter:
@@ -15210,7 +15336,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Prices) {
   "use strict";
 
-  const VERSION = "bench-0.1.0";
+  const VERSION = "bench-0.2.0";
   const DAY = 86400000;
   const dayNumber = Prices.dayNumber;
   const isoOf = (dn) => new Date(dn * DAY).toISOString().slice(0, 10);
@@ -15222,9 +15348,17 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     { key: "VAGF", label: "VAGF", kind: "fund", symbol: "VAGF.DE", name: "Vanguard Global Aggregate Bond UCITS ETF, EUR hedged (accumulating)" },
   ];
   const BLENDS = [{ key: "60/40", label: "60/40", kind: "blend", name: "60 % VWCE and 40 % VAGF, put back to 60/40 every 31 December", parts: [{ key: "VWCE", weight: 0.6 }, { key: "VAGF", weight: 0.4 }] }];
-  const LIST = FUNDS.concat(BLENDS);
+  // Vanguard LifeStrategy, the EUR accumulating ETFs on Xetra (since 8 Dec 2020; their codes are in
+  // architecture 53.5). Funds of funds that keep their own mix of shares and bonds: their price is the whole return.
+  const LIFE = [
+    { key: "LS80", label: "LS80", kind: "fund", symbol: "V80A.DE", name: "Vanguard LifeStrategy 80 % Equity UCITS ETF (EUR, accumulating)" },
+    { key: "LS60", label: "LS60", kind: "fund", symbol: "V60A.DE", name: "Vanguard LifeStrategy 60 % Equity UCITS ETF (EUR, accumulating)" },
+    { key: "LS40", label: "LS40", kind: "fund", symbol: "V40A.DE", name: "Vanguard LifeStrategy 40 % Equity UCITS ETF (EUR, accumulating)" },
+  ];
+  const LIST = FUNDS.concat(BLENDS, LIFE);
+  const ALL_FUNDS = FUNDS.concat(LIFE);
 
-  const fundOf = (key) => FUNDS.find((f) => f.key === key) || null;
+  const fundOf = (key) => ALL_FUNDS.find((f) => f.key === key) || null;
 
   /** The benchmarks, each with the Yahoo symbols it needs (symbols). */
   function list() {
@@ -15233,7 +15367,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 
   /** Every Yahoo symbol the benchmarks need, once each, sorted: they go into the list the price job reads. */
   function symbols() {
-    return Array.from(new Set(FUNDS.map((f) => f.symbol))).sort();
+    return Array.from(new Set(ALL_FUNDS.map((f) => f.symbol))).sort();
   }
 
   /** The value of a series on a day number: NaN before its first day or after its last. */
@@ -15343,7 +15477,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   function resolveAll(getEntry, fx, endDn, deflate) {
     const out = {};
     const bySymbol = {};
-    for (const f of FUNDS) {
+    for (const f of ALL_FUNDS) {
       const why = {};
       const s = eurSeries(typeof getEntry === "function" ? getEntry(f.symbol) : null, fx, endDn, why, deflate);
       bySymbol[f.symbol] = s;
@@ -15412,7 +15546,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return { values, from, late: from !== "" && from !== isoOf(model.dn0 + s) };
   }
 
-  return { VERSION, FUNDS, BLENDS, list, symbols, at, eurSeries, blend, resolveAll, sameMoney, growth };
+  return { VERSION, FUNDS, BLENDS, LIFE, list, symbols, at, eurSeries, blend, resolveAll, sameMoney, growth };
 });
 
 /* ---- src/perf/compare.js ---- */
@@ -16956,9 +17090,13 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 
   // ---------------------------------------------------------------- views: one broker, one account, one security (architecture 25)
 
-  /** A view is { where: "" | "b:<broker>" | "a:<account>", ticker: "" }; the whole portfolio is the empty one. */
-  const isWhole = (sel) => !sel || (!sel.where && !sel.ticker);
-  const viewKey = (sel) => (isWhole(sel) ? "" : (sel.where || "") + "|" + (sel.ticker || ""));
+  /**
+   * A view is { where, ticker }: where is "" | "b:<broker>" | "a:<account>" or a list of them, ticker a ticker or a list of tickers (several
+   * at once since architecture 53.6); the whole portfolio is the empty one. listOf turns either form into a list without empty entries.
+   */
+  const listOf = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === "string" && v !== "") : typeof x === "string" && x !== "" ? [x] : []);
+  const isWhole = (sel) => !sel || (!listOf(sel.where).length && !listOf(sel.ticker).length);
+  const viewKey = (sel) => (isWhole(sel) ? "" : listOf(sel.where).slice().sort().join(",") + "|" + listOf(sel.ticker).slice().sort().join(","));
 
   /** The broker of an account the table of accounts does not know: the first word of its name, as the importer takes it. */
   const brokerOfName = (name) => (String(name).split(/[-\s]/)[0] || String(name)).toUpperCase();
@@ -17002,37 +17140,51 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return { brokers: Array.from(byBroker.values()).sort((x, y) => (x.broker < y.broker ? -1 : x.broker > y.broker ? 1 : 0)), tickers: Array.from(tickers).sort() };
   }
 
-  /** The securities that a choice of "where" holds (all of them for everything): the ones to offer for "what". null for an unknown place. */
+  /** The securities that a choice of "where" (one place or a list) holds (all of them for everything): the ones to offer for "what". null for an unknown place. */
   function tickersAt(places, where) {
-    if (!where) return places.tickers.slice();
+    const wanted = listOf(where);
+    if (!wanted.length) return places.tickers.slice();
     const set = new Set();
-    let found = false;
+    const found = new Set();
     for (const b of places.brokers)
       for (const a of b.accounts) {
-        if (where === "b:" + b.broker || where === "a:" + a.name) {
-          found = true;
-          for (const t of a.tickers) set.add(t);
+        for (const w of wanted) {
+          if (w === "b:" + b.broker || w === "a:" + a.name) {
+            found.add(w);
+            for (const t of a.tickers) set.add(t);
+          }
         }
       }
-    return found ? Array.from(set).sort() : null;
+    return found.size === wanted.length ? Array.from(set).sort() : null;
   }
 
-  /** The scope for Perf.scopeLines: { accounts: [names] | null, ticker }, or null when the choice is not in the data (a vanished account). */
+  /**
+   * The scope for Perf.scopeLines: { accounts: [names] | null, ticker, tickers }, or null when the choice is not in the data (a vanished account
+   * or security). Several places give the accounts of all of them (once each); ticker is the one ticker when exactly one is chosen, tickers the list.
+   */
   function scopeOf(conv, sel) {
-    if (isWhole(sel)) return { accounts: null, ticker: "" };
+    if (isWhole(sel)) return { accounts: null, ticker: "", tickers: [] };
     const places = placesOf(conv);
-    const where = typeof sel.where === "string" ? sel.where : "";
+    const wheres = listOf(sel.where);
     let accounts = null;
-    if (where !== "") {
-      const names = [];
-      for (const b of places.brokers)
-        for (const a of b.accounts) if (where === "b:" + b.broker || where === "a:" + a.name) names.push(a.name);
-      if (!names.length || !(where.startsWith("b:") || where.startsWith("a:"))) return null;
-      accounts = names;
+    if (wheres.length) {
+      const names = new Set();
+      for (const w of wheres) {
+        if (!(w.startsWith("b:") || w.startsWith("a:"))) return null;
+        let hit = false;
+        for (const b of places.brokers)
+          for (const a of b.accounts)
+            if (w === "b:" + b.broker || w === "a:" + a.name) {
+              names.add(a.name);
+              hit = true;
+            }
+        if (!hit) return null;
+      }
+      accounts = Array.from(names).sort();
     }
-    const ticker = typeof sel.ticker === "string" ? sel.ticker : "";
-    if (ticker !== "" && !places.tickers.includes(ticker)) return null;
-    return { accounts, ticker };
+    const tickers = listOf(sel.ticker);
+    if (tickers.some((t) => !places.tickers.includes(t))) return null;
+    return { accounts, ticker: tickers.length === 1 ? tickers[0] : "", tickers: tickers.slice().sort() };
   }
 
   /**
@@ -17058,7 +17210,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return { loaded: names.length > 0, currencies: names };
   }
 
-  return { VERSION, makeFx, makeRateOn, mappingOf, bondsOf, build, run, ecbInfo, eurhufOf, deflatorOf, isWhole, viewKey, placesOf, tickersAt, scopeOf, runView, closuresOf, unitsAt, placed, withCosts, costsOf };
+  return { VERSION, makeFx, makeRateOn, mappingOf, bondsOf, build, run, ecbInfo, eurhufOf, deflatorOf, listOf, isWhole, viewKey, placesOf, tickersAt, scopeOf, runView, closuresOf, unitsAt, placed, withCosts, costsOf };
 });
 
 /* ---- src/app/liquidate-input.js ---- */
@@ -18533,10 +18685,15 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       };
     }
 
+    /** Why a money-weighted figure is missing, in words (review RB-002). */
+    function whyNo(s) {
+      return s.mwrWhy === "SEVERAL" ? "several rates fit these flows" : s.mwrWhy === "ONE_SIGN" ? "no money went both ways" : s.mwrWhy === "SHORT" ? "every flow is on one day" : "not defined here";
+    }
+
     function mwr(s) {
       return {
         t: "Money-weighted return (XIRR)",
-        r: [row("Per year", s.xirr !== null ? F.pct(s.xirr, true) : "needs a year or more", s.xirr !== null ? toneP(s.xirr) : undefined), row("Over the time-frame", s.moneyWeighted !== null ? F.pct(s.moneyWeighted, true) : "not defined here", s.moneyWeighted !== null ? toneP(s.moneyWeighted) : undefined), row("Dated money flows used", s.flows ? F.plural(s.flows, "flow") + ", " + span(s.flowFrom, s.flowTo) : "none")],
+        r: [row("Per year", s.xirr !== null ? F.pct(s.xirr, true) : s.moneyWeighted !== null ? "needs a year or more" : whyNo(s), s.xirr !== null ? toneP(s.xirr) : undefined), row("Over the time-frame", s.moneyWeighted !== null ? F.pct(s.moneyWeighted, true) : whyNo(s), s.moneyWeighted !== null ? toneP(s.moneyWeighted) : undefined), row("Dated money flows used", s.flows ? F.plural(s.flows, "flow") + ", " + span(s.flowFrom, s.flowTo) : "none")],
         n: "The yearly rate at which your payments and withdrawals, on their actual dates, would have grown to the value at the end. It depends on when you added money.",
       };
     }
@@ -19287,6 +19444,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return go;
   }
 
+  /** On a phone (a chart narrower than 480 px) a chart over time gets 15 % more height, so that its lines and bars are not squeezed (architecture 53.4). */
+  const roomy = (H, W) => (W < 480 ? Math.round(H * 1.15) : H);
+
   // ---------------------------------------------------------------- vertical bars
 
   /**
@@ -19371,7 +19531,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 
     function draw(W) {
       for (const n of Array.from(wrap.querySelectorAll("svg"))) n.remove();
-      const H = opts.height || 220;
+      const H = roomy(opts.height || 220, W);
       // a label with a line break (a month with its year under it) needs a second line of room under the bars
       const twoLines = !!(opts.tickLabels && opts.tickLabels.some((t) => t && t.indexOf("\n") >= 0));
       const ml = 46, mr = 8, mt = 18, mb = twoLines ? 36 : 24;
@@ -19411,7 +19571,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 
       const band = pw / cats.length;
       const k = mode === "grouped" ? shown.length : withPair ? 2 : 1;
-      const bw = Math.max(3, Math.min(MAX_BAR, (band * 0.72 - GAP * (k - 1)) / k));
+      const bw = Math.max(Math.min(3, (band * 0.85) / k), Math.min(MAX_BAR, (band * 0.72 - GAP * (k - 1)) / k)); // at least 3 px, but never wider than the room of a bar: many thin bars must not run into each other (53.4)
       const groupW = bw * k + GAP * (k - 1);
       const zero = y(0);
 
@@ -19600,7 +19760,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     const tipper = makeTip(wrap);
     function draw(W) {
       for (const n of Array.from(wrap.querySelectorAll("svg"))) n.remove();
-      const H = opts.height || 200;
+      const H = roomy(opts.height || 200, W);
       // The end label sits to the right of the last point, so reserve the room it needs.
       const endText = opts.endLabel !== false && opts.texts ? opts.texts[cats.length - 1] : null;
       const ml = 46, mt = 18, mb = 24;
@@ -19878,7 +20038,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 
     function draw(W) {
       for (const x of Array.from(wrap.querySelectorAll("svg"))) x.remove();
-      const H = opts.height || 220;
+      const H = roomy(opts.height || 220, W);
       const vis = series.map((x, i) => i).filter((i) => !hidden.has(series[i].name));
       const mt = 14, mb = 24;
       // the axis follows what is shown; a band that sits on a line needs that line's values, shown or not
@@ -20626,12 +20786,14 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
         {},
         rows.map((r) => {
           const plain = Array.isArray(r);
+          // a divider row (53.7): one cell over every column, a heading inside the table (for example "No longer held")
+          if (!plain && r && typeof r.divider === "string") return h("tr", { class: "divider" + (r.cls ? " " + r.cls : "") }, [h("th", { scope: "rowgroup", colspan: String(cols.length), text: r.divider })]);
           return h(
             "tr",
             plain ? {} : Object.assign(tipOf(r.tip, true), r.cls ? { class: r.cls } : {}),
             (plain ? r : r.cells).map((c, i) => {
               const o = c !== null && typeof c === "object" ? c : { text: c };
-              const base = i ? { class: "r num" } : { scope: "row" };
+              const base = i ? { class: "r num" + (o.cls ? " " + o.cls : "") } : { scope: "row" };
               if (!o.node) base.text = o.text;
               return h(i ? "td" : "th", Object.assign(base, tipOf(o.tip, false), !i && o.tip ? { class: "tipname" } : {}), o.node ? [o.node] : []);
             })
@@ -20642,7 +20804,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return h("div", { class: "tbl-wrap" }, [t]);
   }
 
-  return { niceScale, niceScaleFree, timeTicks, nearestIndex, barPath, hBarPath, compactEuro, bandPaths, splitLinePaths, fadeShapes, nonZeroRuns, finiteLast, runPath, pieSlices, donutPath, pieFold, pieChosen, pieToggle, lineSamples, roomAround, tipSpot, tipPlaces, tipSpotRing, bars, line, timeLines, hbars, stackRuns, sbars, pie, tableOf, legend, constants: { MAX_BAR, RADIUS, GAP, PIE_HUES, TEXTURES } };
+  return { roomy, niceScale, niceScaleFree, timeTicks, nearestIndex, barPath, hBarPath, compactEuro, bandPaths, splitLinePaths, fadeShapes, nonZeroRuns, finiteLast, runPath, pieSlices, donutPath, pieFold, pieChosen, pieToggle, lineSamples, roomAround, tipSpot, tipPlaces, tipSpotRing, bars, line, timeLines, hbars, stackRuns, sbars, pie, tableOf, legend, constants: { MAX_BAR, RADIUS, GAP, PIE_HUES, TEXTURES } };
 });
 
 /* ---- src/app/hold-view.js ---- */
@@ -21746,6 +21908,336 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   }
 
   return { VERSION, MAX_KEYS, MAX_KEY_LENGTH, create };
+});
+
+/* ---- src/app/fit.js ---- */
+/*
+ * Fit: the parts of a card that can be wider than the card (a table, a heat map, the winners-and-losers quilt) adapt to the
+ * width of the window (architecture 53.4: "one-sided, not visible" in a smaller desktop window).
+ *
+ * After every drawing of the page and whenever the width of such a part changes, it is measured:
+ *   - it fits: nothing changes (no mark);
+ *   - it does not fit: the tight look first (data-fit="tight": less padding, a smaller font, headings that may wrap), measured again;
+ *     then figures may wrap as well (data-fit="tighter": a figure and its date on two lines), measured again;
+ *   - it still does not fit: it scrolls sideways in the tight look (data-fit="scroll"): the first column stays in place, a line above
+ *     it says that there is more, and the side with more fades out (data-more = "right", "left" or "both").
+ * The marks are attributes, which the page patcher (dom.js) removes on every redraw, so apply() runs again right after each one,
+ * in the same task (nothing is drawn in between, so nothing flickers). Nothing here reads or changes a figure.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.Fit = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const VERSION = "fit-0.1.0";
+  const SELECTOR = ".tbl-wrap, .heat-wrap, .quilt-wrap";
+  const SLACK = 1; // a pixel of rounding is not "wider"
+
+  /**
+   * The look a part gets: "" when it fits as it is, "tight" when it fits in the tight look (less padding, a smaller font, headings that
+   * wrap), "tighter" when it fits once figures may wrap too (a figure and its date on two lines), else "scroll". Pure.
+   */
+  function decide(fitsPlain, fitsTight, fitsTighter) {
+    return fitsPlain ? "" : fitsTight ? "tight" : fitsTighter ? "tighter" : "scroll";
+  }
+
+  /** Which side of a scroller has more to see: "", "left", "right" or "both". Pure. */
+  function more(scrollLeft, clientWidth, scrollWidth) {
+    const left = scrollLeft > SLACK;
+    const right = scrollLeft + clientWidth < scrollWidth - SLACK;
+    return left && right ? "both" : left ? "left" : right ? "right" : "";
+  }
+
+  const fits = (el) => el.scrollWidth <= el.clientWidth + SLACK;
+
+  /** Measures one part and sets its marks; returns the look it got. */
+  function fitOne(el) {
+    el.removeAttribute("data-fit");
+    el.removeAttribute("data-more");
+    if (!(el.clientWidth > 0)) return "";
+    const plain = fits(el);
+    let tight = false;
+    let tighter = false;
+    if (!plain) {
+      el.setAttribute("data-fit", "tight");
+      tight = fits(el);
+      if (!tight) {
+        el.setAttribute("data-fit", "tighter");
+        tighter = fits(el);
+      }
+    }
+    const look = decide(plain, tight, tighter);
+    if (look === "") el.removeAttribute("data-fit");
+    else el.setAttribute("data-fit", look);
+    edges(el);
+    return look;
+  }
+
+  function edges(el) {
+    if (el.getAttribute("data-fit") !== "scroll") {
+      el.removeAttribute("data-more");
+      return;
+    }
+    const m = more(el.scrollLeft, el.clientWidth, el.scrollWidth);
+    if (m) el.setAttribute("data-more", m);
+    else el.removeAttribute("data-more");
+  }
+
+  let ro = null;
+  const widths = typeof WeakMap === "function" ? new WeakMap() : null;
+  const watched = typeof WeakSet === "function" ? new WeakSet() : null;
+
+  function observer() {
+    if (ro || typeof ResizeObserver === "undefined") return ro;
+    ro = new ResizeObserver((entries) => {
+      const run = () => {
+        for (const e of entries) {
+          const el = e.target;
+          if (!el.isConnected) continue;
+          const w = el.clientWidth;
+          if (widths && widths.get(el) === w) continue; // a change of height only (the tight look itself): nothing to do
+          if (widths) widths.set(el, w);
+          fitOne(el);
+        }
+      };
+      // in the next frame: changing a mark inside the observer's own call can make the browser report a loop
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
+      else run();
+    });
+    return ro;
+  }
+
+  function watch(el) {
+    if (watched && watched.has(el)) return;
+    if (watched) watched.add(el);
+    el.addEventListener("scroll", () => edges(el), { passive: true });
+    const o = observer();
+    if (o) o.observe(el);
+  }
+
+  /** Fits every such part below root (the view after a drawing). Returns how many there are. */
+  function apply(root) {
+    if (!root || typeof root.querySelectorAll !== "function") return 0;
+    const list = root.querySelectorAll(SELECTOR);
+    for (const el of list) {
+      watch(el);
+      if (widths) widths.set(el, el.clientWidth);
+      fitOne(el);
+    }
+    return list.length;
+  }
+
+  return { VERSION, SELECTOR, decide, more, apply, fitOne };
+});
+
+/* ---- src/app/badges.js ---- */
+/*
+ * Badges: a small mark for each account, broker and bank account, so that lists of them are easier to read (architecture 53.9).
+ *
+ * By default a badge is a monogram (one or two letters of the name) on a colour of its own, picked from the sixteen colours of the page
+ * by the name, so it stays the same every time. The owner can choose the letters, the colour, or a picture of his own (a bank's logo
+ * he saved, for example): the page turns the picture into a 64 px PNG and keeps only that. Nothing is loaded from another site and the
+ * program draws no logo of its own (33.3). Kept in this browser (localStorage "att-badges-v1"), not in the backup files: a badge is a
+ * look, never a figure. Pure functions apart from read/write/node; text goes into the page only as text.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.Badges = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const VERSION = "badges-0.1.0";
+  const KEY = "att-badges-v1";
+  const KINDS = ["account", "broker", "bank"];
+  const COLORS = 16; // --c-sec-1 ... --c-sec-16
+  const MAX_TEXT = 3;
+  const MAX_PICTURE = 60000; // characters of a stored PNG data URL (a 64 px picture is far below it)
+  const MAX_ITEMS = 300;
+  const HEX = /^#[0-9A-Fa-f]{6}$/;
+  const PNG = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
+
+  const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+  // the ink that reads best on each of the sixteen colours (the same choice as the cells of the quilt: white on these, the dark ink on the rest)
+  const WHITE_ON = new Set([1, 6, 8, 10, 12, 14, 15, 16]);
+  const WHITE = "#FFFFFF";
+  const DARK = "#0B1020";
+  const lum = (hex) => {
+    const f = (i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * f(1) + 0.7152 * f(3) + 0.0722 * f(5);
+  };
+  /** The ink of the letters on a colour (1..16 or "#rrggbb"): white or the dark ink, whichever has more contrast. Pure. */
+  function inkOf(color) {
+    if (typeof color === "number") return WHITE_ON.has(color) ? WHITE : DARK;
+    if (typeof color !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(color)) return WHITE;
+    const L = lum(color);
+    return (1.05) / (L + 0.05) >= (L + 0.05) / (lum(DARK) + 0.05) ? WHITE : DARK;
+  }
+  const keyOf = (kind, name) => kind + ":" + String(name);
+
+  /**
+   * The letters of a name: for a name of several words (with spaces, "Everyday account") the first letters of the first two words; for a
+   * code ("BRK-15-EUR", "X44") the first two letters or digits of its first word that starts with a letter. Upper case. Pure.
+   */
+  function monogram(name) {
+    const text = String(name || "").normalize("NFC").trim();
+    const isChar = (c) => /[\p{L}\p{N}]/u.test(c);
+    const words = text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    if (!words.length) return "?";
+    const spaced = /\s/.test(text) && words.length >= 2;
+    if (spaced) return (Array.from(words[0])[0] + Array.from(words[1])[0]).toUpperCase();
+    const w = words.find((x) => /^\p{L}/u.test(x)) || words[0];
+    return Array.from(w).filter(isChar).slice(0, 2).join("").toUpperCase();
+  }
+
+  /** The colour a name gets when none is chosen: one of the sixteen, by a small hash of the name (the same name, the same colour). Pure. */
+  function colorNo(name) {
+    let h = 2166136261;
+    for (const c of String(name || "")) {
+      h ^= c.codePointAt(0);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return (h % COLORS) + 1;
+  }
+
+  /** A stored entry made safe: { text, color (1..16 or "#rrggbb"), picture (a PNG data URL) }, each optional. null when nothing is left. Pure. */
+  function clean(e) {
+    if (!isObj(e)) return null;
+    const out = {};
+    if (typeof e.text === "string") {
+      const t = Array.from(e.text.replace(/[\u0000-\u001f\u007f]/g, "").trim()).slice(0, MAX_TEXT).join("");
+      if (t) out.text = t;
+    }
+    if (Number.isInteger(e.color) && e.color >= 1 && e.color <= COLORS) out.color = e.color;
+    else if (typeof e.color === "string" && HEX.test(e.color)) out.color = e.color.toLowerCase();
+    if (typeof e.picture === "string" && e.picture.length <= MAX_PICTURE && PNG.test(e.picture)) out.picture = e.picture;
+    return Object.keys(out).length ? out : null;
+  }
+
+  /** The whole store made safe: { v: 1, items: { "kind:name": entry } }. Unknown kinds, bad entries and too many items are dropped. Pure. */
+  function cleanStore(x) {
+    const items = {};
+    let n = 0;
+    if (isObj(x) && x.v === 1 && isObj(x.items)) {
+      for (const k of Object.keys(x.items)) {
+        const kind = k.split(":")[0];
+        if (KINDS.indexOf(kind) < 0 || k.length > 200 || k.length <= kind.length + 1) continue;
+        const e = clean(x.items[k]);
+        if (!e) continue;
+        Object.defineProperty(items, k, { value: e, enumerable: true, writable: true, configurable: true });
+        if (++n >= MAX_ITEMS) break;
+      }
+    }
+    return { v: 1, items };
+  }
+
+  /**
+   * What is shown for a name: { text, color (a CSS colour), colorNo, picture or "", chosen (true when the owner set something) }. name is
+   * the key the badge is kept under (a bank account's id, a broker's or an account's name); label (default: name) gives the letters and
+   * the colour when none is chosen, so a bank account keeps its badge when it is renamed. Pure.
+   */
+  function look(store, kind, name, label) {
+    const e = store && store.items && Object.prototype.hasOwnProperty.call(store.items, keyOf(kind, name)) ? store.items[keyOf(kind, name)] : null;
+    const shown = label === undefined || label === null || label === "" ? name : label;
+    const c = e && e.color !== undefined ? e.color : colorNo(shown);
+    return {
+      text: (e && e.text) || monogram(shown),
+      color: typeof c === "number" ? "var(--c-sec-" + c + ")" : c,
+      colorNo: typeof c === "number" ? c : 0,
+      picture: (e && e.picture) || "",
+      ink: inkOf(c),
+      chosen: !!e,
+    };
+  }
+
+  /** A copy of the store with one entry set (patch merged into it; null removes it). Pure. */
+  function withEntry(store, kind, name, patch) {
+    const s = cleanStore(store);
+    const k = keyOf(kind, name);
+    if (KINDS.indexOf(kind) < 0) return s;
+    const cur = Object.prototype.hasOwnProperty.call(s.items, k) ? s.items[k] : {};
+    const next = patch === null ? null : clean(Object.assign({}, cur, patch));
+    const items = {};
+    for (const key of Object.keys(s.items)) if (key !== k) Object.defineProperty(items, key, { value: s.items[key], enumerable: true, writable: true, configurable: true });
+    if (next) Object.defineProperty(items, k, { value: next, enumerable: true, writable: true, configurable: true });
+    return { v: 1, items };
+  }
+
+  function read(storage) {
+    try {
+      const st = storage || (typeof localStorage !== "undefined" ? localStorage : null);
+      return cleanStore(st ? JSON.parse(st.getItem(KEY) || "null") : null);
+    } catch (e) {
+      return cleanStore(null);
+    }
+  }
+  function write(store, storage) {
+    try {
+      const st = storage || (typeof localStorage !== "undefined" ? localStorage : null);
+      if (!st) return false;
+      st.setItem(KEY, JSON.stringify(cleanStore(store)));
+      return true;
+    } catch (e) {
+      return false; // full or switched off: the badges are only a look
+    }
+  }
+
+  /**
+   * The badge as an element (browser only): a span with the letters on the colour, or the picture. size in px (default 22); label as for look.
+   * el: the page's element maker (dom.js), so that the patcher can keep it in place.
+   */
+  function node(el, store, kind, name, size, label) {
+    const l = look(store, kind, name, label);
+    const px = size || 22;
+    const attrs = { class: "badge" + (l.picture ? " pic" : ""), "aria-hidden": "true", style: "--bd:" + l.color + ";--bi:" + l.ink + ";--bs:" + px + "px" };
+    if (l.picture) return el("span", attrs, el("img", { src: l.picture, alt: "", width: String(px), height: String(px) }));
+    // the letters are drawn by the style (attr(data-t)), so they are no part of the text of a row, a cell or a copied table
+    return el("span", Object.assign(attrs, { "data-t": l.text }));
+  }
+
+  /**
+   * A picture file (browser only) as a 64 px PNG data URL, drawn whole on a square (letterboxed on a light card). Resolves to { ok, picture }
+   * or { ok: false, error }. SVG pictures are drawn by the browser as an image, where no script of theirs can run.
+   */
+  function pictureFrom(file) {
+    return new Promise((done) => {
+      if (!file || typeof file.size !== "number") return done({ ok: false, error: "No file." });
+      if (file.size > 200000) return done({ ok: false, error: "The picture is larger than 200 KB. Save a smaller one (a logo of 64 to 256 pixels is plenty)." });
+      if (!/^image\/(png|jpeg|webp|svg\+xml|gif)$/.test(file.type || "")) return done({ ok: false, error: "This is not a picture the page can read (PNG, JPEG, WebP, GIF or SVG)." });
+      const r = new FileReader();
+      r.onerror = () => done({ ok: false, error: "The file could not be read." });
+      r.onload = () => {
+        const img = new Image();
+        img.onerror = () => done({ ok: false, error: "The picture could not be drawn." });
+        img.onload = () => {
+          try {
+            const S = 64;
+            const c = document.createElement("canvas");
+            c.width = S;
+            c.height = S;
+            const g = c.getContext("2d");
+            const w = img.naturalWidth || S;
+            const h = img.naturalHeight || S;
+            const k = Math.min(S / w, S / h);
+            g.clearRect(0, 0, S, S);
+            g.drawImage(img, (S - w * k) / 2, (S - h * k) / 2, w * k, h * k);
+            const url = c.toDataURL("image/png");
+            if (!PNG.test(url) || url.length > MAX_PICTURE) return done({ ok: false, error: "The picture is too detailed to keep; try a simpler one." });
+            done({ ok: true, picture: url });
+          } catch (e) {
+            done({ ok: false, error: "The picture could not be drawn." });
+          }
+        };
+        img.src = String(r.result || "");
+      };
+      r.readAsDataURL(file);
+    });
+  }
+
+  return { VERSION, KEY, KINDS, COLORS, monogram, colorNo, inkOf, clean, cleanStore, look, withEntry, read, write, node, pictureFrom };
 });
 
 /* ---- src/app/allbackup.js ---- */
@@ -32486,12 +32978,12 @@ const DataUI = (function () {
       if (!g.sameBroker) return "A move to another bank is not a sale only when you told the Finanzamt within one month (§ 27 Abs 6 Z 2 EStG). Otherwise it counts as a sale at the value of that day, the price of the transfer out.";
       return g.treatment === "DEEMED_SALE"
         ? "Counted as a sale at the price of the transfer out (for a TBSZ: the closing-day value the broker books as the new cost). The gain is taxed in that year, and the receiving account starts from that value."
-        : "A move to another depot at the same bank is not a sale (§ 27 Abs 6 Z 2 EStG). The Austrian cost, the step-up of 28 Jan 2020 and the OeKB corrections move with the units and join what the receiving account holds, as one moving average. The What-if tab shows what counting TBSZ closures as sales would change.";
+        : "A move to another depot at the same bank is not a sale (§ 27 Abs 6 Z 2 EStG). The Austrian cost, the step-up of 28 Jan 2020 and the OeKB corrections move with the units and join what the receiving account holds, as one moving average. The BMF guideline (EStR Rz 6163a) adds, for a bank abroad, that the bank carries the old cost on or the Finanzamt is told within one month; the law itself does not, and your Steuerberater's written view decides. The What-if tab shows what counting TBSZ closures as sales would change.";
     }
     function transferCard(g) {
       const chips = [chip(g.sameAccount ? "out and back into one account" : g.sameDepot ? "inside one depot" : KIND_WORDS[g.kind] || g.kind, "neutral")];
       if (g.beforeArrival) chips.push(chip("before your arrival", "neutral"));
-      else if (!g.decided && !g.sameBroker) chips.push(chip("not confirmed yet", "warn"));
+      else if (!g.decided && (!g.sameBroker || !g.sameDepot)) chips.push(chip("not confirmed yet", "warn"));
       else chips.push(chip(g.decided ? "your choice" : "the default", g.decided ? "ok" : "neutral"));
       if (g.problems) chips.push(chip("not counted yet", "warn"));
       const body = [el("ul", { class: "sub-lines" }, g.items.map((it) => el("li", { text: it.ticker + " · " + (it.qty || "–") + " units" + (it.price ? " at " + it.price + " " + it.ccy : "") + (it.status === "NOT_CONVERTED" ? " · not counted yet: see the messages below" : "") + (it.loose ? " · the transfer in is dated " + fd(it.inDate) : "") })))];
@@ -32500,6 +32992,7 @@ const DataUI = (function () {
         body.push(selectField({ key: "xf:" + g.key, label: "How it counts for the tax", wide: true, value: g.treatment, options: transferOptions(g), onCommit: (v) => host.commit((x) => { x.decisions.transfers[g.key] = v; }, { immediate: true }) }));
         const acts = [];
         if (!g.decided && !g.sameBroker) acts.push(button("Confirm: a sale at its price", () => host.commit((x) => { x.decisions.transfers[g.key] = "DEEMED_SALE"; }, { immediate: true }), "small", "xf-confirm:" + g.key));
+        if (!g.decided && g.sameBroker && !g.sameDepot) acts.push(button("Confirm: not a sale", () => host.commit((x) => { x.decisions.transfers[g.key] = "CARRY_OVER"; }, { immediate: true }), "small", "xf-confirm:" + g.key));
         if (g.decided) acts.push(button("Back to the default", () => host.commit((x) => { delete x.decisions.transfers[g.key]; }, { immediate: true }), "small quiet", "xf-default:" + g.key));
         if (acts.length) body.push(el("div", { class: "btn-row" }, acts));
         body.push(note(transferWhy(g)));
@@ -32700,7 +33193,8 @@ const DataUI = (function () {
       return el("div", { class: "row-card", "data-k": k },
         el("div", { class: "rc-title", text: nameOfIsin(m.isin) + " · " + m.year + (m.current ? " (current year)" : "") }),
         el("div", { class: "rc-sub", text: why + (held ? " Held: " + held + "." : "") }),
-        el("div", { class: "fields" }, textField({ key: k + ":reason", label: "No report is due because …", value: pend.reason, mono: false, maxlength: 400, wide: true, placeholder: "for example: sold on 3 Mar, before the report date of 17 Jan next year was relevant", onCommit: (v) => { st.pend[k] = { reason: v }; host.refresh(); } })),
+        el("div", { class: "fields" }, textField({ key: k + ":reason", label: "No report is due because …", value: pend.reason, mono: false, maxlength: 400, wide: true, placeholder: "for example: sold on 3 Mar, before the report date of 17 Jan next year (OeKB fund page, read 6 Dec)", onCommit: (v) => { st.pend[k] = { reason: v }; host.refresh(); } })),
+        note("This switches off a safety check, so name your source in the reason: the fund's page on my.oekb.at showing the report dates, or your Steuerberater's written answer."),
         el("div", { class: "btn-row" }, button("No report is due", () => {
           const p = st.pend[k] || pend;
           if (!p.reason.trim()) {
@@ -32730,7 +33224,7 @@ const DataUI = (function () {
         note("On each of these days the same security was bought and sold in the same depot. Which came first decides the cost of the sale: the average cost follows the order of time (§ 27a Abs 4 Z 3 EStG), and your file does not say it. Look at the times on your broker's statement and choose. If purchases and sales of one day alternate, neither choice is exact: tell us." + (open ? " Still to answer: " + plural(open, "day") + "; until then the tax figures wait." : "")),
         el("ul", { class: "list" }, days.slice(0, 60).map((r) => {
           const set = (v) => host.commit((x) => { x.decisions.dayOrder[r.key] = v; }, { immediate: true });
-          const li = listItem(r.choice ? "ok" : "bad", fd(r.date) + " · " + depName(r.depot) + " · " + secName(r.isin) + " · " + plural(r.purchases, "purchase") + ", " + plural(r.sales, "sale") + ", " + r.heldStart + " units held at the start of the day" + (r.choice === "SALE_FIRST" ? " · the sale came first" : r.choice === "PURCHASE_FIRST" ? " · the purchase came first" : ""));
+          const li = listItem(r.choice ? "ok" : "bad", fd(r.date) + " · " + depName(r.depot) + " · " + secName(r.isin) + " · " + plural(r.purchases, "purchase") + ", " + plural(r.sales, "sale") + ", " + r.heldStart + " units held at the start of the day" + (r.purchases > 1 && r.sales > 1 ? " · several of each: if they alternated, neither choice is exact, so ask your Steuerberater before you choose" : "") + (r.choice === "SALE_FIRST" ? " · the sale came first" : r.choice === "PURCHASE_FIRST" ? " · the purchase came first" : ""));
           li.lastChild.appendChild(el("span", { class: "btn-row" },
             button("The sale came first", () => set("SALE_FIRST"), r.choice === "SALE_FIRST" ? "primary" : "", "day-sale:" + r.key),
             button("The purchase came first", () => set("PURCHASE_FIRST"), r.choice === "PURCHASE_FIRST" ? "primary" : "", "day-buy:" + r.key)));
@@ -34348,12 +34842,17 @@ const LedgerUI = (function () {
   const nonEmpty = (v) => String(v === undefined || v === null ? "" : v).trim() !== "";
   const button = (text, onclick, cls, key) => el("button", { type: "button", class: "btn" + (cls ? " " + cls : ""), "data-key": key || false, onclick, text });
 
+  // "1.234" in Austrian writing is often a thousand (review RD-007, architecture 53.8): the form says how it reads it
+  const dotThousands = (v) => /^\s*[1-9]\d{0,2}\.\d{3}\s*$/.test(String(v || ""));
   function textField(o) {
     const bad = !!o.error;
+    const v = String(o.value === undefined || o.value === null ? "" : o.value).trim();
+    const dotNote = o.inputmode === "decimal" && !bad && dotThousands(v) ? "Read as " + v + ": the dot is the decimal point here. If you meant " + v.replace(".", "") + ", type it without the dot." : "";
     return el("div", { class: "field" + (o.wide ? " wide" : "") },
       el("label", { for: fid(o.key), text: o.label }),
       el("input", { type: "text", "data-key": o.key, value: o.value === undefined || o.value === null ? "" : o.value, placeholder: o.placeholder || false, maxlength: o.maxlength || false, inputmode: o.inputmode || false, autocomplete: "off", autocapitalize: "off", spellcheck: "false", class: (o.mono === false ? "" : "mono ") + (bad ? "invalid" : ""), "aria-invalid": bad ? "true" : false, onchange: (e) => o.onCommit(e.target.value.trim()) }),
       o.hint ? el("span", { class: "hint", text: o.hint }) : null,
+      dotNote ? el("span", { class: "hint warn-hint", "data-k": o.key + ":dot", text: dotNote }) : null,
       bad ? el("span", { class: "err", text: o.error }) : null);
   }
 
@@ -35060,10 +35559,10 @@ const CompareUI = (function () {
     ["mine", "My returns", true, "What you earned with each fund: your own buys and sells, your dividends and fees"],
     ["true", "True history", true, "What each fund did on its own: its price from the first day, as if you had held it all the time with the same money"],
   ];
-  // The colour of each benchmark (--c-bm-1 to --c-bm-4 in the page); the chips, the lines and the cells all take it from here.
-  const BM = { VWCE: 1, VGLA: 2, VAGF: 3, "60/40": 4 };
-  const bmNo = (key) => BM[key] || 1;
-  const bmColor = (key) => "var(--c-bm-" + bmNo(key) + ")";
+  // The colours of the benchmarks (--c-bm-1 to --c-bm-4 in the page, validated as a set of four): since there are seven benchmarks (53.5),
+  // a benchmark takes the lowest free colour when it is switched on and keeps it until it is switched off; at most four are on at once
+  // (a fifth switches off the one switched on first). The chips, the lines and the cells all take the colour from the slot.
+  const SLOTS = 4;
   const REASON = {
     NO_PRICES: "no prices yet",
     NO_CURRENCY: "the price file does not say which currency it is in",
@@ -35126,7 +35625,9 @@ const CompareUI = (function () {
    */
   function create(host) {
     const pref = readPref();
-    const st = { bench: new Set(), all: false, hot: "", funds: pref.funds, returns: pref.returns };
+    const st = { bench: new Set(), slot: new Map(), all: false, hot: "", funds: pref.funds, returns: pref.returns };
+    const bmNo = (key) => st.slot.get(key) || 0;
+    const bmColor = (key) => "var(--c-bm-" + (bmNo(key) || 1) + ")";
     const isReal = () => !!(host.deflate && host.deflate());
 
     // ------------------------------------------------------------ the euro price series (kept until the prices, the ECB files or the last day change)
@@ -35163,8 +35664,21 @@ const CompareUI = (function () {
     // ------------------------------------------------------------ the strips
 
     function toggle(key, on) {
-      if (on) st.bench.add(key);
-      else st.bench.delete(key);
+      if (on && !st.bench.has(key)) {
+        let slot = 0;
+        if (st.bench.size >= SLOTS) {
+          const first = st.bench.values().next().value; // the one switched on first makes room
+          slot = st.slot.get(first) || 0;
+          st.bench.delete(first);
+          st.slot.delete(first);
+        }
+        if (!slot) for (let i = 1; i <= SLOTS; i++) if (!Array.from(st.slot.values()).includes(i)) { slot = i; break; }
+        st.bench.add(key);
+        st.slot.set(key, slot || 1);
+      } else if (!on) {
+        st.bench.delete(key);
+        st.slot.delete(key);
+      }
       host.refresh();
     }
 
@@ -35180,7 +35694,7 @@ const CompareUI = (function () {
         const x = r.res[b.key];
         const on = st.bench.has(b.key) && x.ok;
         const input = el("input", { type: "checkbox", "data-key": "bench-" + key + ":" + b.key, checked: on, disabled: !x.ok, onchange: (e) => toggle(b.key, e.target.checked) });
-        return el("label", { class: "ychip bchip", title: x.ok ? b.name : b.label + ": " + (REASON[x.reason] || x.reason) }, input, el("span", {}, el("i", { class: "bsw bm" + bmNo(b.key), "aria-hidden": "true" }), b.label));
+        return el("label", { class: "ychip bchip", title: x.ok ? b.name : b.label + ": " + (REASON[x.reason] || x.reason) }, input, el("span", {}, el("i", { class: "bsw bm" + (on ? bmNo(b.key) : 0), "aria-hidden": "true" }), b.label));
       });
       const notes = [];
       const bad = list.filter((b) => !r.res[b.key].ok);
@@ -35190,6 +35704,7 @@ const CompareUI = (function () {
         const text = (syms.length ? "No prices yet for " + syms.join(", ") + ". " : "") + (other.length ? other.join(". ") + ". " : "");
         notes.push(el("p", { class: "note", "data-k": "pf-bench-missing:" + key }, text, host.openSetup ? el("button", { type: "button", class: "linkish", "data-key": "bench-how:" + key, onclick: () => host.openSetup(), text: "How to get them" }) : null));
       }
+      if (st.bench.size >= SLOTS) notes.push(el("p", { class: "note", "data-k": "pf-bench-four:" + key, text: "Four at once at most: switching on another one switches off the one you switched on first." }));
       if (w) {
         for (const b of chosen(r)) {
           const g = Bench.growth(r.res[b.key].series, m, w);
@@ -35523,7 +36038,7 @@ const CompareUI = (function () {
     return { state: st, strip, lines, lineNote, holdingsCard, quiltCard };
   }
 
-  return { create, pct1, axisPts, BM, PREF_KEY };
+  return { create, pct1, axisPts, SLOTS, PREF_KEY };
 })();
 
 /* ---- src/app/ui-real.js ---- */
@@ -36425,7 +36940,7 @@ const PerfUI = (function () {
       note: "",
       riskWin: "SAME",
       rf: readRf(),
-      sel: { where: "", ticker: "" }, // the view: "" | "b:<broker>" | "a:<account>", and a ticker or "" (architecture 25); kept while the page is open
+      sel: { where: [], ticker: [] }, // the view: places ("b:<broker>" | "a:<account>") and tickers, each a list, empty for all (architecture 25, 53.6); kept while the page is open
     };
     const doc = () => host.doc();
     const cv = () => host.conv();
@@ -36678,6 +37193,12 @@ const PerfUI = (function () {
     }
 
     const isWhole = () => PerfInput.isWhole(st.sel);
+    // the choice as lists (53.6): the places ticked, the securities ticked, and the one security when exactly one is chosen
+    const wheres = () => PerfInput.listOf(st.sel.where);
+    const tks = () => PerfInput.listOf(st.sel.ticker);
+    const oneTicker = () => (tks().length === 1 ? tks()[0] : "");
+    // the badge of a broker or an account (53.9), a look only
+    const badgeOf = (kind, name) => (typeof Badges !== "undefined" ? Badges.node(el, Badges.read(), kind, name, 18) : null);
     /** "Your history" for the whole portfolio, "This view's history" for a view: the first words of what a time-frame that is out of reach says. */
     const histOf = () => (isWhole() ? "Your history" : "This view's history");
     const kindText = (a) => (a.kind === "TBSZ" ? "TBSZ" + (a.year ? " 20" + a.year : "") : a.kind ? "regular" : "");
@@ -36777,8 +37298,11 @@ const PerfUI = (function () {
 
     // ------------------------------------------------------------ the choice of a view: where, and what
 
-    /** The place of the view in words: a broker (with the number of its accounts), an account, or everything. */
+    /** The place of the view in words: a broker (with the number of its accounts), an account, several of them, or everything. */
     function whereWords(where) {
+      const list = PerfInput.listOf(where);
+      if (list.length > 1) return list.length <= 3 ? list.map(whereWords).join(", ") : list.slice(0, 2).map(whereWords).join(", ") + " and " + (list.length - 2) + " more";
+      where = list[0] || "";
       if (where.startsWith("b:")) {
         const b = placesOf().brokers.find((x) => "b:" + x.broker === where);
         if (!b) return where.slice(2);
@@ -36789,35 +37313,83 @@ const PerfUI = (function () {
     }
 
     function viewBar() {
-      const sel = st.sel;
+      const ws = wheres();
+      const ts = tks();
       const places = placesOf();
       const n = nm();
-      const whereOpts = [el("option", { value: "", text: "Everything", selected: sel.where === "" })];
+      const label = (t) => n.ofTicker(t).label;
+      const byLabel = (a, b) => label(a).localeCompare(label(b));
+      // one choice in a drop-down as before; several ticked (53.6) show there as one line that cannot be picked again
+      const whereOne = ws.length <= 1 ? ws[0] || "" : "*";
+      const whatOne = ts.length <= 1 ? ts[0] || "" : "*";
+      const whereOpts = [el("option", { value: "", text: "Everything", selected: whereOne === "" })];
+      if (whereOne === "*") whereOpts.push(el("option", { value: "*", text: ws.length + " places ticked", selected: true, disabled: true }));
       for (const b of places.brokers) {
         if (b.accounts.length === 1) {
           const a = b.accounts[0];
-          whereOpts.push(el("option", { value: "b:" + b.broker, text: a.name.toUpperCase() === b.broker ? b.broker : b.broker + " · " + accountLabel(a), selected: sel.where === "b:" + b.broker }));
+          whereOpts.push(el("option", { value: "b:" + b.broker, text: a.name.toUpperCase() === b.broker ? b.broker : b.broker + " · " + accountLabel(a), selected: whereOne === "b:" + b.broker }));
         } else {
           whereOpts.push(el("optgroup", { label: b.broker },
-            el("option", { value: "b:" + b.broker, text: "All " + b.accounts.length + " accounts of " + b.broker, selected: sel.where === "b:" + b.broker }),
-            b.accounts.map((a) => el("option", { value: "a:" + a.name, text: accountLabel(a), selected: sel.where === "a:" + a.name }))));
+            el("option", { value: "b:" + b.broker, text: "All " + b.accounts.length + " accounts of " + b.broker, selected: whereOne === "b:" + b.broker }),
+            b.accounts.map((a) => el("option", { value: "a:" + a.name, text: accountLabel(a), selected: whereOne === "a:" + a.name }))));
         }
       }
-      const avail = PerfInput.tickersAt(places, sel.where) || places.tickers;
-      const label = (t) => n.ofTicker(t).label;
-      const whatOpts = [el("option", { value: "", text: "All securities", selected: sel.ticker === "" })].concat(avail.slice().sort((a, b) => label(a).localeCompare(label(b))).map((t) => el("option", { value: t, text: label(t), selected: sel.ticker === t })));
+      const avail = PerfInput.tickersAt(places, ws) || places.tickers;
+      const whatOpts = [el("option", { value: "", text: "All securities", selected: whatOne === "" })];
+      if (whatOne === "*") whatOpts.push(el("option", { value: "*", text: ts.length + " securities ticked", selected: true, disabled: true }));
+      for (const t of avail.slice().sort(byLabel)) whatOpts.push(el("option", { value: t, text: label(t), selected: whatOne === t }));
+      const setWhere = (list) => {
+        const keep = PerfInput.tickersAt(placesOf(), list);
+        st.sel = { where: list, ticker: keep ? tks().filter((t) => keep.includes(t)) : [] };
+        host.refresh();
+      };
+      const tickWhere = (v, on) => {
+        const set = new Set(wheres());
+        if (on) set.add(v);
+        else set.delete(v);
+        setWhere(Array.from(set));
+      };
+      const tickWhat = (t, on) => {
+        const set = new Set(tks());
+        if (on) set.add(t);
+        else set.delete(t);
+        st.sel = { where: wheres(), ticker: Array.from(set) };
+        host.refresh();
+      };
+      const box = (key, text, checked, on, o) => el("label", { class: "pick-row" + (o && o.sub ? " sub" : "") + (o && o.disabled ? " off" : "") }, el("input", { type: "checkbox", "data-key": key, checked, disabled: !!(o && o.disabled), onchange: (e) => on(e.target.checked) }), o && o.badge ? o.badge : null, el("span", { text }));
+      const whereBoxes = [];
+      for (const b of places.brokers) {
+        const all = ws.includes("b:" + b.broker);
+        const one = b.accounts.length === 1 ? b.accounts[0] : null;
+        whereBoxes.push(box("pf-wtick:b:" + b.broker, one ? (one.name.toUpperCase() === b.broker ? b.broker : b.broker + " · " + accountLabel(one)) : b.broker + " (all " + b.accounts.length + " accounts)", all, (on) => tickWhere("b:" + b.broker, on), { badge: badgeOf("broker", b.broker) }));
+        if (!one) for (const a of b.accounts) whereBoxes.push(box("pf-wtick:a:" + a.name, accountLabel(a), all || ws.includes("a:" + a.name), (on) => tickWhere("a:" + a.name, on), { sub: true, disabled: all, badge: badgeOf("account", a.name) }));
+      }
+      const whatBoxes = avail.slice().sort(byLabel).map((t) => box("pf-ttick:" + t, label(t), ts.includes(t), (on) => tickWhat(t, on)));
+      const picker = (key, title, list, count, clear) =>
+        el("details", { class: "pick", "data-k": key },
+          el("summary", { "data-key": key, text: count > 1 ? title + " · " + count + " ticked" : title }),
+          el("div", { class: "pick-list" }, list),
+          count ? el("div", { class: "btn-row" }, button("Clear the ticks", clear, "small quiet", key + ":clear")) : null);
       const whole = isWhole();
-      const info = sel.ticker ? n.ofTicker(sel.ticker) : null;
+      const info = oneTicker() ? n.ofTicker(oneTicker()) : null;
+      const sorted = ts.slice().sort(byLabel).map(label);
+      const whatWords = info
+        ? el("strong", tipped(n.tip(info), { class: "tipname", text: info.full }, false))
+        : ts.length > 1
+          ? el("strong", { text: ts.length + " securities: " + (ts.length <= 3 ? sorted.join(", ") : sorted.slice(0, 2).join(", ") + " and " + (ts.length - 2) + " more") })
+          : el("strong", { text: "all securities" });
       return el("div", { class: "viewbar", "data-k": "pf-viewbar" },
         el("div", { class: "fields tight" },
-          el("div", { class: "field" }, el("label", { for: "f-pf-where", text: "Where" }), el("select", { "data-key": "pf-where", onchange: (e) => { const keep = PerfInput.tickersAt(placesOf(), e.target.value); st.sel = { where: e.target.value, ticker: keep && keep.includes(st.sel.ticker) ? st.sel.ticker : "" }; host.refresh(); } }, whereOpts)),
-          el("div", { class: "field" }, el("label", { for: "f-pf-what", text: "What" }), el("select", { "data-key": "pf-what", onchange: (e) => { st.sel = { where: st.sel.where, ticker: e.target.value }; host.refresh(); } }, whatOpts))),
+          el("div", { class: "field" }, el("label", { for: "f-pf-where", text: "Where" }), el("select", { "data-key": "pf-where", onchange: (e) => { if (e.target.value !== "*") setWhere(PerfInput.listOf(e.target.value)); } }, whereOpts),
+            picker("pf-pick-where", "Tick several places", whereBoxes, ws.length, () => setWhere([]))),
+          el("div", { class: "field" }, el("label", { for: "f-pf-what", text: "What" }), el("select", { "data-key": "pf-what", onchange: (e) => { if (e.target.value === "*") return; st.sel = { where: wheres(), ticker: PerfInput.listOf(e.target.value) }; host.refresh(); } }, whatOpts),
+            picker("pf-pick-what", "Tick several securities", whatBoxes, ts.length, () => { st.sel = { where: wheres(), ticker: [] }; host.refresh(); }))),
         whole
-          ? el("p", { class: "note", text: "Choose a broker, an account or a security to look closer. Everything on this tab then follows your choice." })
+          ? el("p", { class: "note", text: "Choose a broker, an account or a security to look closer, or tick several of each. Everything on this tab then follows your choice." })
           : el("div", { class: "stack", "data-k": "pf-viewnow" },
-              el("p", { class: "now" }, "Showing ", el("strong", { text: whereWords(sel.where) }), " · ", info ? el("strong", tipped(n.tip(info), { class: "tipname", text: info.full }, false)) : el("strong", { text: "all securities" }), ". Every figure and chart on this tab is made only from these transactions."),
-              el("p", { class: "note", "data-k": "pf-view-notes", text: "Gains add up across places; the split of a gain into realised and not yet realised does not, because the average cost is kept inside each view. Tax already paid in advance on fund income (agE) is not shown here: the Holdings tab has it, in the card “If you sold everything today” and under each security." }),
-              el("div", { class: "btn-row" }, button("Back to everything", () => { st.sel = { where: "", ticker: "" }; host.refresh(); }, "small quiet", "pf-view-reset"))));
+              el("p", { class: "now" }, "Showing ", el("strong", { text: whereWords(ws) }), " · ", whatWords, ". Every figure and chart on this tab is made only from these transactions."),
+              el("p", { class: "note", "data-k": "pf-view-notes", text: "Gains add up across places; the split of a gain into realised and not yet realised does not, because the average cost is kept inside each view. A move between two places you ticked stays inside the view; a move to a place you did not tick counts as money in or out. Tax already paid in advance on fund income (agE) is not shown here: the Holdings tab has it, in the card “If you sold everything today” and under each security." }),
+              el("div", { class: "btn-row" }, button("Back to everything", () => { st.sel = { where: [], ticker: [] }; host.refresh(); }, "small quiet", "pf-view-reset"))));
     }
 
     /** After a choice made lower on the page: bring the top of the tab, where the choice is shown, into view. */
@@ -36827,7 +37399,7 @@ const PerfUI = (function () {
     }
     /** Look at one place, one security, or both (a choice made in a table or a list). */
     function pick(where, ticker) {
-      st.sel = { where, ticker };
+      st.sel = { where: PerfInput.listOf(where), ticker: PerfInput.listOf(ticker) };
       host.refresh();
       toTop();
     }
@@ -36847,7 +37419,7 @@ const PerfUI = (function () {
             el("div", { class: "field" }, el("label", { for: "f-pf-from", text: "From the close of" }), el("input", { type: "date", "data-key": "pf-from", value: st.from || w.from, min: m.start, max: m.end, onchange: (e) => { st.from = e.target.value; host.refresh(); } })),
             el("div", { class: "field" }, el("label", { for: "f-pf-to", text: "To the close of" }), el("input", { type: "date", "data-key": "pf-to", value: st.to || w.to, min: m.start, max: m.end, onchange: (e) => { st.to = e.target.value; host.refresh(); } })))
         : null;
-      const mwr = s.xirr !== null ? [pct(s.xirr, true), "per year (money-weighted, XIRR)", toneP(s.xirr)] : s.moneyWeighted !== null ? [pct(s.moneyWeighted, true), "over this time-frame, not per year", toneP(s.moneyWeighted)] : ["–", "not defined here", undefined];
+      const mwr = s.xirr !== null ? [pct(s.xirr, true), "per year (money-weighted, XIRR)", toneP(s.xirr)] : s.moneyWeighted !== null ? [pct(s.moneyWeighted, true), "over this time-frame, not per year", toneP(s.moneyWeighted)] : ["–", s.mwrWhy === "SEVERAL" ? "several rates fit these flows" : "not defined here", undefined];
       return el("section", { class: "card", "data-k": "pf-top" },
         el("div", { class: "card-head" }, el("h2", { text: "Performance" }), el("span", { class: "sub", text: "Before Austrian tax · prices up to " + fd(m.pricesUntil || m.end) + (isReal() ? " · real, in today's euros" : "") })),
         bar,
@@ -37158,7 +37730,7 @@ const PerfUI = (function () {
     }
 
     function securitiesCard(m, w) {
-      if (st.sel.ticker) return null; // one security chosen: the cards above are about it alone
+      if (oneTicker()) return null; // one security chosen: the cards above are about it alone
       const rows = Perf.byTicker(m, w);
       if (!rows.length) return null;
       const n = nm();
@@ -37166,13 +37738,21 @@ const PerfUI = (function () {
       const nameSpec = (r) => n.tip(info(r));
       const ids = (r) => nameSpec(r).r; // ISIN, Yahoo ticker, ticker in your file
       const rowSpec = (r) => Tips.security(r, info(r).full, ids(r));
-      const look = (r) => () => pick(st.sel.where, r.ticker);
+      const look = (r) => () => pick(wheres(), [r.ticker]);
+      // held now first, then a line "No longer held" and the rest, dimmed (53.7); a gain or a return is green above zero and red below
+      const tone = (x) => (x > 0.004 ? "pos" : x < -0.004 ? "neg" : "");
+      const toneR = (x) => (Number.isFinite(x) ? (x > 0.00004 ? "pos" : x < -0.00004 ? "neg" : "") : "");
+      const heldRows = rows.filter((r) => r.held);
+      const goneRows = rows.filter((r) => !r.held);
+      const rowOf = (r) => ({
+        cls: r.held ? "held" : "gone",
+        cells: [{ node: el("span", { class: "with-badge" }, el("i", { class: "held-mark", "aria-hidden": "true" }), rowLink("pf-sec-go:" + r.ticker, info(r).label + (r.held ? "" : " (sold)") + (r.bond === true ? " · bond" : r.valuedBy === "TRADES" ? " · own prices" : ""), "", "Look at " + info(r).full + " alone", look(r))), tip: Tip.attr(nameSpec(r)) },
+          { text: money(r.valueEnd), cls: r.held ? "strong-num" : "" }, r.held ? (r.weight * 100).toFixed(1) + " %" : "–", { text: money(r.gain, true), cls: tone(r.gain) }, { text: pct(r.twr, true), cls: toneR(r.twr) }, money(r.dividends)],
+        tip: Tip.attr(rowSpec(r)),
+      });
       const table = C.tableOf(
         ["Security", "Value", "Share", "Gain", "Return", "Dividends"],
-        rows.map((r) => ({
-          cells: [{ node: rowLink("pf-sec-go:" + r.ticker, info(r).label + (r.held ? "" : " (sold)") + (r.bond === true ? " · bond" : r.valuedBy === "TRADES" ? " · own prices" : ""), "", "Look at " + info(r).full + " alone", look(r)), tip: Tip.attr(nameSpec(r)) }, money(r.valueEnd), r.held ? (r.weight * 100).toFixed(1) + " %" : "–", money(r.gain, true), pct(r.twr, true), money(r.dividends)],
-          tip: Tip.attr(rowSpec(r)),
-        })),
+        heldRows.map(rowOf).concat(goneRows.length ? [{ divider: "No longer held (" + goneRows.length + ")" }] : [], goneRows.map(rowOf)),
         "Securities over the time-frame"
       );
       table.classList.add("perf-tbl");
@@ -37187,9 +37767,10 @@ const PerfUI = (function () {
           })
         : null;
       // the same rows as a list for a phone, where six columns do not fit
-      const list = el("ul", { class: "sec-list", "aria-label": "Securities over the time-frame" }, rows.map((r) => el("li", tipped(rowSpec(r), { "data-k": "sec:" + r.ticker }),
+      const listRow = (r) => el("li", tipped(rowSpec(r), { "data-k": "sec:" + r.ticker, class: r.held ? "held" : "gone" }),
         el("div", { class: "sec-top" }, el("strong", { class: "sec-name" }, rowLink("pf-sec-go-l:" + r.ticker, info(r).label, "", "Look at " + info(r).full + " alone", look(r), tipped(nameSpec(r), {}, false))), r.held ? null : chip("sold", "neutral"), r.valuedBy === "TRADES" ? chip("own prices", "warn") : null, el("span", { class: "num sec-value", text: money(r.valueEnd) })),
-        el("div", { class: "sec-sub" }, r.held ? el("span", { text: (r.weight * 100).toFixed(1) + " % of the value" }) : null, el("span", { text: "Gain " + money(r.gain, true) }), el("span", { text: "Return " + pct(r.twr, true) }), el("span", { text: "Dividends " + money(r.dividends) })))));
+        el("div", { class: "sec-sub" }, r.held ? el("span", { text: (r.weight * 100).toFixed(1) + " % of the value" }) : null, el("span", { class: tone(r.gain) || false, text: "Gain " + money(r.gain, true) }), el("span", { class: toneR(r.twr) || false, text: "Return " + pct(r.twr, true) }), el("span", { text: "Dividends " + money(r.dividends) })));
+      const list = el("ul", { class: "sec-list", "aria-label": "Securities over the time-frame" }, heldRows.map(listRow).concat(goneRows.length ? [el("li", { class: "divider", "data-k": "sec:gone" }, "No longer held (" + goneRows.length + ")")] : [], goneRows.map(listRow)));
       return el("section", { class: "card", "data-k": "pf-sec" }, el("div", { class: "card-head" }, el("h2", { text: real.tag("Securities") }), el("span", { class: "sub", text: "same time-frame · hover a name for its ISIN and Yahoo ticker · press a name to look at that security alone" })), gainChart ? el("div", { class: "stack", "data-k": "pf-contrib" }, el("h3", { text: "Gain by security" }), gainChart, rows.length > big.length ? el("p", { class: "note", text: "The " + big.length + " with the largest gain or loss. All of them are listed below." }) : null) : null, el("div", { class: "sec-table" }, table), list, el("p", { class: "note", text: "The return of a security is its own time-weighted return over the time-frame, from the day you bought it if that was later. A sold security shows what it earned while you held it." }));
     }
 
@@ -37330,9 +37911,13 @@ const PerfUI = (function () {
      * chosen or there is only one, its accounts. A security that is chosen keeps only the places that hold it. An account has no places below it.
      */
     function placeList(sel) {
-      if (sel.where.startsWith("a:")) return [];
-      const holds = (a) => !sel.ticker || a.tickers.includes(sel.ticker);
-      const brokers = placesOf().brokers.filter((b) => !sel.where || sel.where === "b:" + b.broker).map((b) => ({ b, accs: b.accounts.filter(holds) })).filter((x) => x.accs.length > 0);
+      const ws = PerfInput.listOf(sel.where);
+      const ts = PerfInput.listOf(sel.ticker);
+      if (ws.length === 1 && ws[0].startsWith("a:")) return [];
+      const holds = (a) => !ts.length || ts.some((t) => a.tickers.includes(t));
+      // several places ticked (53.6): each broker ticked with all its accounts, each account ticked on its own
+      const inView = (b, a) => !ws.length || ws.includes("b:" + b.broker) || ws.includes("a:" + a.name);
+      const brokers = placesOf().brokers.map((b) => ({ b, accs: b.accounts.filter((a) => inView(b, a) && holds(a)) })).filter((x) => x.accs.length > 0);
       const acct = (a) => ({ kind: "account", where: "a:" + a.name, label: a.name, sub: [kindText(a), a.currency, closeText(a)].filter(Boolean).join(" · "), children: [] });
       if (brokers.length === 1) return brokers[0].accs.length > 1 ? brokers[0].accs.map(acct) : [];
       return brokers.map((x) => {
@@ -37347,13 +37932,13 @@ const PerfUI = (function () {
      * stats of the view, for the share of the value.
      */
     function placeFigures(row, w, total) {
-      const pm = viewModel({ where: row.where, ticker: st.sel.ticker });
+      const pm = viewModel({ where: [row.where], ticker: tks() });
       if (!pm || !pm.ok) return null;
       const win = Perf.resolve(pm, { from: w.from, to: w.to });
       if (win.error || !win.available) return null;
       const ps = Perf.stats(pm, win);
       if (!(ps.valueStart > 0 || ps.valueEnd > 0 || ps.inflow > 0 || ps.outflow > 0 || ps.dividends > 0)) return null;
-      const own = st.sel.ticker ? pm.per.find((p) => p.ticker === st.sel.ticker) : null;
+      const own = oneTicker() ? pm.per.find((p) => p.ticker === oneTicker()) : null;
       return Object.assign({}, ps, { name: row.label, units: own ? own.units[win.e] : null, share: total.valueEnd > 0 ? ps.valueEnd / total.valueEnd : null, since: pm.start, clamped: !!win.clamped });
     }
 
@@ -37372,7 +37957,7 @@ const PerfUI = (function () {
         return x;
       }).filter(Boolean).sort(byValue);
       if (top.length < 2) return null;
-      const withUnits = !!sel.ticker;
+      const withUnits = !!oneTicker();
       const flat = [];
       for (const x of top) {
         flat.push({ x, child: false });
@@ -37384,7 +37969,7 @@ const PerfUI = (function () {
       const tipOfRow = (x) => Tip.attr(Tips.place(x.f, x.row.kind));
       const unitsTotal = withUnits ? top.reduce((a, x) => a + (x.f.units || 0), 0) : 0;
       const body = flat.map(({ x, child }) => ({
-        cells: [{ node: rowLink((child ? "pf-go-c:" : "pf-go:") + x.row.where, x.row.label, subOf(x), "Look at " + x.row.label + " alone", () => pick(x.row.where, sel.ticker)) }].concat(withUnits ? [unitsOf(x.f)] : [], [money(x.f.valueEnd), shareText(x.f), money(x.f.gain, true), pct(x.f.twr, true), money(x.f.net, true), money(x.f.dividends)]),
+        cells: [{ node: el("span", { class: "with-badge" }, badgeOf(x.row.kind, x.row.where.slice(2)), rowLink((child ? "pf-go-c:" : "pf-go:") + x.row.where, x.row.label, subOf(x), "Look at " + x.row.label + " alone", () => pick([x.row.where], tks()))) }].concat(withUnits ? [unitsOf(x.f)] : [], [money(x.f.valueEnd), shareText(x.f), money(x.f.gain, true), pct(x.f.twr, true), money(x.f.net, true), money(x.f.dividends)]),
         tip: tipOfRow(x),
         cls: child ? "sub" : "",
       }));
@@ -37394,7 +37979,7 @@ const PerfUI = (function () {
       // the places that hold something, as a pie (architecture 27.3). A place has the colour of its position in the list of its level before the
       // security filter, so that choosing a security does not repaint the places that stay; when the filter leaves one broker, the places are its
       // accounts (a list of another level) and the position in the list shown decides. The table and the list below hold every place.
-      const unfiltered = placeList({ where: sel.where, ticker: "" });
+      const unfiltered = placeList({ where: sel.where, ticker: [] });
       const full = top.every((x) => unfiltered.some((u) => u.where === x.row.where)) ? unfiltered : list;
       const heldBy = new Map(top.map((x) => [x.row.where, x]));
       const folded = C.pieFold(full.map((row) => ({ key: row.where, value: heldBy.has(row.where) ? heldBy.get(row.where).f.valueEnd : 0 })), C.constants.PIE_HUES);
@@ -37416,7 +38001,7 @@ const PerfUI = (function () {
             items: pieItems,
             total: { label: "Total", text: money(s.valueEnd) },
             ariaLabel: "Value at the end of each place, over the time-frame, as a pie",
-            select: { id: "pf-places", toggle: (keys, item) => pick(item.key, sel.ticker), pressable: (it) => it.key !== "other", keyOf: (it) => "pf-go-p:" + it.key, label: (it) => "Look at " + it.label + " alone" },
+            select: { id: "pf-places", toggle: (keys, item) => pick([item.key], tks()), pressable: (it) => it.key !== "other", keyOf: (it) => "pf-go-p:" + it.key, label: (it) => "Look at " + it.label + " alone" },
           })
         : null;
       const noSlice = top.length - sliceCount;
@@ -37425,7 +38010,7 @@ const PerfUI = (function () {
         : noSlice > 0 ? plural(noSlice, "place") + (noSlice === 1 ? " holds" : " hold") + " nothing at the end of this time-frame and " + (noSlice === 1 ? "has" : "have") + " no slice; " + (noSlice === 1 ? "it is" : "they are") + " in the table." : "";
       // the same rows as a list for a phone, where eight columns do not fit
       const rowsList = flat.map(({ x, child }) => el("li", tipped(Tips.place(x.f, x.row.kind), { class: child ? "sub" : false, "data-k": "plc:" + x.row.where }),
-        el("div", { class: "sec-top" }, el("strong", { class: "sec-name" }, rowLink((child ? "pf-go-lc:" : "pf-go-l:") + x.row.where, x.row.label, "", "Look at " + x.row.label + " alone", () => pick(x.row.where, sel.ticker))), x.f.valueEnd > 0 ? null : chip("nothing held", "neutral"), el("span", { class: "num sec-value", text: money(x.f.valueEnd) })),
+        el("div", { class: "sec-top" }, el("strong", { class: "sec-name with-badge" }, badgeOf(x.row.kind, x.row.where.slice(2)), rowLink((child ? "pf-go-lc:" : "pf-go-l:") + x.row.where, x.row.label, "", "Look at " + x.row.label + " alone", () => pick([x.row.where], tks()))), x.f.valueEnd > 0 ? null : chip("nothing held", "neutral"), el("span", { class: "num sec-value", text: money(x.f.valueEnd) })),
         el("div", { class: "sec-sub" }, x.row.sub ? el("span", { text: x.row.sub }) : null, withUnits ? el("span", { text: unitsOf(x.f) + (x.f.units > 0 ? " units" : "") }) : null, x.f.valueEnd > 0 ? el("span", { text: shareText(x.f) + " of the value" }) : null, el("span", { text: "Gain " + money(x.f.gain, true) }), el("span", { text: "Return " + pct(x.f.twr, true) }), el("span", { text: "Dividends " + money(x.f.dividends) }))));
       rowsList.push(el("li", { class: "total", "data-k": "plc:total" },
         el("div", { class: "sec-top" }, el("strong", { class: "sec-name", text: "Total" }), el("span", { class: "num sec-value", text: money(s.valueEnd) })),
@@ -37610,7 +38195,7 @@ const PerfUI = (function () {
       }
       // The view: the whole portfolio, or one broker, account or security. A choice that is no longer in the data (an account that is gone
       // after a new import) goes back to everything.
-      if (!isWhole() && PerfInput.scopeOf(cv(), st.sel) === null) st.sel = { where: "", ticker: "" };
+      if (!isWhole() && PerfInput.scopeOf(cv(), st.sel) === null) st.sel = { where: [], ticker: [] };
       let m = base;
       if (!isWhole()) {
         try {
@@ -37647,7 +38232,7 @@ const PerfUI = (function () {
       const cards = [];
       const placesFold = () => folding("pf-places", "Where it is held", "same time-frame", placesGlance(), () => placesCard(w, s), placeList(st.sel).length >= 2);
       // With a security chosen, where it is held comes first; otherwise the places stand next to the securities, which are the other parts.
-      if (st.sel.ticker) cards.push(placesFold());
+      if (oneTicker()) cards.push(placesFold());
       cards.push(folding("pc:value", "Value and money put in", "", "Value " + money(s.valueEnd) + " · put in, net " + money(s.net, true) + " · gain " + money(s.gain, true), () => valueCard(m, w)));
       cards.push(folding("pf-returns", "Returns", "", "Time-weighted " + pct(s.twr, true) + " · money-weighted " + pct(s.moneyWeighted, true), () => returnsCard(m, w)));
       const held = Perf.byTicker(m, w);
@@ -37655,11 +38240,11 @@ const PerfUI = (function () {
       cards.push(folding("pc:quilt", "Winners and losers by year", "", "the best and worst holding of each calendar year", () => cmp.quiltCard(m), "probe"));
       cards.push(folding("pf-break", "Where the result came from", "same time-frame", breakGlance(m, w), () => breakdownCard(m, w)));
       cards.push(folding("pf-risk", "Risk and falls", "its own time-frame", riskGlance(m, w), () => riskCard(m, w)));
-      if (!st.sel.ticker) cards.push(placesFold());
-      cards.push(folding("pf-sec", "Securities", "same time-frame", secGlance(held), () => securitiesCard(m, w), !st.sel.ticker && held.length > 0));
-      if (!st.sel.ticker) cards.push(folding("pf-costs", "Broker costs", "custody and account fees", costsUI.glance(m, s), () => el("section", { class: "card", "data-k": "pf-costs" }, el("div", { class: "card-head" }, el("h2", { text: "Broker costs" }), el("span", { class: "sub", text: "custody and account fees" })), costsUI.body(nominalModel(), s))));
-      if (!st.sel.ticker) cards.push(folding("pf-allin", "All-in yearly cost per account", "broker fees and funds' running costs", allinUI.glance(), () => el("section", { class: "card", "data-k": "pf-allin" }, el("div", { class: "card-head" }, el("h2", { text: "All-in yearly cost per account" }), el("span", { class: "sub", text: "broker fees and funds' running costs" })), allinUI.body())));
-      if (!st.sel.ticker) cards.push(folding("pf-cash", "Cash at the brokers", "the balances you type, less the fees since", cashUI.glance(), () => el("section", { class: "card", "data-k": "pf-cash" }, el("div", { class: "card-head" }, el("h2", { text: "Cash at the brokers" }), el("span", { class: "sub", text: "the balances you type, less the fees since" })), cashUI.body())));
+      if (!oneTicker()) cards.push(placesFold());
+      cards.push(folding("pf-sec", "Securities", "same time-frame", secGlance(held), () => securitiesCard(m, w), !oneTicker() && held.length > 0));
+      if (!oneTicker()) cards.push(folding("pf-costs", "Broker costs", "custody and account fees", costsUI.glance(m, s), () => el("section", { class: "card", "data-k": "pf-costs" }, el("div", { class: "card-head" }, el("h2", { text: "Broker costs" }), el("span", { class: "sub", text: "custody and account fees" })), costsUI.body(nominalModel(), s))));
+      if (!oneTicker()) cards.push(folding("pf-allin", "All-in yearly cost per account", "broker fees and funds' running costs", allinUI.glance(), () => el("section", { class: "card", "data-k": "pf-allin" }, el("div", { class: "card-head" }, el("h2", { text: "All-in yearly cost per account" }), el("span", { class: "sub", text: "broker fees and funds' running costs" })), allinUI.body())));
+      if (!oneTicker()) cards.push(folding("pf-cash", "Cash at the brokers", "the balances you type, less the fees since", cashUI.glance(), () => el("section", { class: "card", "data-k": "pf-cash" }, el("div", { class: "card-head" }, el("h2", { text: "Cash at the brokers" }), el("span", { class: "sub", text: "the balances you type, less the fees since" })), cashUI.body())));
       if (foldSeen.size > 1) root.appendChild(foldBar());
       for (const c of cards) add(root, c);
       add(root, checksCard(m));
@@ -40261,7 +40846,7 @@ const PokerUI = (function () {
   const fm = (v, cur, o) => (v === null || v === undefined || !Number.isFinite(v) ? "–" : money(v.toFixed(6), cur, o));
   const hrs = (t) => {
     const h = num(t);
-    return (h >= 100 ? Math.round(h).toLocaleString("en-US") : h.toFixed(1)) + " h";
+    return (h >= 100 ? Math.round(h).toLocaleString("en-US") : h.toFixed(1)) + "\u00a0h"; // never "711" on one line and "h" on the next (53.4)
   };
   const pct = (x, dp) => (x === null || x === undefined || !Number.isFinite(x) ? "–" : (x * 100).toFixed(dp === undefined ? 1 : dp) + " %");
   const int = (n) => Math.round(n).toLocaleString("en-US");
@@ -41895,7 +42480,7 @@ const NetWorthUI = (function () {
                 ? el("div", { class: "nw-edit" },
                     el("input", { type: "text", class: "t", "aria-label": "The new name of " + a.name, "data-key": "nwa-name:" + a.id, value: st.editName, maxlength: String(SpendBalances.MAX_NAME), onchange: (e) => { st.editName = e.target.value; } }),
                     el("label", { class: "pick" }, el("span", { class: "sub", text: "Closed after " }), el("input", { type: "month", "aria-label": "Closed after (the last month " + a.name + " counts; empty: open)", "data-key": "nwa-closed:" + a.id, value: st.editClosed, onchange: (e) => { st.editClosed = e.target.value; } })))
-                : el("span", { text: a.name }),
+                : el("span", { class: "with-badge" }, badge("bank", a.id, a.name, 24), el("span", { text: a.name })),
               el("span", { class: "sub block", "data-k": "nwa-sub:" + a.id, text: a.cur + " · " + (ms[0] ? "from " + monthName(ms[0]) : "no balance yet") + " · " + (a.closed ? "closed after " + monthName(a.closed) : "open") })),
             el("td", { class: "r num" }, el("span", { text: lastM ? SpendUI.money(b.months[lastM][a.id], a.cur) : "–" }), lastM ? el("span", { class: "sub block", text: monthName(lastM) }) : null),
             el("td", {}, editing
@@ -41955,6 +42540,53 @@ const NetWorthUI = (function () {
         listItem("info", "Today's money: your own price level, chained month by month from your spending of the year before in each price group and the official prices of those groups where you lived (Hungary before your move, Austria after), the way the HICP is linked. Its December changes equal your rate on the Inflation tab of Spending; other months differ a little.")));
     }
 
+    // ------------------------------------------------------------ badges (architecture 53.9): a look for each bank account, broker and account
+    const badge = (kind, id, label, size) => (typeof Badges !== "undefined" ? Badges.node(el, Badges.read(), kind, id, size || 22, label) : null);
+    function setBadge(kind, id, patch) {
+      Badges.write(Badges.withEntry(Badges.read(), kind, id, patch));
+      host.render();
+    }
+    function badgeRow(kind, id, label, sub) {
+      const k = "nwb:" + kind + ":" + id;
+      const l = Badges.look(Badges.read(), kind, id, label);
+      const swatches = el("div", { class: "swatches", role: "group", "aria-label": "Colour of the badge of " + label },
+        Array.from({ length: Badges.COLORS }, (_, i) => el("button", { type: "button", class: "sw", style: "--bd:var(--c-sec-" + (i + 1) + ")", "aria-label": "Colour " + (i + 1), "aria-pressed": String(l.colorNo === i + 1), "data-key": k + ":c" + (i + 1), onclick: () => setBadge(kind, id, { color: i + 1 }) })));
+      const own = el("input", { type: "color", "aria-label": "An own colour for " + label, "data-key": k + ":own", value: /^#/.test(l.color) ? l.color : "#5b8def", onchange: (e) => setBadge(kind, id, { color: e.target.value }) });
+      const letters = el("input", { type: "text", class: "t", maxlength: "3", "aria-label": "Letters of the badge of " + label, "data-key": k + ":t", placeholder: Badges.monogram(label), value: l.chosen && l.text !== Badges.monogram(label) ? l.text : "", onchange: (e) => setBadge(kind, id, { text: e.target.value }) });
+      const file = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif,image/svg+xml", "aria-label": "A picture for " + label, "data-key": k + ":pic", onchange: async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        const r = await Badges.pictureFrom(f);
+        if (!r.ok) { st.msg = { kind: "bad", text: label + ": " + r.error }; host.render(); return; }
+        setBadge(kind, id, { picture: r.picture });
+      } });
+      return el("div", { class: "badge-ed", "data-k": k },
+        badge(kind, id, label, 36),
+        el("div", {}, el("div", { class: "be-name", text: label }), sub ? el("div", { class: "sub", text: sub }) : null),
+        el("div", { class: "be-tools" },
+          el("label", { class: "pick" }, el("span", { class: "sub", text: "Letters " }), letters),
+          swatches, el("label", { class: "pick" }, el("span", { class: "sub", text: "Own colour " }), own),
+          el("label", { class: "pick" }, el("span", { class: "sub", text: "Picture " }), file),
+          l.picture ? btn("Remove the picture", () => setBadge(kind, id, { picture: "" }), "small quiet", k + ":nopic") : null,
+          l.chosen ? btn("Back to the default", () => setBadge(kind, id, null), "small quiet", k + ":reset") : null));
+    }
+    function badgesCard() {
+      if (typeof Badges === "undefined") return null;
+      const b = balancesOf();
+      const places = host.places ? host.places() : null;
+      const rows = [];
+      for (const a of b.accounts) rows.push(badgeRow("bank", a.id, a.name, "bank account · " + a.cur));
+      if (places) for (const br of places.brokers) {
+        rows.push(badgeRow("broker", br.broker, br.broker, "broker · " + plural(br.accounts.length, "account")));
+        for (const a of br.accounts) if (br.accounts.length > 1 || a.name.toUpperCase() !== br.broker) rows.push(badgeRow("account", a.name, a.name, "account at " + br.broker));
+      }
+      if (!rows.length) return null;
+      return fcard({ key: "nw-badges", title: "Badges", sub: "a mark for each account and broker · kept in this browser" }, () => [
+        note("Each bank account, broker and account gets a badge: two letters on a colour, shown in the lists of this tab and of Performance. Choose other letters, a colour, or a picture of your own (for example your bank's logo saved from its website: PNG, JPEG or SVG up to 200 KB; the page keeps a small copy). Badges are only a look: they are kept in this browser and are not part of your backup files.", "nw-badges-note"),
+        el("div", { "data-k": "nw-badges-list" }, rows),
+      ]);
+    }
+
     function render(root) {
       if (host.groups && host.groups.ensure) host.groups.ensure();
       const v = figures();
@@ -41963,7 +42595,7 @@ const NetWorthUI = (function () {
         controls(v), gapsBanner(v), tiles(v), afterTax(v)));
       if (!v.nw.rows.length) root.appendChild(fcard({ key: "nw-empty", title: "Nothing to add up yet", sub: null }, note("Net worth adds up your investments (Investments, with prices), your poker site balances (Poker) and the bank balances you type in below. None of them has a month that is over yet.", "nw-empty-note")));
       const add = (...cs) => { for (const c of cs) if (c) root.appendChild(c); };
-      add(chartCard(v), runwayCard(v), tableCard(v), accountsCard(v), methodCard());
+      add(chartCard(v), runwayCard(v), tableCard(v), accountsCard(v), badgesCard(), methodCard());
     }
 
     return { render, figures, state: st };
@@ -44921,6 +45553,8 @@ const PackUI = (function () {
       return r && !r.error && r.all && r.all.res ? r.all.res : null;
     },
     brokerCash: (months) => (ui.mode === "demo" ? null : perfUI && perfUI.cashMonthly ? perfUI.cashMonthly(months) : null),
+    // the brokers and accounts of the investments, for their badges (architecture 53.9)
+    places: () => (ui.mode === "demo" || !conv || !conv.tables ? null : PerfInput.placesOf(conv)),
     goInvest: (t) => goTab(t),
     groups: { data: () => (ui.mode === "demo" ? groups.demo || (groups.demo = InflGroups.demo("2026-10")) : groups.stored.data), state: () => groups, ensure: () => (ui.mode === "demo" ? null : groupsEnsure()) },
     moveDay: () => (doc && doc.settings && doc.settings.relocationDate) || "",
@@ -45361,6 +45995,7 @@ const PackUI = (function () {
     const isHard = hard === true || ui.lastKey !== key;
     ui.lastKey = key;
     Dom.paint($("#view"), buildView, isHard);
+    if (typeof Fit !== "undefined") Fit.apply($("#view")); // tables and the quilt that are wider than their card (architecture 53.4)
     Tip.refresh();
     const f = R && R.filed ? R.filed.engine : null;
     $("#fingerprint").textContent = f ? "engine " + f.engine.version + " · input " + String(f.inputHash).slice(0, 12) + " · output " + String(f.outputHash).slice(0, 12) + (conv && conv.hashes && conv.hashes.events ? " · events " + String(conv.hashes.events).slice(0, 12) : "") : "";
