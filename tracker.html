@@ -1050,6 +1050,42 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   .sub.block { display: block; font-weight: 400; }
   .nw-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .nw-edit input[type=text] { min-width: 0; max-width: 100%; }
+/* "Buy without selling" (architecture 55.5): below target amber, above target blue, on target green; red is never used (a loss only) */
+.rb-groups { display: grid; gap: 12px; }
+.list li.rb-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.rb-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.rb-dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; display: inline-block; align-self: center; }
+.rb-name, .rb-secname { font-weight: 600; overflow-wrap: anywhere; }
+.rb-now { font-size: 18px; font-weight: 700; }
+.rb-gap { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rb-t-under, .kpi .value.rb-t-under { color: var(--warn); }
+.rb-t-over, .kpi .value.rb-t-over { color: var(--info); }
+.rb-t-on, .kpi .value.rb-t-on { color: var(--ok); }
+.rb-bar { position: relative; height: 10px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); }
+.rb-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
+.rb-fill.rb-under { background: var(--warn); }
+.rb-fill.rb-over { background: var(--info); }
+.rb-fill.rb-on { background: var(--ok); }
+.rb-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--fg); border-radius: 1px; }
+.rb-money, .rb-months, .rb-drift, .rb-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 8px; min-width: 0; }
+.rb-accs { border: 0; padding: 0; margin: 0; display: grid; gap: 2px; min-width: 0; }
+.rb-accs .pick-row .sub { margin-left: auto; }
+.rb-accs legend { padding: 0; margin-bottom: 4px; }
+.rb-afters { display: grid; gap: 4px; }
+.list li.rb-after { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rb-setup { margin-top: 12px; }
+.rb-setlist, .rb-secs { display: grid; gap: 8px; }
+.list li.rb-setrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.rb-tlabel { display: inline-flex; align-items: center; gap: 4px; }
+.rb-tin, .rb-rename { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; color: var(--fg); font: inherit; min-width: 0; }
+.rb-tin { width: 76px; text-align: right; font-variant-numeric: tabular-nums; }
+.rb-rename { width: min(100%, 220px); }
+.list li.rb-sec { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.rb-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.rb-picks .btn[aria-pressed="true"] { background: linear-gradient(180deg, #AEC0FF, var(--accent)); color: var(--accent-ink); border-color: var(--accent); }
+.rb-card .ok-text { color: var(--ok); }
+.rb-card .warn-text { color: var(--warn); }
+.rb-sum { margin: 0; font-weight: 600; }
 </style>
 <div class="wrap" id="app">
   <header class="top">
@@ -18005,6 +18041,680 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   return { VERSION, lastSafeDay, lateSales, yearFigures, floorDiv, ceilDiv, emptyYear, shift, waysOf, taxOf, expectedReports, targets, compute, KEYS };
 });
 
+/* ---- src/app/targets.js ---- */
+/*
+ * Targets: the book of his target mix (architecture 55.3). A book of its own (key "targets"), with its own backup text inside "Back up
+ * everything". The tax never reads it; only "Buy without selling" on the What-if tab and its Dashboard block do.
+ *
+ *   { kind: KIND, format: FORMAT,
+ *     groups: [{ id, name, target }],     target: percent as decimal text, 0 to 100, at most 2 decimals; the targets add up to 100 to be used
+ *     member: { <ISIN>: <group id> | "out" } }   "out": left out of the mix on purpose; an ISIN not named is "not in a group"
+ *
+ * Pure functions, no browser APIs, no clock (the page passes the time). Every change returns a NEW book (or { ok: false, error }).
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../lib/decimal.js"));
+  else root.Targets = factory(root.Dec);
+})(typeof self !== "undefined" ? self : this, function (Dec) {
+  "use strict";
+
+  const VERSION = "targets-0.1.0";
+  const KIND = "austria-tracker-targets";
+  const FORMAT = 1;
+  const BOOK = "targets";
+  const BACKUP_KIND = "austria-tracker-backup";
+  const OUT = "out";
+  const MAX_GROUPS = 20;
+  const MAX_NAME = 40;
+  const MAX_MEMBERS = 500;
+
+  const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const isIsin = (s) => typeof s === "string" && /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(s);
+  const isId = (s) => typeof s === "string" && /^g[1-9][0-9]{0,3}$/.test(s);
+
+  function empty() {
+    return { kind: KIND, format: FORMAT, groups: [], member: {} };
+  }
+
+  /** A typed name → the clean name, or null. */
+  function cleanName(raw) {
+    const t = String(raw === undefined || raw === null ? "" : raw).replace(/\s+/g, " ").trim();
+    if (!t || t.length > MAX_NAME || /[<>]/.test(t)) return null;
+    return t;
+  }
+
+  /** A typed percent → its decimal text (0 to 100, at most 2 decimals; a comma is read as a point), or null. */
+  function cleanTarget(raw) {
+    const t = String(raw === undefined || raw === null ? "" : raw).trim().replace(/\s*%$/, "").replace(",", ".");
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(t)) return null;
+    const d = Dec.parse(t);
+    if (!d || Dec.cmp(d, Dec.parse("100")) > 0) return null;
+    return Dec.str(Dec.normalize(d));
+  }
+
+  /** The sum of the targets as decimal text (2 decimals). */
+  function sum(book) {
+    let s = Dec.mk(0n, 2);
+    for (const g of book.groups) s = Dec.add(s, Dec.parse(g.target));
+    return Dec.str(s, 2);
+  }
+
+  /** True when the targets add up to exactly 100. */
+  const complete = (book) => book.groups.length > 0 && Dec.cmp(Dec.parse(sum(book)), Dec.parse("100")) === 0;
+
+  /** { ok, book } or { ok: false, error }. null/undefined is an empty book. */
+  function normalize(p) {
+    if (p === null || p === undefined) return { ok: true, book: empty() };
+    if (!isObj(p) || p.kind !== KIND) return { ok: false, error: "This is not the target-mix book of this tracker." };
+    if (typeof p.format !== "number" || p.format > FORMAT) return { ok: false, error: "The target-mix book was made by a newer version of the tracker. Open the newer version of the page." };
+    if (p.format < 1 || !Array.isArray(p.groups) || !isObj(p.member)) return { ok: false, error: "The target-mix book is damaged." };
+    if (p.groups.length > MAX_GROUPS) return { ok: false, error: "The target-mix book has more than " + MAX_GROUPS + " groups." };
+    const out = empty();
+    const ids = new Set();
+    const names = new Set();
+    for (const g of p.groups) {
+      if (!isObj(g) || !isId(g.id) || ids.has(g.id)) return { ok: false, error: "A group of the target-mix book is damaged." };
+      const name = cleanName(g.name);
+      const target = cleanTarget(g.target);
+      if (name === null || names.has(name.toLowerCase()) || target === null) return { ok: false, error: "A group of the target-mix book is damaged." };
+      ids.add(g.id);
+      names.add(name.toLowerCase());
+      out.groups.push({ id: g.id, name, target });
+    }
+    const keys = Object.keys(p.member);
+    if (keys.length > MAX_MEMBERS) return { ok: false, error: "The target-mix book names too many securities." };
+    for (const isin of keys.sort()) {
+      const v = p.member[isin];
+      if (!isIsin(isin) || !(v === OUT || ids.has(v))) return { ok: false, error: "A security of the target-mix book is damaged." };
+      out.member[isin] = v;
+    }
+    return { ok: true, book: out };
+  }
+
+  /** The next free group id. */
+  function nextId(book) {
+    const used = new Set(book.groups.map((g) => g.id));
+    for (let i = 1; i < 10000; i++) if (!used.has("g" + i)) return "g" + i;
+    return null;
+  }
+
+  function addGroup(book, name, target) {
+    if (book.groups.length >= MAX_GROUPS) return { ok: false, error: "At most " + MAX_GROUPS + " groups." };
+    const n = cleanName(name);
+    if (n === null) return { ok: false, error: "Give the group a name (up to " + MAX_NAME + " letters, no < or >)." };
+    if (book.groups.some((g) => g.name.toLowerCase() === n.toLowerCase())) return { ok: false, error: "There is already a group called " + n + "." };
+    const t = cleanTarget(target === undefined || target === "" ? "0" : target);
+    if (t === null) return { ok: false, error: "The target is a percent from 0 to 100, with at most two decimals." };
+    const b = clone(book);
+    const id = nextId(b);
+    b.groups.push({ id, name: n, target: t });
+    return { ok: true, book: b, id };
+  }
+
+  function renameGroup(book, id, name) {
+    const n = cleanName(name);
+    if (n === null) return { ok: false, error: "Give the group a name (up to " + MAX_NAME + " letters, no < or >)." };
+    if (book.groups.some((g) => g.id !== id && g.name.toLowerCase() === n.toLowerCase())) return { ok: false, error: "There is already a group called " + n + "." };
+    if (!book.groups.some((g) => g.id === id)) return { ok: false, error: "That group is gone." };
+    const b = clone(book);
+    b.groups.find((g) => g.id === id).name = n;
+    return { ok: true, book: b };
+  }
+
+  function setTarget(book, id, target) {
+    const t = cleanTarget(target);
+    if (t === null) return { ok: false, error: "The target is a percent from 0 to 100, with at most two decimals." };
+    if (!book.groups.some((g) => g.id === id)) return { ok: false, error: "That group is gone." };
+    const b = clone(book);
+    b.groups.find((g) => g.id === id).target = t;
+    return { ok: true, book: b };
+  }
+
+  /** Removes a group; its securities become "not in a group". */
+  function removeGroup(book, id) {
+    if (!book.groups.some((g) => g.id === id)) return { ok: false, error: "That group is gone." };
+    const b = clone(book);
+    b.groups = b.groups.filter((g) => g.id !== id);
+    for (const k of Object.keys(b.member)) if (b.member[k] === id) delete b.member[k];
+    return { ok: true, book: b };
+  }
+
+  /** Moves a group one place up (dir -1) or down (+1). */
+  function moveGroup(book, id, dir) {
+    const i = book.groups.findIndex((g) => g.id === id);
+    const j = i + (dir < 0 ? -1 : 1);
+    if (i < 0 || j < 0 || j >= book.groups.length) return { ok: false, error: "That group cannot move further." };
+    const b = clone(book);
+    const t = b.groups[i];
+    b.groups[i] = b.groups[j];
+    b.groups[j] = t;
+    return { ok: true, book: b };
+  }
+
+  /** Puts a security into a group, marks it as left out ("out"), or takes it out of every group (""). */
+  function setMember(book, isin, to) {
+    if (!isIsin(isin)) return { ok: false, error: "This security has no ISIN, so it cannot be put into a group." };
+    if (!(to === "" || to === OUT || book.groups.some((g) => g.id === to))) return { ok: false, error: "That group is gone." };
+    const b = clone(book);
+    if (to === "") delete b.member[isin];
+    else {
+      if (b.member[isin] === undefined && Object.keys(b.member).length >= MAX_MEMBERS) return { ok: false, error: "Too many securities." };
+      b.member[isin] = to;
+    }
+    return { ok: true, book: b };
+  }
+
+  const count = (book) => ({ groups: book.groups.length, members: Object.keys(book.member).length });
+
+  function toBackup(book, savedAt) {
+    return JSON.stringify({ kind: BACKUP_KIND, book: BOOK, format: FORMAT, savedAt: String(savedAt || ""), data: book }, null, 1);
+  }
+
+  /** { ok, book, savedAt } or { ok: false, error }. */
+  function fromBackup(text) {
+    if (typeof text !== "string" || !text.trim()) return { ok: false, error: "The file is empty." };
+    let p;
+    try {
+      p = JSON.parse(text.replace(/^﻿/, ""));
+    } catch (e) {
+      return { ok: false, error: "This is not a backup file of this tracker (it is not readable as JSON)." };
+    }
+    if (!isObj(p) || p.kind !== BACKUP_KIND || p.book !== BOOK) return { ok: false, error: "This is not a backup of the target mix." };
+    if (typeof p.format !== "number" || p.format > FORMAT) return { ok: false, error: "This backup was made by a newer version of the tracker. Open the newer version of the page." };
+    const n = normalize(p.data);
+    if (!n.ok) return n;
+    return { ok: true, book: n.book, savedAt: typeof p.savedAt === "string" ? p.savedAt : "" };
+  }
+
+  /** The made-up groups of the demo (its ISINs are the demo's own, XX...). members: { isin: group index or -1 for out }. */
+  function demo(isins) {
+    let b = empty();
+    const plan = [["Core holdings", "60"], ["Satellites", "25"], ["Extras", "15"]];
+    for (const [n, t] of plan) b = addGroup(b, n, t).book;
+    (isins || []).forEach((isin, i) => {
+      const r = setMember(b, isin, b.groups[i % 3].id);
+      if (r.ok) b = r.book;
+    });
+    return b;
+  }
+
+  return { VERSION, KIND, FORMAT, OUT, MAX_GROUPS, empty, normalize, cleanName, cleanTarget, sum, complete, addGroup, renameGroup, setTarget, removeGroup, moveGroup, setMember, count, toBackup, fromBackup, demo };
+});
+
+/* ---- src/app/rebalance.js ---- */
+/*
+ * Rebalance: "Buy without selling" (architecture 55.4). The shares of his own groups against his targets, how new money is split so that
+ * the mix comes back without any sale, the whole units to buy, the months a monthly saving needs, and (read only) the tax that getting
+ * back on target by SELLING would cost today.
+ *
+ * Exact: euro amounts are counted in cents and percents in hundredths of a percent, both as BigInt; a fraction stays a fraction (n / d)
+ * until the one rounding of the figure shown. The drift over time is a picture only and uses ordinary numbers (it comes from the
+ * Performance model, which is in floats).
+ *
+ * Today's values come from Liquidate's result ("If you sold everything today"): one valued position per depot and ISIN, with its units,
+ * price, currency, ECB rate, value in euro and taxable gain. Fail closed: a position of the mix that cannot be valued, a held security in no
+ * group, or targets that do not add up to 100 stop the helper with a plain reason (code + text), never a guess.
+ *
+ * The tax of selling instead reads the engine exactly as Liquidate and YearEnd do (planned DISPOSE rows after every row of Liquidate's day,
+ * Scenarios.evaluate on the position as filed, never saved); the figure is the change of the sale year's KESt before credit (Liquidate's B),
+ * with the self-check that the year's realised result moves by exactly the sales' taxable gains.
+ *
+ * Pure functions, no DOM, no clock. Runs in Node (tests) and in the page. Not on the tax side.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../lib/decimal.js"), require("../engine/scenarios.js"));
+  else root.Rebalance = factory(root.Dec, root.Scenarios);
+})(typeof self !== "undefined" ? self : this, function (Dec, Scenarios) {
+  "use strict";
+
+  const VERSION = "rebalance-0.1.0";
+  const HUNDRED_PCT = 10000n; // 100 % in hundredths of a percent
+  const BAND = 100n; // ±1 percentage point, in hundredths
+  const MAX_STEPS = 10000; // the extra whole units bought with what is left over
+  const MAX_MONTHS = 120;
+  const MAX_DP = 6;
+  const LAST_OF_DAY = 1000; // as Liquidate: the sale comes after every row of its day
+  const SEQ0 = 6000000;
+  const ID_PREFIX = "REBAL~";
+  const OUT = "out";
+
+  const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const cmpStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const P10 = (n) => 10n ** BigInt(n);
+  const babs = (x) => (x < 0n ? -x : x);
+
+  /** n / d rounded half away from zero to an integer (d > 0). */
+  function rdiv(n, d) {
+    const q = babs(n) / d;
+    const r = babs(n) % d;
+    const up = 2n * r >= d ? q + 1n : q;
+    return n < 0n ? -up : up;
+  }
+  /** floor(n / d), d > 0. */
+  const fdiv = (n, d) => (n >= 0n ? n / d : -((-n + d - 1n) / d));
+  /** ceil(n / d), d > 0. */
+  const cdiv = (n, d) => -fdiv(-n, d);
+
+  /** A count of hundredths (cents, or hundredths of a percent) as text with two decimals. */
+  function h2(x) {
+    const neg = x < 0n;
+    const a = babs(x);
+    return (neg ? "-" : "") + (a / 100n).toString() + "." + (a % 100n).toString().padStart(2, "0");
+  }
+  /** A money text with two decimals → cents (BigInt), or null. */
+  function centsOf(t) {
+    const d = Dec.parse(String(t));
+    if (!d) return null;
+    return Dec.round(d, 2).u;
+  }
+  /** A percent text (0 to 100, at most 2 decimals) → hundredths (BigInt), or null. */
+  function hundredthsOf(t) {
+    const d = Dec.parse(String(t));
+    if (!d || d.s > 2) return null;
+    return Dec.round(d, 2).u;
+  }
+
+  /** A typed amount of money (digits, one point or comma, at most 2 decimals, above zero) → cents, or null. */
+  function readAmount(raw) {
+    const t = String(raw === undefined || raw === null ? "" : raw).trim().replace(/\s*€$/, "").replace(/^€\s*/, "");
+    if (!/^\d{1,12}([.,]\d{1,2})?$/.test(t)) return null;
+    const c = centsOf(t.replace(",", "."));
+    return c !== null && c > 0n ? c : null;
+  }
+
+  /** The decimals of a units text (at most 6). */
+  function dpOf(t) {
+    const m = /\.(\d+)$/.exec(String(t));
+    return m ? Math.min(MAX_DP, m[1].length) : 0;
+  }
+  /** units (Dec) as text, with trailing zeros taken off. */
+  const unitsText = (d) => Dec.str(Dec.normalize(d));
+
+  // ---------------------------------------------------------------- today's mix
+
+  /**
+   * The mix today. args: { book (Targets book), positions (Liquidate's result .positions: every open pool, valued or not) }.
+   * Returns { ok: true, groups: [{ id, name, target, w, v, valueEur, share, gap, status ("under" | "over" | "on"), isins }], totalEur, V, needEur
+   * (the new money to be exactly on target, or null when a group with a value has a target of 0), unreachable: [group ids], worst: { id, gap } }
+   * or { ok: false, code, why, list }.
+   */
+  function mix(args) {
+    const book = isObj(args) && isObj(args.book) ? args.book : null;
+    const positions = isObj(args) && Array.isArray(args.positions) ? args.positions : null;
+    const fail = (code, why, list) => ({ ok: false, code, why, list: list || [] });
+    if (!book || !Array.isArray(book.groups) || !book.groups.length) return fail("NO_GROUPS", "Make your groups first and give each a target.");
+    if (!positions) return fail("NO_VALUES", "Today's values are not worked out yet.");
+    let sumW = 0n;
+    for (const g of book.groups) {
+      const w = hundredthsOf(g.target);
+      if (w === null || w < 0n || w > HUNDRED_PCT) return fail("BAD_TARGET", "The target of " + g.name + " is not a percent from 0 to 100.");
+      sumW += w;
+    }
+    if (sumW !== HUNDRED_PCT) return fail("TARGET_SUM", "Your targets add up to " + h2(sumW) + " %, not 100 %. Change them so they add up to exactly 100 %.");
+    const member = isObj(book.member) ? book.member : {};
+    const held = positions.filter((p) => isObj(p) && typeof p.isin === "string" && Dec.parse(p.qty) && !Dec.isZero(Dec.parse(p.qty)));
+    const ungrouped = Array.from(new Set(held.filter((p) => member[p.isin] === undefined || (member[p.isin] !== OUT && !book.groups.some((g) => g.id === member[p.isin]))).map((p) => p.isin))).sort();
+    if (ungrouped.length) return fail("UNGROUPED", (ungrouped.length === 1 ? "One security you hold is" : ungrouped.length + " securities you hold are") + " in no group. Put each into a group, or mark it as left out of the mix.", ungrouped);
+    const inMix = held.filter((p) => member[p.isin] !== OUT);
+    const notValued = inMix.filter((p) => p.status !== "OK" || centsOf(p.valueEur) === null);
+    if (notValued.length) return fail("NOT_VALUED", "Some of what you hold has no value today, so the shares would be wrong: " + notValued.map((p) => p.isin + " in " + p.depot + " (" + (p.reason || p.status || "no value") + ")").join("; ") + ".", notValued.map((p) => ({ depot: p.depot, isin: p.isin, reason: p.reason || p.status || "" })));
+    const groups = book.groups.map((g) => ({ id: g.id, name: g.name, target: g.target, w: hundredthsOf(g.target), v: 0n, positions: [], isins: [] }));
+    const byId = new Map(groups.map((g) => [g.id, g]));
+    for (const p of inMix) {
+      const g = byId.get(member[p.isin]);
+      g.v += centsOf(p.valueEur);
+      g.positions.push(p);
+      if (!g.isins.includes(p.isin)) g.isins.push(p.isin);
+    }
+    const V = groups.reduce((a, g) => a + g.v, 0n);
+    if (V <= 0n) return fail("NOTHING_HELD", "Nothing in your groups has a value today.");
+    for (const g of groups) {
+      g.isins.sort();
+      g.valueEur = h2(g.v);
+      g.share = h2(rdiv(g.v * HUNDRED_PCT, V));
+      const gapN = g.v * HUNDRED_PCT - g.w * V; // gap in hundredths = gapN / V
+      g.gap = h2(rdiv(gapN, V));
+      g.status = babs(gapN) <= BAND * V ? "on" : gapN < 0n ? "under" : "over";
+    }
+    // the new money to be exactly on target: max(v / w) − V over the groups with a target above 0
+    const unreachable = groups.filter((g) => g.w === 0n && g.v > 0n).map((g) => g.id);
+    let needEur = null;
+    if (!unreachable.length) {
+      let best = null; // v / w as [n, d]
+      for (const g of groups) if (g.w > 0n && (best === null || g.v * best[1] > best[0] * g.w)) best = [g.v, g.w];
+      const need = cdiv(best[0] * HUNDRED_PCT - V * best[1], best[1]); // cents, rounded up
+      needEur = h2(need > 0n ? need : 0n);
+    }
+    let worst = null;
+    for (const g of groups) {
+      const a = babs(g.v * HUNDRED_PCT - g.w * V);
+      if (worst === null || a > worst.a) worst = { id: g.id, a };
+    }
+    const wg = byId.get(worst.id);
+    return { ok: true, version: VERSION, groups, V, totalEur: h2(V), needEur, unreachable, worst: { id: wg.id, name: wg.name, gap: wg.gap, status: wg.status } };
+  }
+
+  // ---------------------------------------------------------------- the split of new money
+
+  /**
+   * Water-filling: the level λ with Σ max(0, λ·w − v) = C over the groups with w > 0. Returns { num, den, S } (λ = num / den cents per hundredth
+   * of a percent; S the ids lifted to the level), or null when no group has a target above 0.
+   */
+  function level(groups, C) {
+    let S = groups.filter((g) => g.w > 0n);
+    if (!S.length) return null;
+    for (let pass = 0; pass <= groups.length; pass++) {
+      const num = C + S.reduce((a, g) => a + g.v, 0n);
+      const den = S.reduce((a, g) => a + g.w, 0n);
+      const keep = S.filter((g) => g.v * den <= num * g.w);
+      if (keep.length === S.length) return { num, den, S: new Set(S.map((g) => g.id)) };
+      S = keep;
+    }
+    return null; // not reached: each pass drops at least one group and the lowest v / w always stays
+  }
+
+  /** The split of C cents: Map id → cents (whole cents that add up to C exactly). */
+  function splitCents(groups, C) {
+    const out = new Map(groups.map((g) => [g.id, 0n]));
+    if (C <= 0n) return out;
+    const L = level(groups, C);
+    if (!L) return out;
+    const parts = [];
+    let given = 0n;
+    groups.forEach((g, i) => {
+      if (!L.S.has(g.id)) return;
+      const n = L.num * g.w - g.v * L.den; // a = n / den
+      const f = n / L.den;
+      parts.push({ id: g.id, i, f, r: n % L.den });
+      given += f;
+    });
+    let rest = C - given; // fewer cents than groups lifted
+    parts.sort((a, b) => (a.r > b.r ? -1 : a.r < b.r ? 1 : a.i - b.i));
+    for (const p of parts) {
+      out.set(p.id, p.f + (rest > 0n ? 1n : 0n));
+      if (rest > 0n) rest -= 1n;
+    }
+    return out;
+  }
+
+  /** The cost in cents of `units` (Dec) at price and rate (texts), as Liquidate values a sale: units × price ÷ rate to the cent. */
+  function costCents(units, price, rate) {
+    return Dec.divRound(Dec.mul(units, Dec.parse(price)), Dec.parse(rate), 2).u;
+  }
+
+  /**
+   * What to buy with new money. m: the result of mix(); args: { amount (typed text), accounts: [depot names ticked] }.
+   * Returns { ok, amountEur, alloc: [{ id, name, eur }], buys: [{ id, name, isin, depot, units, price, ccy, rate, costEur }], notPlaced: [{ id, name, eur }],
+   * spentEur, leftEur, after: [{ id, share, gap, status }] } or { ok: false, why }.
+   */
+  function split(m, args) {
+    if (!m || !m.ok) return { ok: false, why: m && m.why ? m.why : "The mix of today is not known." };
+    const C = readAmount(args && args.amount);
+    if (C === null) return { ok: false, why: "Type the amount to invest in euro: digits, one decimal point, at most two decimals (for example 1500 or 1500.50)." };
+    const accounts = new Set(Array.isArray(args.accounts) ? args.accounts : []);
+    if (!accounts.size) return { ok: false, why: "Tick the account (or accounts) where the money is." };
+    const alloc = splitCents(m.groups, C);
+    const rows = m.groups.map((g) => {
+      const cand = g.positions.filter((p) => accounts.has(p.depot) && p.status === "OK" && Dec.parse(p.price) && Dec.parse(p.rate));
+      cand.sort((a, b) => {
+        const va = centsOf(a.valueEur), vb = centsOf(b.valueEur);
+        return va > vb ? -1 : va < vb ? 1 : cmpStr(a.isin, b.isin) || cmpStr(a.depot, b.depot);
+      });
+      return { g, a: alloc.get(g.id), p: cand[0] || null, units: 0n, cost: 0n };
+    });
+    let left = 0n;
+    const notPlaced = [];
+    for (const r of rows) {
+      if (r.a <= 0n) continue;
+      if (!r.p) {
+        notPlaced.push({ id: r.g.id, name: r.g.name, eur: h2(r.a) });
+        continue;
+      }
+      const pr = Dec.parse(r.p.price), rt = Dec.parse(r.p.rate);
+      // whole units: ⌊a × rate ÷ price⌋ with a in cents
+      r.units = (r.a * rt.u * P10(pr.s)) / (100n * P10(rt.s) * pr.u);
+      r.cost = costCents(Dec.mk(r.units, 0), r.p.price, r.p.rate);
+      left += r.a - r.cost;
+    }
+    // what is left over buys more whole units, one at a time, for the group furthest below its target; only a group that is still below its
+    // target gets one (a group already at or above it never gets more)
+    for (let step = 0; step < MAX_STEPS; step++) {
+      let pick = null;
+      const Vn = m.V + rows.reduce((a, r) => a + r.cost, 0n);
+      for (const r of rows) {
+        if (!r.p || r.g.w <= 0n) continue;
+        if ((r.g.v + r.cost) * HUNDRED_PCT >= r.g.w * Vn) continue;
+        const next = costCents(Dec.mk(r.units + 1n, 0), r.p.price, r.p.rate) - r.cost;
+        if (next <= 0n || next > left) continue;
+        if (pick === null || (r.g.v + r.cost) * pick.r.g.w < (pick.r.g.v + pick.r.cost) * r.g.w) pick = { r, next };
+      }
+      if (!pick) break;
+      pick.r.units += 1n;
+      pick.r.cost += pick.next;
+      left -= pick.next;
+    }
+    const spent = rows.reduce((a, r) => a + r.cost, 0n);
+    const V2 = m.V + spent;
+    const after = rows.map((r) => {
+      const v = r.g.v + r.cost;
+      const gapN = v * HUNDRED_PCT - r.g.w * V2;
+      return { id: r.g.id, name: r.g.name, share: h2(rdiv(v * HUNDRED_PCT, V2)), gap: h2(rdiv(gapN, V2)), status: babs(gapN) <= BAND * V2 ? "on" : gapN < 0n ? "under" : "over" };
+    });
+    const buys = rows.filter((r) => r.units > 0n).map((r) => ({ id: r.g.id, name: r.g.name, isin: r.p.isin, depot: r.p.depot, units: r.units.toString(), price: r.p.price, ccy: r.p.ccy, rate: r.p.rate, costEur: h2(r.cost) }));
+    return {
+      ok: true,
+      amountEur: h2(C),
+      alloc: rows.map((r) => ({ id: r.g.id, name: r.g.name, eur: h2(r.a) })),
+      buys,
+      notPlaced,
+      spentEur: h2(spent),
+      leftEur: h2(left),
+      after,
+    };
+  }
+
+  // ---------------------------------------------------------------- months to get back
+
+  /** True when every group is within ±1 point of its target after C cents are split (no rounding, no units: the euro plan). */
+  function within(groups, V, C) {
+    const L = level(groups, C);
+    const T = V + C;
+    for (const g of groups) {
+      if (L && L.S.has(g.id)) {
+        // final value = λ·w = num·w / den
+        if (babs(L.num * g.w * HUNDRED_PCT - g.w * T * L.den) > BAND * T * L.den) return false;
+      } else if (babs(g.v * HUNDRED_PCT - g.w * T) > BAND * T) return false;
+    }
+    return true;
+  }
+
+  /**
+   * With a monthly saving (typed text): the first month (0 to 120) at which every group is within ±1 point, and the months to be exactly on target.
+   * Prices are taken as they are today and every month's money is added. Returns { ok, monthlyEur, within (number or null: more than 10 years),
+   * exact (number or null), needEur } or { ok: false, why }.
+   */
+  function months(m, monthly) {
+    if (!m || !m.ok) return { ok: false, why: m && m.why ? m.why : "The mix of today is not known." };
+    const c = readAmount(monthly);
+    if (c === null) return { ok: false, why: "Type the monthly saving in euro: digits, one decimal point, at most two decimals." };
+    let w = null;
+    for (let k = 0; k <= MAX_MONTHS; k++) {
+      if (within(m.groups, m.V, c * BigInt(k))) {
+        w = k;
+        break;
+      }
+    }
+    let exact = null;
+    if (m.needEur !== null) {
+      const need = centsOf(m.needEur);
+      const k = need <= 0n ? 0n : cdiv(need, c);
+      exact = k <= BigInt(MAX_MONTHS) ? Number(k) : null;
+    }
+    return { ok: true, monthlyEur: h2(c), within: w, exact, needEur: m.needEur, max: MAX_MONTHS };
+  }
+
+  // ---------------------------------------------------------------- selling instead (read only)
+
+  /**
+   * The sales that would bring the groups above their targets back to them with no new money: per group the euros above its target, from the
+   * positions with the smallest taxable gain per euro first; whole units (a position held with decimals: its own decimals) rounded UP to cover
+   * the euros, at most all units. Returns [{ depot, isin, qty (Dec), qtyText, all, p }].
+   */
+  function salesToTarget(m) {
+    const out = [];
+    for (const g of m.groups) {
+      const over = g.v * HUNDRED_PCT - g.w * m.V; // euros above target = over / 10000 cents
+      if (over <= 0n) continue;
+      let need = [over, HUNDRED_PCT]; // cents still to sell, as n / d
+      const ps = g.positions.slice().sort((a, b) => {
+        const ga = centsOf(a.taxGainEur), gb = centsOf(b.taxGainEur), va = centsOf(a.valueEur), vb = centsOf(b.valueEur);
+        const l = ga * vb, r = gb * va; // ga / va against gb / vb (values above zero)
+        return l < r ? -1 : l > r ? 1 : cmpStr(a.isin, b.isin) || cmpStr(a.depot, b.depot);
+      });
+      for (const p of ps) {
+        if (need[0] <= 0n) break;
+        const qty = Dec.parse(p.qty);
+        const val = centsOf(p.valueEur);
+        if (val * need[1] <= need[0]) {
+          out.push({ depot: p.depot, isin: p.isin, qty, qtyText: String(p.qty), all: true, p });
+          need = [need[0] - val * need[1], need[1]];
+          continue;
+        }
+        const pr = Dec.parse(p.price), rt = Dec.parse(p.rate);
+        const dp = dpOf(p.qty);
+        // units = ⌈need ÷ 100 × rate ÷ price⌉ at dp decimals
+        let u = cdiv(need[0] * rt.u * P10(pr.s) * P10(dp), need[1] * 100n * P10(rt.s) * pr.u);
+        let ud = Dec.mk(u, dp);
+        const all = Dec.cmp(ud, qty) >= 0;
+        if (all) ud = qty;
+        out.push({ depot: p.depot, isin: p.isin, qty: ud, qtyText: all ? String(p.qty) : unitsText(ud), all, p });
+        const got = costCents(ud, p.price, p.rate);
+        need = [need[0] - got * need[1], need[1]];
+      }
+    }
+    return out;
+  }
+
+  function yearRow(yr) {
+    if (!yr) return { realizedNetEur: "0.00", kestBeforeCreditEur: "0.00", complete: true, provisional: false };
+    return { realizedNetEur: yr.special.realizedNetEur, kestBeforeCreditEur: yr.kestBeforeCreditEur, complete: yr.complete, provisional: yr.provisional };
+  }
+  const dSub = (a, b) => Dec.str(Dec.sub(Dec.parse(a), Dec.parse(b)), 2);
+
+  /**
+   * The tax that getting back on target by selling would cost today. args: { base (the engine input as filed), liq (Liquidate's result for
+   * everything), mix (the result of mix()) }. Returns { ok, year, taxEur, gainEur, soldEur, sales: [{ depot, isin, units, all, proceedsEur, gainEur }],
+   * indicative } or { ok: false, why } (also ok with sales [] when no group is above its target).
+   */
+  function sellInstead(args) {
+    const m = args && args.mix;
+    const liq = args && args.liq;
+    const base = args && args.base;
+    if (!m || !m.ok) return { ok: false, why: m && m.why ? m.why : "The mix of today is not known." };
+    if (!isObj(liq) || liq.ok !== true) return { ok: false, why: "“If you sold everything today” could not be worked out, so neither can this figure." };
+    if (!isObj(base) || !Array.isArray(base.events)) return { ok: false, why: "There is no data as filed." };
+    const plan = salesToTarget(m);
+    const Y = liq.saleYear;
+    if (!plan.length) return { ok: true, year: Y, taxEur: "0.00", gainEur: "0.00", soldEur: "0.00", sales: [], indicative: false };
+    const used = new Set();
+    for (const e of base.events) if (isObj(e) && typeof e.id === "string") used.add(e.id);
+    let seq = 0;
+    const evs = plan.map((s) => {
+      let id;
+      do id = ID_PREFIX + ++seq; while (used.has(id));
+      used.add(id);
+      const gross = Dec.mul(s.qty, Dec.parse(s.p.price));
+      const proceeds = Dec.divRound(gross, Dec.parse(s.p.rate), 2);
+      return {
+        id,
+        type: "DISPOSE",
+        date: liq.date,
+        depot: s.depot,
+        isin: s.isin,
+        qty: s.qtyText,
+        proceedsEur: Dec.str(proceeds, 2),
+        feeEur: "0.00",
+        seq: SEQ0 + seq,
+        priority: LAST_OF_DAY,
+        native: { ccy: s.p.ccy, qty: s.qtyText, price: String(s.p.price), gross: Dec.str(gross), fee: "0", rate: s.p.ccy === "EUR" ? "1" : String(s.p.rate), rateDate: s.p.rateDate || null },
+        src: "buy without selling",
+        planned: true,
+      };
+    });
+    const filed = Scenarios.evaluate(base, null);
+    if (!filed.ok || !filed.summary || !filed.summary.ok) return { ok: false, why: "The position as filed cannot be calculated. See the Tax tab." };
+    const data = clone(base);
+    data.events = data.events.concat(evs);
+    const ev2 = Scenarios.evaluate(data, { id: "REBALANCE", label: "Selling to get back on target", switches: { includePlanned: evs.map((e) => e.id) } });
+    if (!ev2.ok || !ev2.engine || !ev2.summary || !ev2.summary.ok) return { ok: false, why: "The sales could not be calculated." };
+    let gain = Dec.mk(0n, 2);
+    let sold = Dec.mk(0n, 2);
+    const sales = [];
+    for (let i = 0; i < evs.length; i++) {
+      const e = evs[i];
+      const r = ev2.engine.realizations.find((x) => x.id === e.id);
+      if (!r || r.status !== "OK" || r.taxGainEur === null || r.taxGainEur === undefined) return { ok: false, why: "A sale did not come out as a calculated sale." };
+      gain = Dec.add(gain, Dec.parse(r.taxGainEur));
+      sold = Dec.add(sold, Dec.parse(e.proceedsEur));
+      sales.push({ depot: e.depot, isin: e.isin, units: e.qty, all: plan[i].all, proceedsEur: e.proceedsEur, gainEur: Dec.str(Dec.parse(r.taxGainEur), 2) });
+    }
+    const a = yearRow(filed.summary.years[Y]);
+    const b = yearRow(ev2.summary.years[Y]);
+    // self-check: the year's realised result moves by exactly the sales' taxable gains
+    if (dSub(b.realizedNetEur, a.realizedNetEur) !== Dec.str(gain, 2)) return { ok: false, why: "The engine's year does not match the sales' gains. Nothing is shown rather than a wrong figure." };
+    return { ok: true, year: Y, taxEur: dSub(b.kestBeforeCreditEur, a.kestBeforeCreditEur), gainEur: Dec.str(gain, 2), soldEur: Dec.str(sold, 2), sales, indicative: !a.complete || a.provisional || !b.complete || b.provisional };
+  }
+
+  // ---------------------------------------------------------------- the drift over time (a picture: ordinary numbers)
+
+  /** The indexes of the last day of each month in a sorted list of ISO days (the last day of the list always included). */
+  function monthEnds(days) {
+    const out = [];
+    for (let i = 0; i < days.length; i++) if (i === days.length - 1 || String(days[i]).slice(0, 7) !== String(days[i + 1]).slice(0, 7)) out.push(i);
+    return out;
+  }
+
+  /**
+   * The shares month by month. args: { book, months: [{ month: "YYYY-MM", values: { <ISIN>: number (euro) } }] }; a value of a security left out
+   * of the mix is not counted; a security in no group is counted as "Not in a group". Returns { groups: [{ id, name, target }], rows: [{ month,
+   * total, shares: { <id>: percent }, gaps: { <id>: points }, none: percent }], hasNone }. A month with nothing in the mix has no row.
+   */
+  function drift(args) {
+    const book = args.book;
+    const member = isObj(book.member) ? book.member : {};
+    const ids = new Set(book.groups.map((g) => g.id));
+    const rows = [];
+    let hasNone = false;
+    for (const mo of args.months || []) {
+      const by = {};
+      for (const g of book.groups) by[g.id] = 0;
+      let none = 0;
+      for (const isin of Object.keys(mo.values || {})) {
+        const v = Number(mo.values[isin]);
+        if (!Number.isFinite(v) || v <= 0) continue;
+        const to = member[isin];
+        if (to === OUT) continue;
+        if (ids.has(to)) by[to] += v;
+        else none += v;
+      }
+      const total = Object.values(by).reduce((a, x) => a + x, 0) + none;
+      if (!(total > 0)) continue;
+      const shares = {}, gaps = {};
+      for (const g of book.groups) {
+        shares[g.id] = (by[g.id] / total) * 100;
+        gaps[g.id] = shares[g.id] - Number(g.target);
+      }
+      if (none > 0) hasNone = true;
+      rows.push({ month: mo.month, total, shares, gaps, none: (none / total) * 100 });
+    }
+    return { groups: book.groups.map((g) => ({ id: g.id, name: g.name, target: g.target })), rows, hasNone };
+  }
+
+  return { VERSION, BAND_POINTS: 1, MAX_MONTHS, readAmount, mix, level, splitCents, split, within, months, salesToTarget, sellInstead, monthEnds, drift };
+});
+
 /* ---- src/app/sell-view.js ---- */
 /*
  * SellView: the figures and words of the card "If you sold everything today" (architecture section 26.7), as plain data. When only some securities
@@ -21957,7 +22667,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   const VERSION = "dash-layout-0.1.0";
   const WIDTHS = [1, 2, 3];
   // the first layout: [block, columns]; on a wide screen this fills five rows of three columns
-  const DEFAULTS = [["invest", 3], ["value", 2], ["tax", 1], ["networth", 2], ["flow", 1], ["spendMonths", 2], ["spendCats", 1], ["poker", 3]];
+  const DEFAULTS = [["invest", 3], ["value", 2], ["tax", 1], ["networth", 2], ["flow", 1], ["spendMonths", 2], ["spendCats", 1], ["poker", 2], ["mix", 1]];
 
   const defaults = () => DEFAULTS.map(([id, w]) => ({ id, w, hidden: false }));
   const known = (id) => DEFAULTS.some((d) => d[0] === id);
@@ -22340,7 +23050,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  * since (architecture 47.3).
  *
  * The file carries each book as the text of that book's OWN backup (Investments, Spending, Poker, filed tax years, and since format 2 the
- * broker costs, architecture 48.4), so each book is
+ * broker costs, architecture 48.4; since format 3 the target mix, 55.3), so each book is
  * restored later by its own reader with its own checks. A hash over the whole content refuses a file that was cut short or edited.
  * Pure functions, no browser APIs, no clock (the page passes the time). Not on the tax side: it never reads or changes a figure.
  */
@@ -22350,13 +23060,13 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Hash) {
   "use strict";
 
-  const VERSION = "allbackup-0.2.0";
+  const VERSION = "allbackup-0.3.0";
   const KIND = "austria-tracker-all-backup";
-  const FORMAT = 2;
-  const BOOKS = ["invest", "spend", "poker", "filed", "costs"];
+  const FORMAT = 3;
+  const BOOKS = ["invest", "spend", "poker", "filed", "costs", "targets"];
   /** The books a file of an older format did not know: such a file reads with them left out (kept as they are). */
-  const SINCE = { costs: 2 };
-  const NAMES = { invest: "Investments", spend: "Spending", poker: "Poker", filed: "Filed tax years", costs: "Broker costs" };
+  const SINCE = { costs: 2, targets: 3 };
+  const NAMES = { invest: "Investments", spend: "Spending", poker: "Poker", filed: "Filed tax years", costs: "Broker costs", targets: "Target mix" };
   const DUE_DAYS = 7;
   const DAY_MS = 86400000;
 
@@ -38460,7 +39170,16 @@ const PerfUI = (function () {
     }
 
     // The other tabs (the sell estimate, fund income, running costs) work in the euros of each day, for tax and costs: they always get the nominal model.
-    return { render, dash, state: st, real, preload: readBook, book: () => (st.loaded ? st.book : null), model: () => (st.loaded && cv() ? nominalModel() : null), cashMonthly: (months) => (st.loaded && cv() ? cashUI.monthly(months) : null) };
+    return { render, dash, state: st, real, preload: readBook, book: () => (st.loaded ? st.book : null), model: () => (st.loaded && cv() ? nominalModel() : null), cashMonthly: (months) => (st.loaded && cv() ? cashUI.monthly(months) : null), cashNow };
+    /** The cash at each broker now in euro, for "Buy without selling" (architecture 55.5): [{ name, eur (or null) }]; none before the book is read. */
+    function cashNow() {
+      if (!host.costsReady || !host.costsReady() || (host.costsProblem && host.costsProblem())) return [];
+      try {
+        return cashUI.now().map((x) => ({ name: x.p.name, eur: x.r.eur }));
+      } catch (e) {
+        return [];
+      }
+    }
   }
 
   return { create };
@@ -38871,6 +39590,379 @@ const YearEndUI = (function () {
     }
 
     return { render, banner, result, state: st };
+  }
+
+  return { create };
+})();
+
+/* ---- src/app/ui-rebalance.js ---- */
+/*
+ * "Buy without selling" on the What-if tab and its Dashboard block "Target mix" (browser only; architecture 55.5, 55.6).
+ *
+ * His own groups with a target each (the target-mix book), the shares today against them, what to buy with new money so the mix comes back
+ * without a sale (whole units in the ticked accounts), how many months a monthly saving needs, the tax that selling instead would cost today
+ * (read from the engine, nothing saved) and the drift month by month. Every figure comes from Rebalance (src/app/rebalance.js); this file only
+ * draws and collects what is typed. Text goes in with textContent.
+ *
+ * host: { mode(), base(), liq() (Liquidate's result for everything, or null while it is worked out), book(), ready(), problem(), save(book) → { ok, durable, text },
+ *         secName(isin), secShort(isin), depotLabel(depot), cashNow() → [{ name, eur }], perfModel(), tickerIsin() → Map, today(), refresh(), open() }
+ */
+const RebalanceUI = (function () {
+  "use strict";
+
+  const { el, listItem } = Dom;
+  const M = Model;
+  const C = Charts;
+  const RB = Rebalance;
+  const TG = Targets;
+  const fm = (t) => M.fmtMoney(t);
+  const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
+  const pct1 = (t) => Number(t).toFixed(1) + " %";
+  const pts = (t) => {
+    const x = Math.round(Number(t) * 10) / 10; // the sign of the figure as shown: −0.04 is "0.0 points"
+    return (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(1) + (Math.abs(x) === 1 ? " point" : " points");
+  };
+  const STATUS = { under: "below target", over: "above target", on: "on target" };
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const monthName = (m) => MONTHS[+m.slice(5, 7) - 1] + " " + m.slice(0, 4);
+  const hue = (i) => "var(--c-sec-" + ((i % 16) + 1) + ")";
+
+  function create(host) {
+    const st = { amount: "", accounts: null, run: null, monthly: "", runMonths: null, msg: null, removing: "", setup: null, newName: "", newTarget: "", rename: "", renameText: "", target: {}, sold: false };
+    const isDemo = () => host.mode() === "demo";
+    const book = () => host.book() || TG.empty();
+    let memo = { book: null, liq: null, m: null };
+    let tmemo = { book: null, liq: null, base: null, r: null };
+    let dmemo = { book: null, model: null, r: null };
+
+    /** The mix of today (kept while the book and Liquidate's result are the same). */
+    function mixNow() {
+      const liq = host.liq();
+      if (!liq || liq.ok !== true) return null;
+      const b = book();
+      if (memo.book !== b || memo.liq !== liq) memo = { book: b, liq, m: RB.mix({ book: b, positions: liq.positions }) };
+      return memo.m;
+    }
+    /** The tax that selling back to target would cost (an engine run: kept while the book, the result and the data are the same). */
+    function taxNow(m) {
+      const liq = host.liq();
+      const base = host.base();
+      const b = book();
+      if (tmemo.book !== b || tmemo.liq !== liq || tmemo.base !== base) {
+        let r;
+        try {
+          r = RB.sellInstead({ base, liq, mix: m });
+        } catch (e) {
+          r = { ok: false, why: "The engine could not work it out (" + (e && e.message ? e.message : String(e)) + ")." };
+        }
+        tmemo = { book: b, liq, base, r };
+      }
+      return tmemo.r;
+    }
+
+    async function save(r, done) {
+      if (!r.ok) {
+        st.msg = { kind: "bad", text: r.error };
+        return host.refresh();
+      }
+      const x = await host.save(r.book);
+      st.msg = x.ok ? { kind: "ok", text: done + (x.durable || isDemo() ? "" : " (kept in this page only: this browser did not keep it)") } : { kind: "bad", text: "NOT SAVED: " + (x.text || "the browser refused") };
+      st.run = null;
+      st.runMonths = null;
+      host.refresh();
+    }
+
+    const kpi = (k, label, value, subline, cls) => el("div", { class: "kpi", "data-k": "rb-k:" + k }, el("span", { class: "label", text: label }), el("span", { class: "value " + (cls || ""), "data-k": "rb-v:" + k, text: value }), subline ? el("span", { class: "subline", text: subline }) : null);
+    const field = (label, id, input) => el("div", { class: "field" }, el("label", { for: id, text: label }), input);
+
+    /** The bar of one group: its share now and the mark of its target, on a scale of 0 to the larger of the two plus room. */
+    function gapBar(g, max) {
+      const share = Number(g.share), target = Number(g.target);
+      const w = (x) => Math.max(0, Math.min(100, (x / max) * 100)).toFixed(2) + "%";
+      return el("div", { class: "rb-bar", role: "img", "aria-label": g.name + ": " + pct1(g.share) + " now, target " + pct1(g.target), "data-k": "rb-bar:" + g.id },
+        el("span", { class: "rb-fill rb-" + g.status, style: "width:" + w(share) }),
+        el("span", { class: "rb-mark", style: "left:" + w(target), title: "target " + pct1(g.target) }));
+    }
+
+    function groupRows(m) {
+      const max = Math.max(...m.groups.map((g) => Math.max(Number(g.share), Number(g.target)))) * 1.1 || 100;
+      return el("ul", { class: "list rb-groups", "data-k": "rb-groups" }, m.groups.map((g, i) =>
+        el("li", { class: "rb-group", "data-k": "rb-g:" + g.id },
+          el("div", { class: "rb-top" },
+            el("span", { class: "rb-dot", style: "background:" + hue(i) }),
+            el("span", { class: "rb-name", text: g.name }),
+            el("span", { class: "rb-now num strong", "data-k": "rb-share:" + g.id, text: pct1(g.share) }),
+            el("span", { class: "rb-target sub", text: "target " + pct1(g.target) }),
+            el("span", { class: "rb-gap num rb-t-" + g.status, "data-k": "rb-gap:" + g.id, text: pts(g.gap) })),
+          gapBar(g, max),
+          el("div", { class: "e-meta", text: fm(g.valueEur) + " · " + STATUS[g.status] + (g.isins.length ? " · " + g.isins.map((x) => host.secShort(x)).join(", ") : " · nothing held yet") }))));
+    }
+
+    /** The accounts the money can sit in: every account that holds something of the mix, with its cash estimate. */
+    function accounts(m) {
+      const set = new Set();
+      for (const g of m.groups) for (const p of g.positions) set.add(p.depot);
+      const cash = new Map((host.cashNow ? host.cashNow() : []).map((c) => [c.name, c.eur]));
+      return Array.from(set).sort().map((d) => ({ depot: d, cash: cash.has(d) ? cash.get(d) : undefined }));
+    }
+
+    function moneyPart(m) {
+      const accs = accounts(m);
+      if (st.accounts === null) st.accounts = accs.map((a) => a.depot);
+      const ticked = new Set(st.accounts);
+      const box = (a) => el("label", { class: "pick-row", "data-k": "rb-acc:" + a.depot },
+        el("input", { type: "checkbox", "data-key": "rb-acc:" + a.depot, checked: ticked.has(a.depot), onchange: (e) => { st.accounts = e.target.checked ? st.accounts.concat([a.depot]) : st.accounts.filter((x) => x !== a.depot); st.run = null; host.refresh(); } }),
+        el("span", { text: host.depotLabel(a.depot) }),
+        a.cash === undefined ? null : el("span", { class: "sub", text: a.cash === null ? "cash unknown" : "cash about " + fm(a.cash.toFixed(2)) }));
+      const fillCash = () => {
+        const xs = accs.filter((a) => ticked.has(a.depot) && a.cash !== undefined);
+        if (!xs.length) st.msg = { kind: "bad", text: "None of the ticked accounts has a cash balance (Performance > Cash at the brokers)." };
+        else if (xs.some((a) => a.cash === null)) st.msg = { kind: "bad", text: "The cash of a ticked account is unknown right now (see Performance > Cash at the brokers)." };
+        else {
+          const sum = xs.reduce((a, x) => a + x.cash, 0);
+          if (!(sum > 0)) st.msg = { kind: "bad", text: "The ticked accounts hold no cash to invest." };
+          else {
+            st.amount = (Math.floor(sum * 100) / 100).toFixed(2);
+            st.msg = null;
+          }
+        }
+        st.run = null;
+        host.refresh();
+      };
+      const anyCash = accs.some((a) => a.cash !== undefined);
+      const out = [
+        el("h3", { class: "pk-h3", text: "I have money to invest" }),
+        el("div", { class: "fields" },
+          field("Amount in euro", "rb-amount", el("input", { id: "rb-amount", type: "text", inputmode: "decimal", "data-key": "rb-amount", value: st.amount, maxlength: 16, autocomplete: "off", placeholder: "for example 1500", oninput: (e) => { st.amount = e.target.value; } }))),
+        el("fieldset", { class: "rb-accs", "data-k": "rb-accs" }, el("legend", { class: "sub", text: "Where the money is (the buys go to these accounts)" }), accs.map(box)),
+        el("div", { class: "btn-row" },
+          el("button", { type: "button", class: "btn primary", "data-key": "rb-go", text: "Work it out", onclick: () => { st.run = { amount: st.amount, accounts: st.accounts.slice() }; st.msg = null; host.refresh(); } }),
+          anyCash ? el("button", { type: "button", class: "btn", "data-key": "rb-cash", text: "Use the cash of the ticked accounts", onclick: fillCash }) : null),
+      ];
+      if (st.run) {
+        const s = RB.split(m, st.run);
+        if (!s.ok) out.push(el("div", { class: "banner warn", "data-k": "rb-split-why" }, el("span", { text: s.why })));
+        else out.push(splitResult(m, s));
+      }
+      return el("div", { class: "rb-money", "data-k": "rb-money" }, out);
+    }
+
+    function splitResult(m, s) {
+      const rows = s.buys.map((b) => [
+        { text: b.name },
+        { text: host.secShort(b.isin), tip: host.secName(b.isin) },
+        host.depotLabel(b.depot),
+        M.fmtQty(b.units),
+        b.price + " " + b.ccy,
+        fm(b.costEur),
+      ]);
+      const after = s.after.map((a, i) => el("li", { class: "rb-after", "data-k": "rb-after:" + a.id },
+        el("span", { class: "rb-dot", style: "background:" + hue(i) }),
+        el("span", { text: a.name + " " + pct1(a.share) }),
+        el("span", { class: "num rb-t-" + a.status, text: pts(a.gap) })));
+      const parts = [
+        el("div", { class: "kpis", "data-k": "rb-split-kpis" },
+          kpi("spent", "To buy now", fm(s.spentEur), plural(s.buys.length, "purchase") + " in whole units"),
+          kpi("left", "Left over", fm(s.leftEur), "too little for one more unit")),
+      ];
+      if (rows.length) parts.push(C.tableOf(["Group", "Security", "Account", "Units", "Price", "Cost"], rows, "What to buy"));
+      else parts.push(el("p", { class: "note", "data-k": "rb-nobuy", text: "The amount is too small for one whole unit of what is below target." }));
+      for (const n of s.notPlaced) parts.push(el("div", { class: "banner info", "data-k": "rb-np:" + n.id }, el("strong", { text: n.name + ": " + fm(n.eur) + " not placed" }), el("span", { text: "You hold nothing of this group in the ticked accounts. Buy one of its securities elsewhere, or tick another account." })));
+      parts.push(el("h3", { class: "pk-h3", text: "Your mix after these buys" }), el("ul", { class: "list rb-afters", "data-k": "rb-afters" }, after));
+      return el("div", { class: "rb-split", "data-k": "rb-split" }, parts);
+    }
+
+    function monthsPart(m) {
+      const out = [
+        el("h3", { class: "pk-h3", text: "Months to get back" }),
+        el("div", { class: "fields" }, field("Monthly saving in euro", "rb-monthly", el("input", { id: "rb-monthly", type: "text", inputmode: "decimal", "data-key": "rb-monthly", value: st.monthly, maxlength: 16, autocomplete: "off", placeholder: "for example 500", oninput: (e) => { st.monthly = e.target.value; } }))),
+        el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn", "data-key": "rb-months-go", text: "Work it out", onclick: () => { st.runMonths = st.monthly; host.refresh(); } })),
+      ];
+      if (st.runMonths !== null) {
+        const r = RB.months(m, st.runMonths);
+        if (!r.ok) out.push(el("div", { class: "banner warn", "data-k": "rb-months-why" }, el("span", { text: r.why })));
+        else {
+          const mo = (k) => (k === 0 ? "already now" : k === null ? "more than 10 years" : plural(k, "month"));
+          out.push(el("div", { class: "kpis", "data-k": "rb-months-kpis" },
+            kpi("within", "Every group within 1 point", mo(r.within), "with " + fm(r.monthlyEur) + " a month"),
+            kpi("exact", "Exactly on target", r.needEur === null ? "never" : mo(r.exact), r.needEur === null ? "a group with a target of 0 still holds something" : "needs " + fm(r.needEur) + " in all")));
+          out.push(el("p", { class: "note", text: "At today's prices: markets move, so take it as a rough guide. Every month's saving goes to the groups furthest below target." }));
+        }
+      }
+      return el("div", { class: "rb-months", "data-k": "rb-months" }, out);
+    }
+
+    /** The month ends of the Performance model (nominal), as { month, values: { isin: euro } }. */
+    function driftNow() {
+      const model = host.perfModel ? host.perfModel() : null;
+      const b = book();
+      if (!model || !Array.isArray(model.days) || !model.days.length) return null;
+      if (dmemo.book === b && dmemo.model === model) return dmemo.r;
+      const map = host.tickerIsin();
+      const ends = RB.monthEnds(model.days).slice(-60);
+      const months = ends.map((i) => {
+        const values = {};
+        for (const A of model.per) {
+          const isin = map.get(A.ticker);
+          const v = A.value[i];
+          if (!isin || !(v > 0)) continue;
+          values[isin] = (values[isin] || 0) + v;
+        }
+        return { month: String(model.days[i]).slice(0, 7), values };
+      });
+      dmemo = { book: b, model, r: RB.drift({ book: b, months }) };
+      return dmemo.r;
+    }
+
+    function driftPart() {
+      const d = driftNow();
+      if (!d || d.rows.length < 2) return el("p", { class: "note", "data-k": "rb-drift-none", text: "The drift over time needs the prices of Performance and two month ends or more." });
+      const series = d.groups.map((g, i) => ({ name: g.name, color: hue(i), values: d.rows.map((r) => r.gaps[g.id]), texts: d.rows.map((r) => pct1(r.shares[g.id]) + " (target " + pct1(g.target) + ")") }));
+      if (d.hasNone) series.push({ name: "Not in a group", color: "var(--c-pie-other)", values: d.rows.map((r) => r.none), texts: d.rows.map((r) => pct1(r.none)) });
+      const chart = C.timeLines({
+        days: d.rows.map((r) => r.month + "-01"),
+        series,
+        format: (x) => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(1) + " pts",
+        zero: true,
+        dateText: (day) => monthName(day.slice(0, 7)),
+        key: "rb-drift",
+        legendAll: true,
+        ariaLabel: "Each group's share against its target, month by month",
+      });
+      const cols = ["Month"].concat(d.groups.map((g) => g.name + " (" + pct1(g.target) + ")")).concat(d.hasNone ? ["Not in a group"] : []);
+      const rows = d.rows.slice().reverse().map((r) => [monthName(r.month)].concat(d.groups.map((g) => pct1(r.shares[g.id]))).concat(d.hasNone ? [pct1(r.none)] : []));
+      return el("div", { class: "rb-drift", "data-k": "rb-drift" },
+        el("h3", { class: "pk-h3", text: "Off target, month by month" }),
+        el("p", { class: "note", text: "Points above (+) or below (−) today's target; 0 is on target. From the month-end values of Performance." }),
+        chart,
+        el("details", { class: "pick", "data-k": "rb-drift-table" }, el("summary", { "data-key": "rb-drift-table", text: "The figures" }), C.tableOf(cols, rows, "Shares by month")));
+    }
+
+    // ---------------------------------------------------------------- set up
+
+    function setupPart(m) {
+      const b = book();
+      const sum = TG.sum(b);
+      const full = TG.complete(b);
+      const groupRow = (g, i) => {
+        const tId = "rb-t:" + g.id;
+        const tv = st.target[g.id] !== undefined ? st.target[g.id] : g.target;
+        const naming = st.rename === g.id;
+        return el("li", { class: "rb-setrow", "data-k": "rb-set:" + g.id },
+          el("span", { class: "rb-dot", style: "background:" + hue(i) }),
+          naming
+            ? el("input", { type: "text", class: "rb-rename", "aria-label": "New name of " + g.name, "data-key": "rb-rename:" + g.id, value: st.renameText, maxlength: 40, autocomplete: "off", oninput: (e) => { st.renameText = e.target.value; } })
+            : el("span", { class: "rb-name", text: g.name }),
+          el("label", { class: "rb-tlabel", for: tId }, el("span", { class: "sr-only", text: "Target of " + g.name }),
+            el("input", { id: tId, type: "text", inputmode: "decimal", class: "rb-tin", "data-key": tId, value: tv, maxlength: 7, autocomplete: "off", oninput: (e) => { st.target[g.id] = e.target.value; }, onchange: (e) => { delete st.target[g.id]; save(TG.setTarget(b, g.id, e.target.value), "Target of " + g.name + " saved."); } }),
+            el("span", { text: "%" })),
+          el("span", { class: "btn-row tight" },
+            naming
+              ? el("button", { type: "button", class: "btn small primary", "data-key": "rb-rename-ok:" + g.id, text: "Save name", onclick: () => { st.rename = ""; save(TG.renameGroup(b, g.id, st.renameText), "Name saved."); } })
+              : el("button", { type: "button", class: "btn small", "data-key": "rb-rename-go:" + g.id, text: "Rename", onclick: () => { st.rename = g.id; st.renameText = g.name; host.refresh(); } }),
+            el("button", { type: "button", class: "btn small", "data-key": "rb-up:" + g.id, "aria-label": "Move " + g.name + " up", text: "↑", disabled: i === 0, onclick: () => save(TG.moveGroup(b, g.id, -1), "Order saved.") }),
+            el("button", { type: "button", class: "btn small", "data-key": "rb-down:" + g.id, "aria-label": "Move " + g.name + " down", text: "↓", disabled: i === b.groups.length - 1, onclick: () => save(TG.moveGroup(b, g.id, 1), "Order saved.") }),
+            el("button", { type: "button", class: "btn small quiet", "data-key": "rb-del:" + g.id, text: st.removing === g.id ? "Press again to remove" : "Remove", onclick: () => { if (st.removing !== g.id) { st.removing = g.id; return host.refresh(); } st.removing = ""; save(TG.removeGroup(b, g.id), g.name + " removed; its securities are in no group now."); } })));
+      };
+      // the securities: every one held today, then (for the chart only) those sold since
+      const liq = host.liq();
+      const held = liq && liq.ok ? Array.from(new Set(liq.positions.map((p) => p.isin))).sort((x, y) => host.secShort(x).localeCompare(host.secShort(y))) : [];
+      const map = host.tickerIsin ? host.tickerIsin() : new Map();
+      const sold = Array.from(new Set(Array.from(map.values()))).filter((x) => !held.includes(x)).sort((x, y) => host.secShort(x).localeCompare(host.secShort(y)));
+      const secRow = (isin) => {
+        const cur = b.member[isin] === undefined ? "" : b.member[isin];
+        const pick = (to, text, cls) => el("button", { type: "button", class: "btn small" + (cls ? " " + cls : ""), "aria-pressed": String(cur === to), "data-key": "rb-m:" + isin + ":" + (to || "none"), text, onclick: () => (cur === to ? null : save(TG.setMember(b, isin, to), host.secShort(isin) + ": saved.")) });
+        return el("li", { class: "rb-sec", "data-k": "rb-sec:" + isin },
+          el("span", { class: "rb-secname", text: host.secShort(isin), title: host.secName(isin) }),
+          el("span", { class: "rb-picks", role: "group", "aria-label": "Group of " + host.secName(isin) }, b.groups.map((g) => pick(g.id, g.name)), pick(TG.OUT, "Left out", "quiet")),
+          cur === "" ? el("span", { class: "warn-text e-meta", text: "in no group yet" }) : null);
+      };
+      const body = [
+        el("p", { class: "note", text: "Make a group for each part of your mix (for example world shares, emerging markets, bonds) and give each a target. The targets must add up to 100 %. Then put each security into its group, or leave it out of the mix (a bond you hold to its end, for example)." }),
+        el("ul", { class: "list rb-setlist", "data-k": "rb-setlist" }, b.groups.map(groupRow)),
+        el("p", { class: "rb-sum " + (full ? "ok-text" : "warn-text"), "data-k": "rb-sum", text: "Targets add up to " + Number(sum).toFixed(2).replace(/\.00$/, "") + " %" + (full ? "" : b.groups.length ? ": they must add up to exactly 100 %" : "") }),
+        el("div", { class: "fields rb-add", "data-k": "rb-add" },
+          field("New group", "rb-new-name", el("input", { id: "rb-new-name", type: "text", "data-key": "rb-new-name", value: st.newName, maxlength: 40, autocomplete: "off", placeholder: "for example Bonds", oninput: (e) => { st.newName = e.target.value; } })),
+          field("Target %", "rb-new-target", el("input", { id: "rb-new-target", type: "text", inputmode: "decimal", "data-key": "rb-new-target", value: st.newTarget, maxlength: 7, autocomplete: "off", placeholder: "0", oninput: (e) => { st.newTarget = e.target.value; } }))),
+        el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn", "data-key": "rb-add-go", text: "Add the group", disabled: b.groups.length >= TG.MAX_GROUPS, onclick: () => { const r = TG.addGroup(b, st.newName, st.newTarget); if (r.ok) { st.newName = ""; st.newTarget = ""; } save(r, "Group added."); } })),
+      ];
+      if (b.groups.length) {
+        body.push(el("h3", { class: "pk-h3", text: "Your securities" }), el("ul", { class: "list rb-secs", "data-k": "rb-secs" }, held.map(secRow)));
+        if (sold.length)
+          body.push(Dom.fold({ class: "pick", "data-k": "rb-sold" }, st.sold, (want) => { st.sold = want; host.refresh(); }, "Securities you sold (" + sold.length + "), for the chart over time only", st.sold ? el("ul", { class: "list rb-secs" }, sold.map(secRow)) : null));
+      }
+      const open = st.setup !== null ? st.setup : !(m && m.ok);
+      return Dom.fold({ class: "pick rb-setup", "data-k": "rb-setup" }, open, (want) => { st.setup = want; host.refresh(); }, "Set up your groups", open ? body : null);
+    }
+
+    function notes(m, t) {
+      const list = [
+        listItem("info", "Today's prices and ECB rates, the same as “If you sold everything today” on the Holdings tab. Whole units, rounded down; broker fees are not included."),
+        listItem("info", "A group within 1 percentage point of its target counts as on target."),
+      ];
+      if (t && t.ok && t.sales.length) list.push(listItem("info", "Selling instead: the holdings with the least taxable gain per euro first, whole units, worked out by the tax engine on your data as filed; the figure is the change of this year's KESt (special rate, before the foreign-tax credit), as on “Plan a sale”. Nothing is sold or saved."));
+      if (t && t.indicative) list.push(listItem("warn", "This year is not complete in your data, so the tax figure is a first estimate."));
+      if (m.unreachable.length) list.push(listItem("warn", "A group with a target of 0 still holds something: buying alone can bring it close, never to 0."));
+      return el("ul", { class: "list", "data-k": "rb-notes" }, list);
+    }
+
+    // ---------------------------------------------------------------- the card
+
+    function body() {
+      const out = [];
+      if (!host.ready()) return [el("p", { class: "note", text: "Reading your groups …" })];
+      if (host.problem()) out.push(el("div", { class: "banner warn", "data-k": "rb-problem" }, el("strong", { text: "Your groups could not be read" }), el("span", { text: host.problem() })));
+      if (st.msg) out.push(el("p", { class: st.msg.kind === "ok" ? "note ok-text" : "note warn-text", "data-k": "rb-msg", role: "status", text: st.msg.text }));
+      const liq = host.liq();
+      if (!liq) {
+        out.push(el("p", { class: "note", text: "Waiting for the prices of “If you sold everything today” (Holdings tab) …" }));
+        return out;
+      }
+      if (liq.ok !== true) {
+        out.push(el("div", { class: "banner warn", "data-k": "rb-liq" }, el("strong", { text: "Today's values cannot be worked out" }), el("span", { text: liq.errors && liq.errors[0] ? liq.errors[0].text : "See the Holdings tab." })));
+        return out;
+      }
+      const m = mixNow();
+      if (m && m.ok) {
+        const t = taxNow(m);
+        const worst = m.worst;
+        out.push(el("div", { class: "kpis", "data-k": "rb-kpis" },
+          kpi("worst", "Off target the most", worst.status === "on" ? "On target" : pts(worst.gap), worst.name + " · " + STATUS[worst.status], worst.status === "on" ? "pos" : "rb-t-" + worst.status),
+          kpi("need", "New money to be exactly on target", m.needEur === null ? "–" : fm(m.needEur), m.needEur === null ? "a group with a target of 0 still holds something" : "bought, no sale, no tax"),
+          kpi("tax", "Selling instead would cost", t && t.ok ? fm(t.taxEur) : "–", t && t.ok ? (t.sales.length ? "tax in " + t.year + " on " + fm(t.gainEur) + " of gains" : "nothing is above target") : t ? t.why : "")));
+        out.push(groupRows(m), moneyPart(m), monthsPart(m), driftPart(), notes(m, t));
+      } else if (m) {
+        out.push(el("div", { class: "banner " + (m.code === "NO_GROUPS" ? "info" : "warn"), "data-k": "rb-why" }, el("strong", { text: m.code === "NO_GROUPS" ? "No groups yet" : "Not ready yet" }), el("span", { text: m.why })));
+        if (m.code === "UNGROUPED") out.push(el("ul", { class: "list", "data-k": "rb-ungrouped" }, m.list.map((x) => listItem("warn", host.secName(x)))));
+      }
+      out.push(setupPart(m));
+      return out;
+    }
+
+    function render(root) {
+      root.appendChild(el("section", { class: "card rb-card", "data-k": "rb-card", id: "rb-card" },
+        el("div", { class: "card-head" }, el("h2", { text: "Buy without selling" }), el("span", { class: "sub", text: "new money goes where your mix is short: no sale, no tax" })),
+        body()));
+    }
+
+    /** The Dashboard block: the most-off group, a bar per group, the money needed; or one line of what is missing. */
+    function dash() {
+      if (!host.ready()) return "Reading your groups …";
+      const liq = host.liq();
+      if (!liq) return "Waiting for today's prices (Holdings tab).";
+      if (liq.ok !== true) return "Today's values cannot be worked out: see the Holdings tab.";
+      const m = mixNow();
+      if (!m || !m.ok) return m && m.code === "NO_GROUPS" ? "No target mix yet: set up your groups on Investments > What-if, “Buy without selling”." : (m ? m.why : "") + " (Investments > What-if, “Buy without selling”)";
+      const w = m.worst;
+      return [
+        el("div", { class: "kpis", "data-k": "rb-dash-kpis" },
+          kpi("dash-worst", "Off target the most", w.status === "on" ? "On target" : pts(w.gap), w.name, w.status === "on" ? "pos" : "rb-t-" + w.status),
+          kpi("dash-need", "To be exactly on target", m.needEur === null ? "–" : fm(m.needEur), "new money, no sale")),
+        groupRows(m),
+      ];
+    }
+
+    return { render, dash, state: st };
   }
 
   return { create };
@@ -44462,6 +45554,42 @@ const DashUI = (function () {
     render();
   }
 
+  // The target mix of "Buy without selling" (architecture 55.3): a book of its own (key "targets"); the tax never reads it. The demo keeps made-up
+  // groups in memory.
+  const targetsPersist = Persist.create({ env: window, navigator: window.navigator, key: "targets" });
+  const targets = { book: Targets.empty(), loaded: false, problem: null, lastSave: null, demoBook: null };
+  async function targetsSave(book) {
+    if (ui.mode === "demo") {
+      targets.demoBook = book;
+      return { ok: true, durable: false };
+    }
+    let r = null;
+    try {
+      r = await targetsPersist.save(book);
+    } catch (e) {
+      r = { ok: false, problems: [e && e.message ? e.message : String(e)] };
+    }
+    targets.lastSave = r;
+    if (r.ok) {
+      targets.book = book;
+      targets.problem = null;
+    }
+    return { ok: !!r.ok, durable: !!r.durable, text: r.ok ? "" : (r.problems || []).join("; ").slice(0, 300) || "the browser refused" };
+  }
+  async function loadTargets() {
+    let r = null;
+    try {
+      r = await targetsPersist.load();
+    } catch (e) {
+      r = { payload: null, problems: [e && e.message ? e.message : String(e)] };
+    }
+    const n = Targets.normalize(r && r.payload);
+    if (n.ok) targets.book = n.book;
+    else targets.problem = n.error;
+    targets.loaded = true;
+    render();
+  }
+
   // Which cards of the Holdings tab are open (architecture 37). What the owner chose is kept in the browser (a way of looking, not part of the document); a browser that
   // does not let the page keep things (blocked storage) still lets it open and shut cards for as long as the page is open.
   let foldStorage = null;
@@ -45514,6 +46642,7 @@ const DashUI = (function () {
   function renderWhatIf(root) {
     add(root, demoBanner());
     yearUI.render(root); // the year-end tax check (architecture 49.7, 50.6), on the position as filed
+    rebalUI.render(root); // "Buy without selling" (architecture 55.5)
     if (ui.mode === "mine") add(root, planUI.render());
     root.appendChild(el("p", { class: "note", text: "Tick what you want to compare. Each reading or plan is applied to a copy of the same history; the filed position is always the reference." }));
     const cards = switchCards();
@@ -45942,6 +47071,7 @@ const DashUI = (function () {
       spendMonths: { title: "Spending by month", from: "Spending", build: () => spendUI.dash("months"), open: () => { spendUI.goTab("overview"); goArea("spend"); } },
       spendCats: { title: "Where the money goes", from: "Spending", build: () => spendUI.dash("categories"), open: () => { spendUI.goTab("overview"); goArea("spend"); } },
       poker: { title: "Poker running total", from: "Poker", build: () => pokerUI.dash(), open: () => { pokerUI.goTab("overview"); goArea("poker"); } },
+      mix: { title: "Target mix", from: "What-if", build: () => rebalUI.dash(), open: () => goTab("whatif") },
     },
   });
 
@@ -46066,7 +47196,7 @@ const DashUI = (function () {
 
   const ALLB_KEY = "att-allbackup-v1";
   const allb = { msg: null, preview: null, busy: false, memo: new Map() };
-  const allReady = () => ui.loaded && spend.loaded && poker.loaded && filed.loaded && costs.loaded;
+  const allReady = () => ui.loaded && spend.loaded && poker.loaded && filed.loaded && costs.loaded && targets.loaded;
   function readAllRec() {
     try {
       return AllBackup.readRecord(JSON.parse(localStorage.getItem(ALLB_KEY) || "null"));
@@ -46096,8 +47226,13 @@ const DashUI = (function () {
     }
     return allb.memo.get(b);
   }
-  const allFps = () => ({ invest: fpOf(doc), spend: bookFp(spend.book), poker: bookFp(poker.book), filed: bookFp(filed.book), costs: bookFp(costs.book) });
-  const allHasData = () => hasData() || SpendBook.count(spend.book) > 0 || SpendBalances.count((spend.book && spend.book.balances) || SpendBalances.empty()) > 0 || PokerBook.count(poker.book).months > 0 || BrokerCosts.count(costs.book).places > 0 || Filed.count(filed.book) > 0;
+  const allFps = () => ({ invest: fpOf(doc), spend: bookFp(spend.book), poker: bookFp(poker.book), filed: bookFp(filed.book), costs: bookFp(costs.book), targets: targetsFp() });
+  /** An empty target mix has no fingerprint, so a backup made before the target mix existed (55.3) does not look out of date because of it. */
+  const targetsFp = () => {
+    const c = Targets.count(targets.book);
+    return c.groups || c.members ? bookFp(targets.book) : "";
+  };
+  const allHasData = () => hasData() || SpendBook.count(spend.book) > 0 || SpendBalances.count((spend.book && spend.book.balances) || SpendBalances.empty()) > 0 || PokerBook.count(poker.book).months > 0 || BrokerCosts.count(costs.book).places > 0 || Targets.count(targets.book).groups > 0 || Filed.count(filed.book) > 0;
   const allStatus = () => AllBackup.status({ now: new Date().toISOString(), rec: readAllRec(), fps: allFps(), hasData: allHasData() });
 
   async function makeAll() {
@@ -46115,6 +47250,7 @@ const DashUI = (function () {
       poker: poker.problem ? null : PokerBook.toBackup(poker.book, now),
       filed: filed.problem ? null : Filed.toBackup(filed.book, now),
       costs: costs.problem ? null : BrokerCosts.toBackup(costs.book, now),
+      targets: targets.problem ? null : Targets.toBackup(targets.book, now),
     }, now);
     if (!made.ok) {
       allb.busy = false;
@@ -46148,6 +47284,7 @@ const DashUI = (function () {
     }
     if (b === "spend") return plural(Object.keys(x.book.wallets).length, "wallet") + " · " + plural(SpendBook.count(x.book), "row") + (x.book.balances && SpendBalances.count(x.book.balances) ? " · " + plural(SpendBalances.count(x.book.balances), "month") + " of bank balances" : "");
     if (b === "poker") return plural(PokerBook.count(x.book).months, "month");
+    if (b === "targets") return plural(Targets.count(x.book).groups, "group") + " of the target mix";
     if (b === "costs") {
       const c = BrokerCosts.count(x.book);
       return plural(c.places, "account") + " · " + plural(c.rules, "rule") + " · " + plural(c.payments, "payment");
@@ -46171,7 +47308,7 @@ const DashUI = (function () {
       return render();
     }
     const read = {};
-    const readers = { invest: (t) => Store.parseBackup(t), spend: SpendBook.fromBackup, poker: PokerBook.fromBackup, filed: Filed.fromBackup, costs: BrokerCosts.fromBackup };
+    const readers = { invest: (t) => Store.parseBackup(t), spend: SpendBook.fromBackup, poker: PokerBook.fromBackup, filed: Filed.fromBackup, costs: BrokerCosts.fromBackup, targets: Targets.fromBackup };
     for (const b of AllBackup.BOOKS) {
       if (r.parts[b] === undefined) continue;
       const x = readers[b](r.parts[b]);
@@ -46206,6 +47343,10 @@ const DashUI = (function () {
       const x = await costsSave(pv.read.costs.book);
       if (!x.ok) bad.push("Broker costs (" + x.text + ")");
     }
+    if (pv.read.targets) {
+      const x = await targetsSave(pv.read.targets.book);
+      if (!x.ok) bad.push("Target mix (" + x.text + ")");
+    }
     if (pv.read.invest) {
       await restoreDoc(pv.read.invest.doc, { savedAt: pv.read.invest.savedAt, name: pv.name });
       if (!(ui.lastSave && ui.lastSave.ok)) bad.push("Investments");
@@ -46237,7 +47378,7 @@ const DashUI = (function () {
     const s = allReady() ? allStatus() : null;
     const pv = allb.preview;
     const kids = [
-      el("p", { class: "note", text: "One file with every book: Investments, Spending, Poker, the filed tax years and the broker costs. Your data lives in this browser only, so this file is the safe copy. Keep it somewhere private, never on GitHub. The backups of single books further down still work." }),
+      el("p", { class: "note", text: "One file with every book: Investments, Spending, Poker, the filed tax years, the broker costs and your target mix. Your data lives in this browser only, so this file is the safe copy. Keep it somewhere private, never on GitHub. The backups of single books further down still work." }),
       s && s.text ? el("p", { class: "note", "data-k": "allb-last", text: s.kind === "never" ? "No full backup made in this browser yet." : s.text }) : null,
       el("div", { class: "btn-row" }, btn("Back up everything", () => makeAll(), "primary", "allb-make")),
       el("div", { class: "field wide" }, el("label", { for: "allb-file", text: "Restore everything from a file" }), el("input", { id: "allb-file", type: "file", accept: ".json,application/json", "data-key": "allb-file", onchange: (e) => pickAll(e.target.files && e.target.files[0]) })),
@@ -46623,6 +47764,43 @@ const DashUI = (function () {
     refresh: () => render(),
   });
 
+  // "Buy without selling" under the year-end tax check, and its Dashboard block (architecture 55.5, 55.6). Reads Liquidate's result; the tax figure reads
+  // the engine (nothing saved); the groups are the target-mix book.
+  const liqAll = () => {
+    const r = sellUI.result();
+    return r && !r.error && r.all && r.all.res ? r.all.res : null;
+  };
+  const rebalUI = RebalanceUI.create({
+    mode: () => ui.mode,
+    base: () => base,
+    liq: liqAll,
+    book: () => {
+      if (ui.mode !== "demo") return targets.book;
+      if (!targets.demoBook) {
+        const l = liqAll();
+        if (!l || l.ok !== true) return null;
+        targets.demoBook = Targets.demo(Array.from(new Set(l.positions.map((p) => p.isin))).sort());
+      }
+      return targets.demoBook;
+    },
+    ready: () => ui.mode === "demo" || targets.loaded,
+    problem: () => (ui.mode === "demo" ? null : targets.problem),
+    save: targetsSave,
+    secName,
+    secShort,
+    depotLabel,
+    cashNow: () => (ui.mode !== "demo" && perfUI && perfUI.cashNow ? perfUI.cashNow() : []),
+    perfModel: () => (ui.mode !== "demo" && perfUI ? perfUI.model() : null),
+    tickerIsin: () => {
+      const out = new Map();
+      const ts = conv && conv.tables && Array.isArray(conv.tables.tickers) ? conv.tables.tickers : [];
+      for (const t of ts) if (t.isin && t.isinStatus === "OK") out.set(t.ticker, t.isin);
+      return out;
+    },
+    today: todayIso,
+    refresh: () => render(),
+  });
+
   // "Your holdings in pictures" under that card (architecture section 27.6): drawn from the result of the card above. Read-only.
   const holdUI = HoldCharts.create({ result: () => sellUI.result(), secName, secLabel: secShort, pick: pickNow, toggle: togglePick, clear: clearPick, sellAbove: () => !!R && cur() === R.filed, foldCard, refresh: () => render() });
 
@@ -46689,6 +47867,7 @@ const DashUI = (function () {
     loadPoker();
     loadFiled();
     loadCosts();
+    loadTargets();
   }
 
   init();
