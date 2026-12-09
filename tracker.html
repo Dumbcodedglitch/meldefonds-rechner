@@ -236,6 +236,18 @@ main { display: grid; gap: 16px; padding-top: 16px; }
 .fold-card .card-head .sub { margin-left: 22px; }
 .fc-glance { flex: 1 1 100%; margin: -8px 0 0 22px; color: var(--fg); font-size: 13.5px; font-variant-numeric: tabular-nums; }
 @media (max-width: 639px) { .fold-card.has-glance .card-head .sub { display: none; } } /* on a phone a shut card is its title and its figures; the day comes back when it opens */
+/* cards that move (57.3): a grip in the head; the card follows the pointer, a bar shows where it lands */
+.mv-grip { flex: 0 0 auto; position: relative; z-index: 3; width: 40px; height: 34px; margin: -6px 4px -6px -8px; display: inline-grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: grab; touch-action: none; }
+.mv-grip:hover, .mv-grip:focus-visible { color: var(--fg); background: var(--surface-2); }
+.mv-grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mv-card { position: relative; }
+.mv-card > .card-head > h2 { margin-right: auto; }
+.mv-card.mv-dragged { z-index: 20; box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.7); border-color: var(--accent); opacity: 0.96; pointer-events: none; }
+.mv-card.mv-drop-before::before, .mv-card.mv-drop-after::after { content: ""; position: absolute; left: 0; right: 0; height: 4px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 12px var(--accent-glow); z-index: 15; }
+.mv-card.mv-drop-before::before { top: -10px; }
+.mv-card.mv-drop-after::after { bottom: -10px; }
+body.mv-dragging, body.mv-dragging * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
+.mv-card.is-shut > :not(.card-head) { display: none; }
 .fold-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .fold-bar .fold-count { color: var(--muted); font-size: 13px; margin-right: auto; }
 @media (prefers-reduced-motion: reduce) { .fold-btn::before { transition: none; } }
@@ -382,6 +394,13 @@ details .body { padding-top: 8px; display: grid; gap: 10px; }
 .chart-wrap { position: relative; width: 100%; min-height: 40px; }
 .chart svg { display: block; overflow: visible; max-width: 100%; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); }
+/* the latest values above the plot (charts.js opts.endAbove): the plot keeps the whole width */
+.end-row { list-style: none; margin: 8px 0 2px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; }
+.end-row li { display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; }
+.end-row .end-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; align-self: center; }
+.end-row .end-name { color: var(--muted); font-size: 12.5px; }
+.end-row .end-val { color: var(--fg); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) { .end-row .end-val { font-size: 16px; } }
 .legend li { display: inline-flex; align-items: center; gap: 7px; }
 .legend.toggles { gap: 6px 8px; }
 .legend .lg { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 4px 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; color: var(--fg); font-size: 12.5px; font-weight: 500; cursor: pointer; transition: border-color 0.15s, opacity 0.15s; }
@@ -606,7 +625,10 @@ button.pick-btn .pb-name { min-width: 0; overflow-wrap: anywhere; }
 /* the choice of a view (54.3): "Everything" and two folds of tick boxes */
 .pick-bar { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); align-items: start; }
 @media (min-width: 640px) { .pick-bar { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); } }
-.pick-bar details.pick { margin-top: 0; min-width: 0; }
+.pick-bar details.pick { margin-top: 0; min-width: 0; border-top: 0; padding-top: 0; }
+.pick-bar { align-items: stretch; }
+.pick-bar .btn.everything { align-self: start; }
+.pick-bar details.pick:not([open]) > summary { height: 40px; box-sizing: border-box; }
 .pick-bar details.pick > summary { color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; min-height: 40px; font-size: 14px; overflow-wrap: anywhere; }
 .pick-bar .pick-title { margin-right: 8px; }
 .pick-bar .pick-now { color: var(--accent); font-weight: 500; }
@@ -1105,15 +1127,49 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 .fam-bar .btn { width: auto; }
 .fam-tick { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
 .fam-tick input { width: 20px; height: 20px; }
-.yr.fam-paper h1 { margin-bottom: 2px; }
-.yr.fam-paper .meta { margin-top: 0; color: #444; }
-.yr.fam-paper .fam-p { margin: 4px 0; }
-.yr.fam-paper .fam-list { list-style: none; margin: 6px 0 0; padding: 0; }
-.yr.fam-paper .fam-list li { padding: 7px 0 8px; border-bottom: 1px solid #ddd; break-inside: avoid; }
-.yr.fam-paper .fam-list li:last-child { border-bottom: 0; }
-.yr.fam-paper .fam-sub { color: #555; }
-.yr.fam-paper .fam-amount { font-weight: 700; margin-top: 2px; }
-.yr.fam-paper .fam-note { margin-top: 2px; white-space: pre-wrap; }
+/* the paper for the family (57.3): a cover, "Start here" with numbered steps, numbered sections, one card for each person and place with its mark */
+.yr.fam-paper { --fam-ink: #1d3a5f; --fam-soft: #eef3f9; --fam-line: #cfd9e6; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.yr.fam-paper .fam-cover { padding: 4px 0 18px; border-bottom: 3px solid var(--fam-ink); margin-bottom: 18px; }
+.yr.fam-paper .fam-eyebrow { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #5a6b80; font-weight: 700; }
+.yr.fam-paper h1 { margin: 4px 0 2px; font-size: 34px; line-height: 1.1; color: var(--fam-ink); }
+.yr.fam-paper .fam-subtitle { margin: 0; font-size: 16px; color: #333; }
+.yr.fam-paper .meta { margin: 6px 0 14px; color: #555; font-size: 12.5px; }
+.yr.fam-paper .fam-glance { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.yr.fam-paper .fam-glance li { flex: 1 1 110px; min-width: 0; background: var(--fam-soft); border: 1px solid var(--fam-line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 1px; }
+.yr.fam-paper .fam-gv { font-size: 22px; font-weight: 800; color: var(--fam-ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.yr.fam-paper .fam-gl { font-size: 12px; color: #4a5a6e; }
+.yr.fam-paper .fam-start { border: 2px solid var(--fam-ink); border-radius: 10px; padding: 12px 16px 14px; background: #fff; }
+.yr.fam-paper .fam-start h2 { margin: 0 0 6px; border: 0; padding: 0; font-size: 18px; color: var(--fam-ink); }
+.yr.fam-paper .fam-steps { margin: 0; padding: 0; list-style: none; counter-reset: fs; display: grid; gap: 8px; }
+.yr.fam-paper .fam-steps li { counter-increment: fs; position: relative; padding-left: 34px; line-height: 1.4; }
+.yr.fam-paper .fam-steps li::before { content: counter(fs); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--fam-ink); color: #fff; font-weight: 700; font-size: 13px; display: grid; place-items: center; }
+.yr.fam-paper .fam-contents { margin: 14px 0 0; font-size: 13px; color: #333; }
+.yr.fam-paper .fam-sec { margin-top: 18px; }
+.yr.fam-paper .fam-h { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 0 0 6px; border-bottom: 2px solid var(--fam-line); font-size: 18px; color: var(--fam-ink); break-after: avoid; }
+.yr.fam-paper .fam-num { flex: none; width: 26px; height: 26px; border-radius: 6px; background: var(--fam-ink); color: #fff; font-size: 14px; font-weight: 800; display: grid; place-items: center; }
+.yr.fam-paper .fam-g { margin: 12px 0 6px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5a6b80; break-after: avoid; }
+.yr.fam-paper .fam-p { margin: 4px 0; line-height: 1.45; }
+.yr.fam-paper .fam-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.yr.fam-paper .fam-card { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--fam-line); border-left: 4px solid var(--fam-ink); border-radius: 8px; background: #fff; break-inside: avoid; page-break-inside: avoid; }
+.yr.fam-paper .fam-card.k-bank { border-left-color: #2f7d5b; }
+.yr.fam-paper .fam-card.k-site { border-left-color: #8a5a1c; }
+.yr.fam-paper .fam-card.k-other { border-left-color: #6b6f78; }
+.yr.fam-paper .fam-card.k-person { border-left-color: #7a3e8e; }
+.yr.fam-paper .fam-card .badge { flex: none; }
+.yr.fam-paper .fam-card-main { min-width: 0; flex: 1 1 auto; display: grid; gap: 2px; }
+.yr.fam-paper .fam-item-top { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.yr.fam-paper .fam-name { font-size: 15px; overflow-wrap: anywhere; }
+.yr.fam-paper .fam-kind { font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: #4a5a6e; background: var(--fam-soft); border-radius: 999px; padding: 1px 8px; }
+.yr.fam-paper .fam-sub { color: #555; font-size: 12.5px; overflow-wrap: anywhere; }
+.yr.fam-paper .fam-amount { font-weight: 800; font-size: 16px; margin-top: 2px; color: #111; font-variant-numeric: tabular-nums; }
+.yr.fam-paper .fam-note { margin-top: 3px; white-space: pre-wrap; line-height: 1.4; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .yr.fam-paper h1 { font-size: 28px; } .yr.fam-paper .fam-glance li { flex: 1 1 42%; } }
+@media print {
+  @page { size: A4; margin: 16mm 14mm 18mm; @bottom-center { content: "Page " counter(page) " of " counter(pages); font: 9pt system-ui, sans-serif; color: #555; } }
+  .yr.fam-paper .fam-cover { break-after: page; page-break-after: always; }
+  .yr.fam-paper .fam-sec { break-inside: auto; }
+  .yr.fam-paper .fam-glance li, .yr.fam-paper .fam-start { break-inside: avoid; }
+}
 /* "Buy without selling" (architecture 55.5): below target amber, above target blue, on target green; red is never used (a loss only) */
 .rb-groups { display: grid; gap: 12px; }
 .list li.rb-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
@@ -18538,30 +18594,34 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     const blocks = [];
     const note = (k) => book.notes[k] || "";
     const amt = (v) => (show && v ? v : undefined);
-    const item = (key, main, sub, nt, v) => {
+    const item = (key, main, sub, nt, v, extra) => {
       const x = { key, main, sub: sub || "", note: nt || "" };
       const a = amt(v);
       if (a) x.amount = a;
+      if (extra) Object.assign(x, extra); // kind and badge: only for the look of the paper (57.3)
       return x;
     };
-
-    blocks.push({ key: "start", title: "First steps", paras: [
+    const STEPS = [
       "Take your time: nothing here needs to be sold or closed in a hurry.",
-      "Start with the people listed under “People to contact”. My tax adviser knows how my investments are taxed in Austria.",
-      "Everything kept in my tracker is listed under “Where the money is”. A backup file of the tracker opens all of it on any computer (see “Papers and backups”).",
-    ].concat(book.text.start ? [book.text.start] : []), items: [] });
+      "Call the people under \u201cPeople to contact\u201d first. My tax adviser knows how my investments are taxed in Austria.",
+      "Everything kept in my tracker is listed under \u201cWhere the money is\u201d. A backup file of the tracker opens all of it on any computer (see \u201cPapers and backups\u201d).",
+    ].concat(book.text.start ? [book.text.start] : []);
+
+    blocks.push({ key: "start", title: "First steps", paras: STEPS.slice(), steps: STEPS.slice(), items: [] });
 
     const money = [];
-    for (const b of input.brokers || []) money.push(item(b.key, b.name, "broker" + (b.accounts && b.accounts.length ? " · accounts: " + b.accounts.join(", ") : ""), note(b.key), b.value));
-    for (const b of input.banks || []) money.push(item(b.key, b.name, "bank account · " + b.cur + (b.closed ? " · closed " + b.closed : ""), note(b.key), b.value));
-    for (const s of input.sites || []) money.push(item(s.key, s.name, "poker site", note(s.key), s.value));
-    for (const x of book.extra) money.push(item("extra:" + x.id, x.what, "", x.where, null));
+    for (const b of input.brokers || []) money.push(item(b.key, b.name, "broker" + (b.accounts && b.accounts.length ? " · accounts: " + b.accounts.join(", ") : ""), note(b.key), b.value, { kind: "broker", badge: { kind: "broker", id: b.id || b.name } }));
+    for (const b of input.banks || []) money.push(item(b.key, b.name, "bank account · " + b.cur + (b.closed ? " · closed " + b.closed : ""), note(b.key), b.value, { kind: "bank", badge: { kind: "bank", id: String(b.key).replace(/^bank:/, "") } }));
+    for (const s of input.sites || []) money.push(item(s.key, s.name, "poker site", note(s.key), s.value, { kind: "site", badge: { kind: "account", id: "site:" + s.name } }));
+    for (const x of book.extra) money.push(item("extra:" + x.id, x.what, "", x.where, null, { kind: "other" }));
     const paras = money.length ? [] : ["Nothing is listed yet."];
     if (show && input.total) paras.push("Net worth: " + input.total.amount + " at the end of " + input.total.month + " (the parts counted on the Net worth tab).");
     if (show) paras.push("Each amount is that of the day shown with it; they change every day. Investments are shown before tax.");
-    blocks.push({ key: "money", title: "Where the money is", paras, items: money });
-
+    const GROUPS = [["broker", "Brokers and securities accounts"], ["bank", "Bank accounts"], ["site", "Poker sites"], ["other", "Other things"]];
+    const groups = GROUPS.map((g) => ({ key: g[0], title: g[1], items: money.filter((x) => x.kind === g[0]) })).filter((g) => g.items.length);
+    // the people come before the money: whom to call is what a family needs first
     blocks.push({ key: "people", title: "People to contact", paras: book.people.length ? [] : ["Nobody is listed yet."], items: book.people.map((p) => item("person:" + p.id, p.name || p.role, p.name ? p.role : "", p.reach, null)) });
+    blocks.push({ key: "money", title: "Where the money is", paras, items: money, groups });
 
     const papers = [];
     if (book.text.backups) papers.push("Backups of the tracker: " + book.text.backups);
@@ -18571,7 +18631,18 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 
     blocks.push({ key: "passwords", title: "Passwords", paras: [book.text.passwords ? "Where they are kept: " + book.text.passwords : "Where the passwords are kept is not written down yet.", "This page never holds a password itself."], items: [] });
     if (book.text.wishes) blocks.push({ key: "wishes", title: "Anything else", paras: [book.text.wishes], items: [] });
-    return { title: "For my family", made: input.today, blocks, amounts: show };
+    // the cover (57.3): what the paper holds at a glance and what is inside
+    const count = (kind) => money.filter((x) => x.kind === kind).length;
+    const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+    const glance = [
+      { key: "brokers", value: String(count("broker")), label: count("broker") === 1 ? "broker" : "brokers" },
+      { key: "banks", value: String(count("bank")), label: count("bank") === 1 ? "bank account" : "bank accounts" },
+      { key: "sites", value: String(count("site")), label: count("site") === 1 ? "poker site" : "poker sites" },
+      { key: "people", value: String(book.people.length), label: book.people.length === 1 ? "person to contact" : "people to contact" },
+    ];
+    if (show && input.total) glance.push({ key: "networth", value: input.total.amount, label: "net worth, end of " + input.total.month });
+    const cover = { title: "For my family", subtitle: "Where everything is, and whom to call", made: input.today, amounts: show, glance, contents: blocks.filter((b) => b.key !== "start").map((b) => b.title), summary: plural(count("broker"), "broker", "brokers") + " · " + plural(count("bank"), "bank account", "bank accounts") + " · " + plural(count("site"), "poker site", "poker sites") };
+    return { title: "For my family", made: input.today, blocks, amounts: show, cover };
   }
 
   function toBackup(book, savedAt) {
@@ -18801,6 +18872,135 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   }
 
   return { VERSION, KIND, FORMAT, MAX_URL, empty, normalize, cleanUrl, set, remove, move, urlOf, count, describe, match, candidates, toBackup, fromBackup, demo };
+});
+
+/* ---- src/app/labels.js ---- */
+/*
+ * Labels: the full name he gives to each broker and each securities account (architecture 57.3), instead of the short name that the
+ * PortfolioSlicer file carries ("ABC-15-USD"). A book of its own (key "labels"), with its own backup text inside "Back up everything".
+ *
+ *   { kind: KIND, format: FORMAT, brokers: { <broker as the file has it>: name }, accounts: { <account as the file has it>: name } }
+ *
+ * A name is a label and nothing more: the tax, the performance and every selection keep working with the ids of the file, so a name can never
+ * change a figure. This is NOT the "Name of the securities account" of the Data tab (doc.accounts[x].depot): that one decides which accounts
+ * are pooled for the average cost and stays as it is.
+ * Pure functions, no browser APIs. Every change returns a NEW book (or { ok: false, error }). show()/setActive() hold the book the page
+ * is using, so that a label can be asked for anywhere without passing the book around.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.Labels = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const VERSION = "labels-0.1.0";
+  const KIND = "austria-tracker-labels";
+  const FORMAT = 1;
+  const BOOK = "labels";
+  const BACKUP_KIND = "austria-tracker-backup";
+  const KINDS = ["broker", "account"];
+  const MAX_NAME = 80;
+  const MAX_ITEMS = 300;
+  const MAX_ID = 200;
+
+  const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+  const group = (kind) => (kind === "broker" ? "brokers" : "accounts");
+  const isId = (k) => typeof k === "string" && k.length > 0 && k.length <= MAX_ID && !/[\u0000-\u001F\u007F]/.test(k);
+  const tidy = (s) => String(s === undefined || s === null ? "" : s).replace(/\s+/g, " ").trim();
+  // no angle brackets: a name goes into pages and printed papers as text, and nothing needs them
+  const isName = (s) => typeof s === "string" && s.length > 0 && s.length <= MAX_NAME && !/[<>\u0000-\u001F\u007F]/.test(s);
+
+  function empty() {
+    return { kind: KIND, format: FORMAT, brokers: {}, accounts: {} };
+  }
+
+  function count(book) {
+    return book ? Object.keys(book.brokers).length + Object.keys(book.accounts).length : 0;
+  }
+
+  /** { ok, book } or { ok: false, error }. null/undefined is an empty book. */
+  function normalize(p) {
+    if (p === null || p === undefined) return { ok: true, book: empty() };
+    if (!isObj(p) || p.kind !== KIND) return { ok: false, error: "This is not the names book of this tracker." };
+    if (typeof p.format !== "number" || p.format > FORMAT) return { ok: false, error: "The names book was made by a newer version of the tracker. Open the newer version of the page." };
+    if (p.format < 1 || !isObj(p.brokers) || !isObj(p.accounts)) return { ok: false, error: "The names book is damaged." };
+    const out = empty();
+    for (const g of ["brokers", "accounts"]) {
+      const keys = Object.keys(p[g]);
+      if (keys.length > MAX_ITEMS) return { ok: false, error: "The names book holds more than " + MAX_ITEMS + " names." };
+      for (const k of keys.sort()) {
+        if (!isId(k) || !isName(p[g][k]) || p[g][k] !== tidy(p[g][k])) return { ok: false, error: "A name of the names book is damaged." };
+        out[g][k] = p[g][k];
+      }
+    }
+    return { ok: true, book: out };
+  }
+
+  /** The name typed for a broker or an account, or "" when there is none. */
+  function nameOf(book, kind, id) {
+    if (!book || KINDS.indexOf(kind) < 0) return "";
+    const v = book[group(kind)][id];
+    return typeof v === "string" ? v : "";
+  }
+
+  /** The name to show: the typed name, else the id of the file. */
+  function showIn(book, kind, id) {
+    return nameOf(book, kind, id) || String(id === undefined || id === null ? "" : id);
+  }
+
+  /** Sets (or, with an empty text, removes) a name. */
+  function set(book, kind, id, text) {
+    if (KINDS.indexOf(kind) < 0) return { ok: false, error: "A name belongs to a broker or an account." };
+    if (!isId(id)) return { ok: false, error: "This place has no lasting id." };
+    const t = tidy(text);
+    const out = JSON.parse(JSON.stringify(book));
+    const g = group(kind);
+    if (!t) {
+      delete out[g][id];
+      return { ok: true, book: out };
+    }
+    if (/[<>\u0000-\u001F\u007F]/.test(t)) return { ok: false, error: "A name cannot hold < or >." };
+    if (t.length > MAX_NAME) return { ok: false, error: "At most " + MAX_NAME + " characters." };
+    if (out[g][id] === undefined && Object.keys(out[g]).length >= MAX_ITEMS) return { ok: false, error: "At most " + MAX_ITEMS + " names." };
+    out[g][id] = t;
+    return { ok: true, book: out };
+  }
+
+  function toBackup(book, savedAt) {
+    return JSON.stringify({ kind: BACKUP_KIND, book: BOOK, format: FORMAT, savedAt: String(savedAt || ""), data: book }, null, 1);
+  }
+
+  /** { ok, book, savedAt } or { ok: false, error }. */
+  function fromBackup(text) {
+    if (typeof text !== "string" || !text.trim()) return { ok: false, error: "The file is empty." };
+    let p;
+    try {
+      p = JSON.parse(text.replace(/^﻿/, ""));
+    } catch (e) {
+      return { ok: false, error: "This is not a backup file of this tracker (it is not readable as JSON)." };
+    }
+    if (!isObj(p) || p.kind !== BACKUP_KIND || p.book !== BOOK) return { ok: false, error: "This is not a backup of the names." };
+    if (typeof p.format !== "number" || p.format > FORMAT) return { ok: false, error: "This backup was made by a newer version of the tracker. Open the newer version of the page." };
+    const n = normalize(p.data);
+    if (!n.ok) return n;
+    return { ok: true, book: n.book, savedAt: typeof p.savedAt === "string" ? p.savedAt : "" };
+  }
+
+  // the book the page is using now
+  let active = empty();
+  function setActive(book) {
+    active = book && isObj(book) && isObj(book.brokers) && isObj(book.accounts) ? book : empty();
+  }
+  function show(kind, id) {
+    return showIn(active, kind, id);
+  }
+  /** "Full name (id of the file)" for a list where the id must stay visible (a choice of account), else just the id. */
+  function withId(kind, id) {
+    const n = nameOf(active, kind, id);
+    return n && n !== id ? n + " (" + id + ")" : String(id === undefined || id === null ? "" : id);
+  }
+
+  return { VERSION, KIND, FORMAT, BOOK, KINDS, MAX_NAME, empty, count, normalize, nameOf, showIn, set, toBackup, fromBackup, setActive, show, withId };
 });
 
 /* ---- src/app/rebalance.js ---- */
@@ -21334,6 +21534,9 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       if (opts.legendAll) legendNode.classList.add("all");
       box.appendChild(legendNode);
     }
+    // opts.endAbove: the values at the right end of the lines stand in a row above the plot (not in pills at its right edge), so the plot keeps the whole width
+    const endRow = opts.endAbove ? h("ul", { class: "end-row", "aria-label": "Latest values" }, []) : null;
+    if (endRow) box.appendChild(endRow);
     box.appendChild(wrap);
     const tipper = makeTip(wrap);
     let current = n - 1;
@@ -21356,7 +21559,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       // the left margin is as wide as the longest tick label (a phone has no room to spare), the right one as wide as the pills
       const ml = Math.max(36, Math.ceil(Math.max.apply(null, sc.ticks.map((t) => tickText(t).length)) * 6.7) + 12);
       const pillSet = vis.filter((i) => !series[i].noPill); // a line with noPill (a benchmark) has no pill and does not count towards the four
-      const pills = !opts.thin && pillSet.length <= 4;
+      const pills = !opts.thin && !opts.endAbove && pillSet.length <= 4;
       const pillW = (i) => Math.round(endTexts[i].length * 6.8 + 22);
       const mr = pills && pillSet.length ? Math.min(100, Math.max(14, Math.max.apply(null, pillSet.map(pillW)) + 12)) : 14;
       const pw = Math.max(20, W - ml - mr), ph = H - mt - mb; // never narrower than 20: a box a few dozen pixels wide must not make a rectangle of negative width
@@ -21421,6 +21624,14 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       const order = vis.slice().sort((p, q) => rank(p) - rank(q));
       // the colour of a series on a day: a stacked one with a loss colour changes to it where its own value is below zero
       const colorAt = (i, k) => (series[i].downColor !== undefined && (series[i].stackOn !== undefined || series[i].signed) && series[i].values[k] < 0 ? series[i].downColor : series[i].color);
+      if (endRow) {
+        while (endRow.firstChild) endRow.removeChild(endRow.firstChild);
+        if (!opts.thin) for (const i of pillSet) {
+          const dot = h("span", { class: "end-dot" }, []);
+          dot.style.background = colorAt(i, n - 1);
+          endRow.appendChild(h("li", {}, [dot, h("span", { class: "end-name", text: series[i].name }), h("strong", { class: "end-val", text: endTexts[i] })]));
+        }
+      }
       // the pieces of a line, each with its colour: one piece for an ordinary line; a stacked line with a loss colour is cut where its own value
       // crosses zero, and with hideZero it is drawn only where its own value is not zero
       const piecesOf = (i) => {
@@ -23289,6 +23500,71 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   return { VERSION, WIDTHS, defaults, read, write, move, place, setWidth, setHidden, isDefault };
 });
 
+/* ---- src/app/card-order.js ---- */
+/*
+ * CardOrder: the order of the cards of one tab (What-if, Performance) when the owner has moved some (architecture 57.3). Pure functions, no
+ * browser APIs. The order is a look, kept in this browser only (ui-cardmove.js, "att-card-order-v1"); nothing here touches a figure.
+ *
+ * apply(shown, saved): the ids of the cards that are on the page now, in their default order (shown), arranged as the owner left them (saved,
+ * a list of ids). The cards he placed take, in his order, the places that those cards hold in the default list; a card he has never placed
+ * (a new one, or one that was not on the page then) stays where the default puts it. So the result is always a permutation of `shown`.
+ * move(ids, id, targetId, after): the list with `id` taken out and put right before (or, with after, right after) `targetId`.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.CardOrder = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const VERSION = "card-order-0.1.0";
+  const MAX_IDS = 60;
+  const MAX_ID = 80;
+
+  const isId = (x) => typeof x === "string" && x.length > 0 && x.length <= MAX_ID && !/[\u0000-\u001F\u007F]/.test(x);
+
+  /** A saved list made safe: strings only, no repeats, at most MAX_IDS. */
+  function clean(list) {
+    const out = [];
+    if (Array.isArray(list)) for (const x of list) if (isId(x) && out.indexOf(x) < 0 && out.length < MAX_IDS) out.push(x);
+    return out;
+  }
+
+  function apply(shown, saved) {
+    const base = Array.isArray(shown) ? shown.filter((x, i, a) => isId(x) && a.indexOf(x) === i) : [];
+    const mine = clean(saved).filter((x) => base.indexOf(x) >= 0);
+    if (mine.length < 2) return base.slice();
+    const slots = [];
+    base.forEach((x, i) => {
+      if (mine.indexOf(x) >= 0) slots.push(i);
+    });
+    const out = base.slice();
+    slots.forEach((slot, k) => {
+      out[slot] = mine[k];
+    });
+    return out;
+  }
+
+  function move(ids, id, targetId, after) {
+    const list = Array.isArray(ids) ? ids.slice() : [];
+    if (id === targetId || list.indexOf(id) < 0 || list.indexOf(targetId) < 0) return list;
+    list.splice(list.indexOf(id), 1);
+    const at = list.indexOf(targetId);
+    list.splice(after ? at + 1 : at, 0, id);
+    return list;
+  }
+
+  /** The whole stored text made safe: { v: 1, tabs: { <tab>: [ids] } }. */
+  function cleanStore(x) {
+    const tabs = {};
+    if (x && typeof x === "object" && x.v === 1 && x.tabs && typeof x.tabs === "object" && !Array.isArray(x.tabs)) {
+      for (const k of Object.keys(x.tabs).slice(0, 12)) if (/^[a-z][a-z0-9-]{0,20}$/.test(k)) Object.defineProperty(tabs, k, { value: clean(x.tabs[k]), enumerable: true, writable: true, configurable: true });
+    }
+    return { v: 1, tabs };
+  }
+
+  return { VERSION, clean, apply, move, cleanStore };
+});
+
 /* ---- src/app/fit.js ---- */
 /*
  * Fit: the parts of a card that can be wider than the card (a table, a heat map, the winners-and-losers quilt) adapt to the
@@ -23417,8 +23693,8 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  * By default a badge is a monogram (one or two letters of the name) on a colour of its own, picked from the sixteen colours of the page
  * by the name, so it stays the same every time. The owner can choose the letters, the colour, or a picture of his own (a bank's logo
  * he saved, for example): the page turns the picture into a 64 px PNG and keeps only that. Nothing is loaded from another site and the
- * program draws no logo of its own (33.3). Kept in this browser (localStorage "att-badges-v1"), not in the backup files: a badge is a
- * look, never a figure. Pure functions apart from read/write/node; text goes into the page only as text.
+ * program draws no logo of its own (33.3). Kept in this browser (localStorage "att-badges-v1") and, since architecture 57, also in "Back up everything"
+ * (format 5): a badge is a look, never a figure, but a picture of his own is work he does not want to lose. Pure functions apart from read/write/node; text goes into the page only as text.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -23545,6 +23821,32 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return { v: 1, items };
   }
 
+  const BACKUP_KIND = "austria-tracker-backup";
+  const BOOK = "badges";
+  const BACKUP_FORMAT = 1;
+  /** The number of badges the owner set. */
+  const count = (store) => Object.keys(cleanStore(store).items).length;
+  /** The text of the badges' own backup (inside "Back up everything", format 5). */
+  function toBackup(store, savedAt) {
+    return JSON.stringify({ kind: BACKUP_KIND, book: BOOK, format: BACKUP_FORMAT, savedAt: String(savedAt || ""), data: cleanStore(store) }, null, 1);
+  }
+  /** { ok, book, savedAt } or { ok: false, error }. A badge that is not valid is refused, not dropped: a damaged file restores nothing. */
+  function fromBackup(text) {
+    if (typeof text !== "string" || !text.trim()) return { ok: false, error: "The file is empty." };
+    let p;
+    try {
+      p = JSON.parse(text.replace(/^﻿/, ""));
+    } catch (e) {
+      return { ok: false, error: "This is not a backup file of this tracker (it is not readable as JSON)." };
+    }
+    if (!isObj(p) || p.kind !== BACKUP_KIND || p.book !== BOOK) return { ok: false, error: "This is not a backup of the badges." };
+    if (typeof p.format !== "number" || p.format > BACKUP_FORMAT) return { ok: false, error: "This backup was made by a newer version of the tracker. Open the newer version of the page." };
+    if (!isObj(p.data) || p.data.v !== 1 || !isObj(p.data.items)) return { ok: false, error: "The badges in the backup are damaged." };
+    const n = cleanStore(p.data);
+    if (Object.keys(p.data.items).some((k) => JSON.stringify(n.items[k]) !== JSON.stringify(p.data.items[k]))) return { ok: false, error: "A badge in the backup is damaged or too large." };
+    return { ok: true, book: n, savedAt: typeof p.savedAt === "string" ? p.savedAt : "" };
+  }
+
   function read(storage) {
     try {
       const st = storage || (typeof localStorage !== "undefined" ? localStorage : null);
@@ -23616,7 +23918,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     });
   }
 
-  return { VERSION, KEY, KINDS, COLORS, monogram, colorNo, inkOf, clean, cleanStore, look, withEntry, read, write, node, pictureFrom };
+  return { VERSION, KEY, KINDS, COLORS, monogram, colorNo, inkOf, clean, cleanStore, look, withEntry, read, write, node, pictureFrom, count, toBackup, fromBackup };
 });
 
 /* ---- src/app/allbackup.js ---- */
@@ -23625,7 +23927,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  * since (architecture 47.3).
  *
  * The file carries each book as the text of that book's OWN backup (Investments, Spending, Poker, filed tax years, and since format 2 the
- * broker costs, architecture 48.4; since format 3 the target mix, 55.3; since format 4 the family page and the statement links, 56.6), so each book is
+ * broker costs, architecture 48.4; since format 3 the target mix, 55.3; since format 4 the family page and the statement links, 56.6; since format 5 the names of brokers and accounts and the badges, 57.3), so each book is
  * restored later by its own reader with its own checks. A hash over the whole content refuses a file that was cut short or edited.
  * Pure functions, no browser APIs, no clock (the page passes the time). Not on the tax side: it never reads or changes a figure.
  */
@@ -23635,13 +23937,13 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Hash) {
   "use strict";
 
-  const VERSION = "allbackup-0.4.0";
+  const VERSION = "allbackup-0.5.0";
   const KIND = "austria-tracker-all-backup";
-  const FORMAT = 4;
-  const BOOKS = ["invest", "spend", "poker", "filed", "costs", "targets", "family", "statements"];
+  const FORMAT = 5;
+  const BOOKS = ["invest", "spend", "poker", "filed", "costs", "targets", "family", "statements", "labels", "badges"];
   /** The books a file of an older format did not know: such a file reads with them left out (kept as they are). */
-  const SINCE = { costs: 2, targets: 3, family: 4, statements: 4 };
-  const NAMES = { invest: "Investments", spend: "Spending", poker: "Poker", filed: "Filed tax years", costs: "Broker costs", targets: "Target mix", family: "For my family", statements: "Statement links" };
+  const SINCE = { costs: 2, targets: 3, family: 4, statements: 4, labels: 5, badges: 5 };
+  const NAMES = { invest: "Investments", spend: "Spending", poker: "Poker", filed: "Filed tax years", costs: "Broker costs", targets: "Target mix", family: "For my family", statements: "Statement links", labels: "Names of accounts", badges: "Logos and badges" };
   const DUE_DAYS = 7;
   const DAY_MS = 86400000;
 
@@ -33716,6 +34018,211 @@ const Dom = (function () {
   return { el, add, fold, $, chip, listItem, card, foldCard, patchChildren, paint, bind };
 })();
 
+/* ---- src/app/ui-cardmove.js ---- */
+/*
+ * CardMove: cards of one tab that fold and move (architecture 57.3). Used on What-if and Performance. Each card has a grip (a handle in its head):
+ * drag it with a mouse, a finger or a pen, or focus it and press the arrow keys. The order is kept in this browser only (localStorage
+ * "att-card-order-v1", pure rules in card-order.js); a shut card is its title (What-if keeps the folds in att-whatif-folds-v1).
+ * One column, full-width cards: the card is dragged up or down, a bar shows where it will land. Escape or a lost pointer puts it back.
+ * Every text goes in with textContent. Not on the tax side: nothing here reads or changes a figure.
+ */
+const CardMove = (function () {
+  "use strict";
+
+  const { el } = Dom;
+  const KEY = "att-card-order-v1";
+  const EDGE = 72; // px from the top or bottom of the window where a drag scrolls the page
+
+  function readStore() {
+    try {
+      return CardOrder.cleanStore(JSON.parse(localStorage.getItem(KEY) || "null"));
+    } catch (e) {
+      return CardOrder.cleanStore(null);
+    }
+  }
+  function writeStore(s) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(CardOrder.cleanStore(s)));
+    } catch (e) {
+      /* storage is blocked: the order then holds only until the page is closed */
+      memory = CardOrder.cleanStore(s);
+    }
+  }
+  let memory = null;
+  const store = () => {
+    const s = readStore();
+    return memory && !Object.keys(s.tabs).length ? memory : s;
+  };
+  const savedOf = (tab) => store().tabs[tab] || [];
+  function save(tab, ids) {
+    const s = store();
+    s.tabs[tab] = CardOrder.clean(ids);
+    writeStore(s);
+  }
+  const hasOrder = (tab) => savedOf(tab).length > 1;
+
+  const idOf = (n) => (n && n.getAttribute ? n.getAttribute("data-k") || "" : "");
+
+  /** The nodes (cards of one tab) arranged as the owner left them. Each needs a data-k. Null entries are skipped. */
+  function arrange(tab, nodes) {
+    const list = nodes.filter(Boolean);
+    list.forEach((n, i) => {
+      if (n.nodeType === 1 && !idOf(n)) n.setAttribute("data-k", tab + "-card-" + (i + 1)); // a card without its own key: one by its place
+    });
+    const byId = new Map(list.map((n) => [idOf(n), n]));
+    const order = CardOrder.apply(list.map(idOf), savedOf(tab));
+    return order.map((id) => byId.get(id));
+  }
+
+  /** The shown order of the movable cards of a tab as they stand in the page now. */
+  const shownIds = (root, tab) => Array.from(root.querySelectorAll(':scope > [data-mv="' + tab + '"]')).map(idOf);
+
+  // the page keeps an element in place when it is drawn again, so the card that was built when the grip was made may be gone: the card is found through the grip that was touched
+  const liveOf = (e, built) => (e && e.currentTarget && e.currentTarget.closest ? e.currentTarget.closest("[data-mv]") : null) || built;
+
+  function gripNode(tab, node, o) {
+    const id = idOf(node);
+    const title = (node.querySelector(":scope > .card-head > h2") || { textContent: id }).textContent.trim();
+    return el("button", { type: "button", class: "mv-grip", "data-key": "mv-grip:" + tab + ":" + id, "aria-label": "Move " + title + ": drag, or use the up and down arrow keys", title: "Drag to move", onpointerdown: (e) => startDrag(e, tab, liveOf(e, node), o), onkeydown: (e) => gripKey(e, tab, liveOf(e, node), o) }, "⠿");
+  }
+
+  /** Puts the grip into the head of an already built card and marks the card as movable. */
+  function decorate(tab, node, o) {
+    if (!node || node.nodeType !== 1) return node;
+    node.setAttribute("data-mv", tab);
+    node.classList.add("mv-card");
+    const head = node.querySelector(":scope > .card-head");
+    if (head && !head.querySelector(":scope > .mv-grip")) head.insertBefore(gripNode(tab, node, o), head.firstChild);
+    return node;
+  }
+
+  function move(tab, node, o, targetId, after) {
+    const root = node.parentElement;
+    const ids = shownIds(root, tab);
+    const next = CardOrder.move(ids, idOf(node), targetId, after);
+    if (next.join("|") === ids.join("|")) return false;
+    save(tab, next);
+    o.refresh();
+    return true;
+  }
+
+  function gripKey(e, tab, node, o) {
+    const dir = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+    if (!dir) return;
+    e.preventDefault();
+    const ids = shownIds(node.parentElement, tab);
+    const at = ids.indexOf(idOf(node));
+    const to = ids[at + dir];
+    if (to === undefined) return;
+    const key = "mv-grip:" + tab + ":" + idOf(node);
+    if (move(tab, node, o, to, dir > 0)) setTimeout(() => { const g = document.querySelector('[data-key="' + key + '"]'); if (g) g.focus(); }, 0);
+  }
+
+  let drag = null;
+  function clearMarks(root) {
+    for (const n of Array.from(root.querySelectorAll(".mv-drop-before, .mv-drop-after"))) n.classList.remove("mv-drop-before", "mv-drop-after");
+  }
+  function endDrag(commit) {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onCancel);
+    window.removeEventListener("keydown", onKey, true);
+    document.body.classList.remove("mv-dragging");
+    cancelAnimationFrame(d.raf);
+    d.node.classList.remove("mv-dragged");
+    d.node.style.transform = "";
+    clearMarks(d.root);
+    if (commit && d.target) move(d.tab, d.node, d.o, d.target.id, d.target.after);
+  }
+  function onUp() { endDrag(true); }
+  function onCancel() { endDrag(false); }
+  function onKey(e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      endDrag(false);
+    }
+  }
+  function aim() {
+    const d = drag;
+    if (!d) return;
+    const y = d.y;
+    d.node.style.transform = "translateY(" + Math.round(y - d.startY) + "px)";
+    clearMarks(d.root);
+    d.target = null;
+    const cards = Array.from(d.root.querySelectorAll(':scope > [data-mv="' + d.tab + '"]')).filter((n) => n !== d.node);
+    let best = null;
+    for (const n of cards) {
+      const r = n.getBoundingClientRect();
+      if (y >= r.top && y <= r.bottom) {
+        best = { n, after: y > (r.top + r.bottom) / 2 };
+        break;
+      }
+    }
+    if (!best && cards.length) {
+      const first = cards[0].getBoundingClientRect();
+      const last = cards[cards.length - 1].getBoundingClientRect();
+      if (y < first.top) best = { n: cards[0], after: false };
+      else if (y > last.bottom) best = { n: cards[cards.length - 1], after: true };
+    }
+    if (best) {
+      best.n.classList.add(best.after ? "mv-drop-after" : "mv-drop-before");
+      d.target = { id: idOf(best.n), after: best.after };
+    }
+    // near the top or bottom edge the page scrolls
+    const h = window.innerHeight;
+    const dy = y < EDGE ? -12 : y > h - EDGE ? 12 : 0;
+    if (dy) window.scrollBy(0, dy);
+    d.raf = requestAnimationFrame(aim);
+  }
+  function onMove(e) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    drag.y = e.clientY;
+  }
+  function startDrag(e, tab, node, o) {
+    if (drag || (e.button !== undefined && e.button !== 0)) return;
+    e.preventDefault();
+    drag = { tab, node, o, root: node.parentElement, pointerId: e.pointerId, y: e.clientY, startY: e.clientY, target: null, raf: 0 };
+    node.classList.add("mv-dragged");
+    document.body.classList.add("mv-dragging");
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("keydown", onKey, true);
+    drag.raf = requestAnimationFrame(aim);
+  }
+
+  /** The line above the cards: how many are open (when the tab folds), expand all, collapse all and, once something was moved, "Back to the usual order". */
+  function bar(tab, o) {
+    return el("div", { class: "fold-bar mv-bar", "data-k": tab + "-mv-bar" },
+      o.count ? el("span", { class: "fold-count", "data-k": tab + "-mv-count", text: o.count() }) : el("span", { class: "fold-count", text: "Drag a card by ⠿ to move it." }),
+      o.expand ? el("button", { type: "button", class: "btn small", "data-key": tab + "-mv-expand", onclick: o.expand, text: "Expand all" }) : null,
+      o.collapse ? el("button", { type: "button", class: "btn small", "data-key": tab + "-mv-collapse", onclick: o.collapse, text: "Collapse all" }) : null,
+      hasOrder(tab) ? el("button", { type: "button", class: "btn small quiet", "data-key": tab + "-mv-reset", text: "Back to the usual order", onclick: () => { save(tab, []); o.refresh(); } }) : null);
+  }
+
+  /**
+   * An already built card that folds (shut: its head only; open: as it is). open: the state; onToggle(want). The head's h2 becomes the fold button. Used where the
+   * card is built by code that knows nothing of folds (What-if).
+   */
+  function foldBuilt(node, key, open, onToggle) {
+    if (!node || node.nodeType !== 1) return node;
+    const h = node.querySelector(":scope > .card-head > h2");
+    if (h && !h.querySelector(".fold-btn")) {
+      const t = h.textContent;
+      h.textContent = "";
+      h.appendChild(el("button", { type: "button", class: "fold-btn", "aria-expanded": String(open), "data-key": "fold:" + key, onclick: () => onToggle(!open) }, el("span", { class: "fold-title", text: t })));
+    }
+    node.classList.add("fold-card", open ? "is-open" : "is-shut", "pf-fold");
+    node.setAttribute("data-open", String(open));
+    return node;
+  }
+
+  return { arrange, decorate, bar, foldBuilt, hasOrder, savedOf, save };
+})();
+
 /* ---- src/app/ui-badges.js ---- */
 /*
  * The editor of the badges (browser only; architecture 53.9, 54.2): a fold with one row for each thing that has a badge. Used where the
@@ -33753,10 +34260,19 @@ const BadgesUI = (function () {
       }
       set({ picture: r.picture });
     } });
+    // a full name, for a broker or an account of the file (57.3): the lists then say this instead of the short name of the file
+    const full = o.names && (kind === "broker" || kind === "account")
+      ? el("label", { class: "pick be-full" }, el("span", { class: "sub", text: "Full name " }), el("input", { type: "text", class: "t", maxlength: "80", "aria-label": "Full name of " + label, "data-key": k + ":name", placeholder: label, value: o.names.get(kind, id), onchange: async (e) => {
+        const r = await o.names.set(kind, id, e.target.value);
+        messages[o.key] = r && r.ok === false ? label + ": " + r.error : "";
+        o.render();
+      } }))
+      : null;
     return el("div", { class: "badge-ed", "data-k": k },
       Badges.node(el, Badges.read(), kind, id, 36, label),
-      el("div", {}, el("div", { class: "be-name", text: label }), sub ? el("div", { class: "sub", text: sub }) : null),
+      el("div", {}, el("div", { class: "be-name", text: o.names && o.names.get(kind, id) ? o.names.get(kind, id) : label }), sub ? el("div", { class: "sub", text: (o.names && o.names.get(kind, id) ? label + " · " : "") + sub }) : null),
       el("div", { class: "be-tools" },
+        full,
         el("label", { class: "pick" }, el("span", { class: "sub", text: "Letters " }), letters),
         swatches, el("label", { class: "pick" }, el("span", { class: "sub", text: "Own colour " }), own),
         el("label", { class: "pick" }, el("span", { class: "sub", text: "Picture " }), file),
@@ -33769,7 +34285,7 @@ const BadgesUI = (function () {
     if (typeof Badges === "undefined" || !o.items.length) return null;
     return el("details", { class: "pick badge-fold", "data-k": o.key },
       el("summary", { "data-key": o.key, text: o.summary }),
-      el("p", { class: "note", text: "A badge is two letters on a colour. Choose other letters, a colour, or a picture of your own (for example a logo saved from a website: PNG, JPEG or SVG up to 200 KB; the page keeps a small copy). Badges are only a look: they are kept in this browser and are not part of your backup files." }),
+      el("p", { class: "note", text: "A badge is two letters on a colour. Choose other letters, a colour, or a picture of your own (for example a logo saved from a website: PNG, JPEG or SVG up to 200 KB; the page keeps a small copy). A logo and a name are only a look: no figure uses them. They are kept in this browser and are part of “Back up everything” (Data tab)." }),
       messages[o.key] ? el("div", { class: "banner bad", role: "alert", "data-k": o.key + ":msg" }, el("strong", { text: "Not done" }), el("span", { text: messages[o.key] })) : null,
       el("div", { "data-k": o.key + ":list" }, o.items.map((it) => row(o, it))));
   }
@@ -34382,12 +34898,12 @@ const DataUI = (function () {
       ];
       const body = [el("div", { class: "fields" }, fields)];
       if (a.kind === "TBSZ") body.push(closureBlock(a, cur));
-      body.push(fold({ class: "mini", "data-k": "acc-adv:" + a.name }, !!st.open["accadv:" + a.name], (v) => setOpen("accadv:" + a.name, v), "Advanced: the securities-account name",
+      body.push(fold({ class: "mini", "data-k": "acc-adv:" + a.name }, !!st.open["accadv:" + a.name], (v) => setOpen("accadv:" + a.name, v), "Advanced: pool accounts as one depot (tax)",
         el("div", { class: "body" },
-          note("Accounts that share a name here are one securities account for the average cost. The default is the account name itself, so every account is its own depot. To compare them as one depot, use the What-if tab instead."),
-          el("div", { class: "fields" }, textField({ key: ek + ":depot", label: "Name of the securities account", value: cur.depot, placeholder: a.name, mono: false, maxlength: 60, onCommit: (v) => set({ depot: v.trim() === a.name ? "" : v }) })))));
+          note("This is a TAX setting, not a display name. To give an account a full name, use “Names and logos” further down this tab. Accounts that share a name here are one securities account for the average cost. The default is the account name itself, so every account is its own depot. To compare them as one depot, use the What-if tab instead."),
+          el("div", { class: "fields" }, textField({ key: ek + ":depot", label: "Pool under this depot name (not a display name)", value: cur.depot, placeholder: a.name, mono: false, maxlength: 60, onCommit: (v) => set({ depot: v.trim() === a.name ? "" : v }) })))));
       return el("div", { class: "sec", "data-k": "acc:" + a.name },
-        el("div", { class: "sec-head" }, el("span", { class: "rc-title mono", text: a.name }), a.currency ? chip(a.currency, "neutral") : a.needed === 0 ? chip("not needed", "neutral") : chip("currency needed", "bad"), chip(a.kind === "TBSZ" ? "TBSZ" : "regular", a.kind === "TBSZ" ? "info" : "neutral")),
+        el("div", { class: "sec-head" }, el("span", { class: "rc-title mono", text: a.name }), Labels.nameOf && Labels.show("account", a.name) !== a.name ? el("span", { class: "sub", text: Labels.show("account", a.name) }) : null, a.currency ? chip(a.currency, "neutral") : a.needed === 0 ? chip("not needed", "neutral") : chip("currency needed", "bad"), chip(a.kind === "TBSZ" ? "TBSZ" : "regular", a.kind === "TBSZ" ? "info" : "neutral")),
         el("div", { class: "rc-sub", text: plural(a.rows, "row") + (a.first ? " · " + fd(a.first) + " to " + fd(a.last) : "") + (a.needed === 0 ? " · no security rows that matter for the tax" : "") }),
         body);
     }
@@ -36560,7 +37076,7 @@ const LedgerUI = (function () {
       fields.push(el("div", { class: "field" }, el("label", { for: fid("rf-date"), text: "Day" }), el("input", { type: "date", "data-key": "rf-date", value: v.date || false, min: "2000-01-01", onchange: (e) => { v.date = e.target.value; host.refresh(); } }), err("date") ? el("span", { class: "err", text: err("date") }) : null));
       fields.push(f.newAccount
         ? textField({ key: "rf-account-new", label: "Account (new name)", value: v.account, mono: false, maxlength: 80, error: err("account"), hint: "As your file spells it, for example BROKER-REG-EUR.", onCommit: (x) => { v.account = x; host.refresh(); } })
-        : selectField({ key: "rf-account", label: "Account", error: err("account"), children: accounts.sort().map((a) => el("option", { value: a, selected: v.account === a, text: a })).concat([el("option", { value: NEW, text: "Another account …" })]), onCommit: (x) => { if (x === NEW) { f.newAccount = true; v.account = ""; } else v.account = x; host.refresh(); } }));
+        : selectField({ key: "rf-account", label: "Account", error: err("account"), children: accounts.sort().map((a) => el("option", { value: a, selected: v.account === a, text: Labels.withId("account", a) })).concat([el("option", { value: NEW, text: "Another account …" })]), onCommit: (x) => { if (x === NEW) { f.newAccount = true; v.account = ""; } else v.account = x; host.refresh(); } }));
       fields.push(selectField({ key: "rf-type", label: "What it is", error: err("type"), children: ROW_TYPES.map((t) => el("option", { value: t[0], selected: v.type === t[0], text: t[1] })), onCommit: (x) => { v.type = x; host.refresh(); } }));
       fields.push(f.newTicker
         ? textField({ key: "rf-ticker-new", label: "Ticker (new)", value: v.ticker, mono: true, maxlength: 60, error: err("ticker"), onCommit: (x) => { v.ticker = x; host.refresh(); } })
@@ -36630,7 +37146,7 @@ const LedgerUI = (function () {
       // account: pick one the data knows, or type a new one
       fields.push(selectField({
         key: "tx-account", label: kind === "INTEREST" ? "Account that was paid the interest" : "Account", error: f.newAccount ? null : errs.account,
-        children: [el("option", { value: "", selected: !f.newAccount && v.account === "", text: "Choose …" })].concat(accounts.map((a) => el("option", { value: a, selected: !f.newAccount && v.account === a, text: a })), [el("option", { value: NEW, selected: f.newAccount, text: "Another account …" })]),
+        children: [el("option", { value: "", selected: !f.newAccount && v.account === "", text: "Choose …" })].concat(accounts.map((a) => el("option", { value: a, selected: !f.newAccount && v.account === a, text: Labels.withId("account", a) })), [el("option", { value: NEW, selected: f.newAccount, text: "Another account …" })]),
         onCommit: (val) => {
           if (val === NEW) {
             f.newAccount = true;
@@ -36758,7 +37274,7 @@ const LedgerUI = (function () {
         return el("div", { class: "row-card flat", "data-k": "tx-out:" + s.id },
           el("div", { class: "rc-main" },
             el("div", { class: "rc-title", text: e ? (Ledger.LABEL[e.kind] || "Transaction") + " " + (e.ticker || "") : "Transaction " + s.id }),
-            el("div", { class: "rc-sub", text: e ? [e.date ? fd(e.date) : "no day", e.account].filter(Boolean).join(" · ") : "" })),
+            el("div", { class: "rc-sub", text: e ? [e.date ? fd(e.date) : "no day", Labels.show("account", e.account)].filter(Boolean).join(" · ") : "" })),
           el("div", {}, chip("Left out", "bad")),
           el("div", { class: "extra" }, el("ul", { class: "list" }, s.errors.map((t) => listItem("bad", t)))),
           e ? el("div", { class: "extra btn-row" }, button("Fix it", () => openForm("edit", e), "small", "tx-out-fix:" + s.id), button("Remove", () => removeEntries([s.id]), "small quiet", "tx-out-remove:" + s.id)) : null);
@@ -36805,7 +37321,7 @@ const LedgerUI = (function () {
         el("label", { for: fid("tx-filter-text"), text: "Search" }),
         el("input", { type: "search", "data-key": "tx-filter-text", value: f.text, placeholder: "security, account, name, ISIN or note", autocomplete: "off", autocapitalize: "off", spellcheck: "false", oninput: (e) => setFilter({ text: e.target.value }) }));
       const more = el("div", { class: "fields" },
-        selectField({ key: "tx-filter-account", label: "Account", children: [el("option", { value: "", selected: f.account === "", text: "All accounts" })].concat(accounts.map((a) => el("option", { value: a, selected: f.account === a, text: a }))), onCommit: (v) => setFilter({ account: v }) }),
+        selectField({ key: "tx-filter-account", label: "Account", children: [el("option", { value: "", selected: f.account === "", text: "All accounts" })].concat(accounts.map((a) => el("option", { value: a, selected: f.account === a, text: Labels.withId("account", a) }))), onCommit: (v) => setFilter({ account: v }) }),
         selectField({ key: "tx-filter-year", label: "Year", children: [el("option", { value: "", selected: f.year === "", text: "All years" })].concat(years.map((y) => el("option", { value: y, selected: f.year === y, text: y }))), onCommit: (v) => setFilter({ year: v }) }),
         hasTyped ? el("div", { class: "field wide" }, el("label", { text: "Where it comes from" }), seg("Where it comes from", SOURCE_FILTERS, f.source, (v) => setFilter({ source: v }), "tx-source")) : null,
         el("label", { class: "tick-row wide", "data-k": "tick:tx-attention" }, el("input", { type: "checkbox", checked: f.attention, "data-key": "tx-attention", onchange: (e) => setFilter({ attention: e.target.checked }) }), el("span", { class: "t", text: "Only what needs a look" }), el("span", { class: "d", text: "Lines that are not counted yet, and typed-in ones that may be doubled." })));
@@ -36921,7 +37437,7 @@ const LedgerUI = (function () {
       return el("div", { class: "row-card flat tx" + (st.flash === l.entry && typed ? " flash" : ""), "data-k": "tx:" + l.key },
         el("div", { class: "rc-main" },
           el("div", { class: "rc-title" }, chip(l.transfer ? (l.kind === "SELL" ? "Transfer out" : "Transfer in") : l.status === "LEFT_OUT" ? KIND_TEXT[l.leftOutKind] || "Other" : l.kind === "DIVIDEND" && l.bond === true ? "Coupon" : KIND_TEXT[l.kind] || "Other", "neutral"), " ", titleNode),
-          el("div", { class: "rc-sub", text: [l.date ? fd(l.date) : "no day", l.account, named ? l.ticker : ""].filter(Boolean).join(" · ") })),
+          el("div", { class: "rc-sub", text: [l.date ? fd(l.date) : "no day", Labels.show("account", l.account), named ? l.ticker : ""].filter(Boolean).join(" · ") })),
         el("div", { class: "rc-val", text: valueText(l) }),
         el("div", { class: "extra" }, detailLine(l) !== "" ? el("div", { text: detailLine(l) }) : null, chips.length ? el("div", {}, chips) : null, notes.length ? el("div", { text: notes.join(" ") }) : null),
         actions,
@@ -36933,7 +37449,7 @@ const LedgerUI = (function () {
       return doc().manual.filter((e) => !skippedIds.has(e.id) && !lineEntries.has(e.id)).map((e) => el("div", { class: "row-card flat tx", "data-k": "tx:manual:" + e.id },
         el("div", { class: "rc-main" },
           el("div", { class: "rc-title" }, chip(Ledger.LABEL[e.kind] || "Transaction", "neutral"), " ", e.ticker),
-          el("div", { class: "rc-sub", text: [e.date ? fd(e.date) : "no day", e.account].filter(Boolean).join(" · ") })),
+          el("div", { class: "rc-sub", text: [e.date ? fd(e.date) : "no day", Labels.show("account", e.account)].filter(Boolean).join(" · ") })),
         el("div", { class: "rc-val", text: "–" }),
         el("div", { class: "extra" }, el("div", {}, chip("Typed in by you", "info"), chip("Not checked yet", "warn")), el("div", { text: "The calculation cannot run yet, so this is not counted. See the Data tab." })),
         el("div", { class: "extra btn-row" }, button("Change", () => openForm("edit", e), "small", "tx-edit:" + e.id), button("Remove", () => removeEntries([e.id]), "small quiet", "tx-remove:" + e.id))));
@@ -37861,7 +38377,7 @@ const BrokerCostsUI = (function () {
       const pays = p.payments.map((x, i) => ({ x, i })).reverse();
       const shown = all ? pays : pays.slice(0, 6);
       return el("div", { class: "bc-place", "data-k": "bc-p:" + name },
-        el("div", { class: "e-top" }, el("span", { class: "e-cat", text: name }), el("span", { class: "e-amt num tone-cost", text: total > 0 ? money(total) + " in all" : "nothing charged yet" })),
+        el("div", { class: "e-top" }, el("span", { class: "e-cat", text: Labels.show("account", name) }), el("span", { class: "e-amt num tone-cost", text: total > 0 ? money(total) + " in all" : "nothing charged yet" })),
         sub ? el("div", { class: "e-meta" }, el("span", { text: sub })) : null,
         p.rules.length ? el("ul", { class: "list bc-rules", "aria-label": "The rules of " + name }, p.rules.map((r, i) => el("li", { class: "bc-row", "data-k": "bc-r:" + name + ":" + i },
           el("span", { class: "bc-when", text: r.from ? "From " + fd(r.from) : "From the start" }), el("span", { class: "bc-what" + (r.kind === "NONE" ? " muted" : ""), text: BC.ruleText(r) }),
@@ -38062,7 +38578,7 @@ const AllInUI = (function () {
     function glance() {
       const t = table();
       if (!t || !t.last12) return "needs 12 months of prices";
-      return "all accounts " + pct(t.last12.totalPct) + " a year" + (t.dearest ? " · dearest " + t.dearest.name + " " + pct(t.dearest.pct) : "");
+      return "all accounts " + pct(t.last12.totalPct) + " a year" + (t.dearest ? " · dearest " + Labels.show("account", t.dearest.name) + " " + pct(t.dearest.pct) : "");
     }
 
     function cellText(w) {
@@ -38086,8 +38602,8 @@ const AllInUI = (function () {
         kids.push(C.sbars({
           items: accounts.map((a) => ({
             key: "ai:" + a.name,
-            label: a.name,
-            title: a.name + " · " + a.broker,
+            label: Labels.show("account", a.name),
+            title: Labels.show("account", a.name) + " · " + Labels.show("broker", a.broker),
             text: pct(a.last12.totalPct),
             segments: [{ name: "Funds' running costs (TER)", color: COL.ter, value: a.last12.terPct || 0, text: pct(a.last12.terPct) + " · " + money(a.last12.ter) }, { name: "Broker fees", color: COL.broker, value: a.last12.brokerPct || 0, text: pct(a.last12.brokerPct) + " · " + money(a.last12.broker) }],
             details: [["Average value", money(a.last12.valueYears)], ["All in", money(a.last12.total)]].concat(a.last12.missing.length ? [["Without a TER figure", a.last12.missing.join(", ")]] : []),
@@ -38101,7 +38617,7 @@ const AllInUI = (function () {
           kpi("all", "All accounts, a year", pct(all.totalPct), money(all.total) + " on an average value of " + money(all.valueYears), cellTip("All accounts", "the last 12 months", all)),
           kpi("ter", "Of it the funds (TER)", pct(all.terPct), money(all.ter)),
           kpi("broker", "Of it the brokers", pct(all.brokerPct), money(all.broker), false, "tone-cost"),
-          t.dearest ? kpi("dear", "Dearest account", pct(t.dearest.pct), t.dearest.name) : null));
+          t.dearest ? kpi("dear", "Dearest account", pct(t.dearest.pct), Labels.show("account", t.dearest.name)) : null));
       } else kids.push(el("p", { class: "note", "data-k": "ai-short", text: "The last 12 months need a year of prices. The years below are there already." }));
       // the table: brokers, their accounts, the years
       const years = st.years ? t.years : t.years.slice(-4);
@@ -38111,8 +38627,8 @@ const AllInUI = (function () {
       const body = [];
       for (const b of t.brokers) {
         const many = b.accounts.length > 1;
-        if (many) body.push(el("tr", { class: "total", "data-k": "ai-b:" + b.broker }, [el("th", { scope: "row", text: b.broker })].concat(years.map((y) => cell(b.byYear.get(y), "ai-c:" + b.broker + ":" + y, y, b.broker, true)), [cell(b.last12, "ai-c:" + b.broker + ":12", "the last 12 months", b.broker, true)])));
-        for (const a of b.accounts) body.push(el("tr", { "data-k": "ai-a:" + a.name }, [el("th", { scope: "row", class: many ? "indent" : "", text: a.name })].concat(years.map((y) => cell(a.byYear.get(y), "ai-c:" + a.name + ":" + y, y, a.name)), [cell(a.last12, "ai-c:" + a.name + ":12", "the last 12 months", a.name)])));
+        if (many) body.push(el("tr", { class: "total", "data-k": "ai-b:" + b.broker }, [el("th", { scope: "row", text: Labels.show("broker", b.broker) })].concat(years.map((y) => cell(b.byYear.get(y), "ai-c:" + b.broker + ":" + y, y, b.broker, true)), [cell(b.last12, "ai-c:" + b.broker + ":12", "the last 12 months", b.broker, true)])));
+        for (const a of b.accounts) body.push(el("tr", { "data-k": "ai-a:" + a.name }, [el("th", { scope: "row", class: many ? "indent" : "", text: Labels.show("account", a.name) })].concat(years.map((y) => cell(a.byYear.get(y), "ai-c:" + a.name + ":" + y, y, a.name)), [cell(a.last12, "ai-c:" + a.name + ":12", "the last 12 months", a.name)])));
       }
       body.push(el("tr", { class: "total", "data-k": "ai-t:all" }, [el("th", { scope: "row", text: "All accounts" })].concat(years.map((y) => cell(t.byYear.get(y), "ai-c:all:" + y, y, "All accounts", true)), [cell(t.last12, "ai-c:all:12", "the last 12 months", "All accounts", true)])));
       kids.push(el("h3", { class: "sub-head", text: "Year by year" }));
@@ -38255,7 +38771,7 @@ const BrokerCashUI = (function () {
       });
       const hist = p.entries.map((e, i) => ({ e, i })).reverse();
       return el("div", { class: "bc-place", "data-k": "bk-p:" + name },
-        el("div", { class: "e-top" }, el("span", { class: "e-cat", text: name }), el("span", { class: "e-amt num", "data-k": "bk-eur:" + name, text: r.eur === null ? "unknown" : eur(r.eur) })),
+        el("div", { class: "e-top" }, el("span", { class: "e-cat", text: Labels.show("account", name) }), el("span", { class: "e-amt num", "data-k": "bk-eur:" + name, text: r.eur === null ? "unknown" : eur(r.eur) })),
         sub ? el("div", { class: "e-meta" }, el("span", { text: sub })) : null,
         r.started ? el("ul", { class: "list bc-rules", "aria-label": "The cash of " + name + " now" }, lines) : el("p", { class: "note", text: "The first balance is dated after today." }),
         r.feesUnpaid ? el("p", { class: "note", text: plural(r.feesUnpaid, "fee") + " after the newest balance " + (r.feesUnpaid === 1 ? "is" : "are") + " not taken off: the account holds several currencies and none is its own." }) : null,
@@ -38703,7 +39219,10 @@ const PerfUI = (function () {
     const kindText = (a) => (a.kind === "TBSZ" ? "TBSZ" + (a.year ? " 20" + a.year : "") : a.kind ? "regular" : "");
     // a closed TBSZ account and the place its holdings went to (architecture 48.3)
     const closeText = (a) => (a.closed ? "closed " + M.fmtDate(a.closed) : a.since ? "since " + M.fmtDate(a.since) : "");
-    const accountLabel = (a) => [a.name, kindText(a), a.currency, closeText(a)].filter(Boolean).join(" · ");
+    // the full names he gave to brokers and accounts (57.3): a label; the selection keeps using the ids of the file
+    const bN = (b) => (typeof Labels !== "undefined" ? Labels.show("broker", b) : b);
+    const aN = (a) => (typeof Labels !== "undefined" ? Labels.show("account", a) : a);
+    const accountLabel = (a) => [aN(a.name), kindText(a), a.currency, closeText(a)].filter(Boolean).join(" · ");
 
     function windowOf(m) {
       let w = Perf.resolve(m, st.win === "CUSTOM" ? { from: st.from || m.start, to: st.to || m.end } : st.win);
@@ -38804,11 +39323,11 @@ const PerfUI = (function () {
       where = list[0] || "";
       if (where.startsWith("b:")) {
         const b = placesOf().brokers.find((x) => "b:" + x.broker === where);
-        if (!b) return where.slice(2);
-        if (b.accounts.length > 1) return b.broker + " (all " + b.accounts.length + " accounts)";
-        return b.accounts[0].name.toUpperCase() === b.broker ? b.broker : b.broker + " (" + b.accounts[0].name + ")";
+        if (!b) return bN(where.slice(2));
+        if (b.accounts.length > 1) return bN(b.broker) + " (all " + b.accounts.length + " accounts)";
+        return b.accounts[0].name.toUpperCase() === b.broker ? bN(b.broker) : bN(b.broker) + " (" + aN(b.accounts[0].name) + ")";
       }
-      return where.startsWith("a:") ? where.slice(2) : "everything";
+      return where.startsWith("a:") ? aN(where.slice(2)) : "everything";
     }
 
     function viewBar() {
@@ -38842,7 +39361,7 @@ const PerfUI = (function () {
       for (const b of places.brokers) {
         const all = ws.includes("b:" + b.broker);
         const one = b.accounts.length === 1 ? b.accounts[0] : null;
-        whereBoxes.push(box("pf-wtick:b:" + b.broker, one ? (one.name.toUpperCase() === b.broker ? b.broker : b.broker + " · " + accountLabel(one)) : b.broker + " (all " + b.accounts.length + " accounts)", all, (on) => tickWhere("b:" + b.broker, on), { badge: badgeOf("broker", b.broker) }));
+        whereBoxes.push(box("pf-wtick:b:" + b.broker, one ? (one.name.toUpperCase() === b.broker ? bN(b.broker) : bN(b.broker) + " · " + accountLabel(one)) : bN(b.broker) + " (all " + b.accounts.length + " accounts)", all, (on) => tickWhere("b:" + b.broker, on), { badge: badgeOf("broker", b.broker) }));
         if (!one) for (const a of b.accounts) whereBoxes.push(box("pf-wtick:a:" + a.name, accountLabel(a), all || ws.includes("a:" + a.name), (on) => tickWhere("a:" + a.name, on), { sub: true, disabled: all, badge: badgeOf("account", a.name) }));
       }
       const whatBoxes = avail.slice().sort(byLabel).map((t) => box("pf-ttick:" + t, label(t), ts.includes(t), (on) => tickWhat(t, on)));
@@ -38960,6 +39479,7 @@ const PerfUI = (function () {
           tickFormat: (v, step) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(step < 1 ? 1 : 0) + " %",
           dateText: fd,
           key: "value-pct",
+          endAbove: true,
           dense: bl.series.length > 0,
           rows: (i) => [["Value", money(cs.value[i])], ["Money put in", money(cs.capital[i])], ["Gain so far, before dividends", money(gainAt(i), true), toneOf(gainAt(i))]],
           ariaLabel: "Time-weighted return of the portfolio in per cent" + (bl.series.length ? ", with " + plural(bl.series.length, "benchmark line") : "") + ", from " + fd(w.from) + " to " + fd(w.to),
@@ -38974,6 +39494,7 @@ const PerfUI = (function () {
           tickFormat: (v, step) => C.compactEuro(v, step),
           dateText: fd,
           key: "value",
+          endAbove: true,
           dense: bl.series.length > 0,
           rows: (i) => [retRow(i)].concat(sold ? [["Not yet realised, after fees", money(openAt(i), true), toneOf(openAt(i))]] : [], [["Gain so far, before dividends", money(gainAt(i), true), toneOf(gainAt(i))], ["Dividends so far", money(cs.dividends[i])]]),
           ariaLabel: "Value of the portfolio and the money put in" + (sold ? ", with the realised gain stacked on it" : "") + (bl.series.length ? ", with " + plural(bl.series.length, "benchmark line") : "") + ", from " + fd(w.from) + " to " + fd(w.to),
@@ -39324,7 +39845,8 @@ const PerfUI = (function () {
       return el("div", { class: "fold-bar", "data-k": "pf-fold-bar" },
         el("span", { class: "fold-count", "data-k": "pf-fold-count", text: open.length + " of " + keys.length + " cards open" }),
         el("button", { type: "button", class: "btn small", "data-key": "pf-fold-expand", disabled: open.length === keys.length, onclick: all(true), text: "Expand all" }),
-        el("button", { type: "button", class: "btn small", "data-key": "pf-fold-collapse", disabled: open.length === 0, onclick: all(false), text: "Collapse all" }));
+        el("button", { type: "button", class: "btn small", "data-key": "pf-fold-collapse", disabled: open.length === 0, onclick: all(false), text: "Collapse all" }),
+        CardMove.hasOrder("perf") ? el("button", { type: "button", class: "btn small quiet", "data-key": "perf-mv-reset", onclick: () => { CardMove.save("perf", []); host.refresh(); }, text: "Back to the usual order" }) : null);
     }
     function breakGlance(m, w) {
       const b = bridgeOf(m, w);
@@ -39355,7 +39877,7 @@ const PerfUI = (function () {
       download: (n, t) => (host.download ? host.download(n, t) : Promise.resolve({ ok: false })),
       places: () => {
         const out = [];
-        for (const b of placesOf().brokers) for (const a of b.accounts) out.push({ name: a.name, sub: [b.broker, kindText(a), a.currency, closeText(a)].filter(Boolean).join(" · ") });
+        for (const b of placesOf().brokers) for (const a of b.accounts) out.push({ name: a.name, sub: [bN(b.broker), kindText(a), a.currency, closeText(a)].filter(Boolean).join(" · ") });
         return out;
       },
       charges: (mm) => PerfInput.costsOf(mm, { doc: doc(), conv: cv(), book: st.book, today: host.today(), options: optionsNow(), costs: costsNow() }, null),
@@ -39366,7 +39888,7 @@ const PerfUI = (function () {
     // the all-in yearly cost per account and the cash at the brokers (architecture 49.4, 49.5)
     const accountsOfView = () => {
       const out = [];
-      for (const b of placesOf().brokers) for (const a of b.accounts) out.push({ name: a.name, broker: b.broker, currency: a.currency || "", sub: [b.broker, kindText(a), a.currency, closeText(a)].filter(Boolean).join(" · ") });
+      for (const b of placesOf().brokers) for (const a of b.accounts) out.push({ name: a.name, broker: b.broker, currency: a.currency || "", sub: [bN(b.broker), kindText(a), a.currency, closeText(a)].filter(Boolean).join(" · ") });
       return out;
     };
     const allinUI = AllInUI.create({
@@ -39423,11 +39945,11 @@ const PerfUI = (function () {
       // several places ticked (53.6): each broker ticked with all its accounts, each account ticked on its own
       const inView = (b, a) => !ws.length || ws.includes("b:" + b.broker) || ws.includes("a:" + a.name);
       const brokers = placesOf().brokers.map((b) => ({ b, accs: b.accounts.filter((a) => inView(b, a) && holds(a)) })).filter((x) => x.accs.length > 0);
-      const acct = (a) => ({ kind: "account", where: "a:" + a.name, label: a.name, sub: [kindText(a), a.currency, closeText(a)].filter(Boolean).join(" · "), children: [] });
+      const acct = (a) => ({ kind: "account", where: "a:" + a.name, label: aN(a.name), sub: [kindText(a), a.currency, closeText(a)].filter(Boolean).join(" · "), children: [] });
       if (brokers.length === 1) return brokers[0].accs.length > 1 ? brokers[0].accs.map(acct) : [];
       return brokers.map((x) => {
         const one = x.accs.length === 1 ? x.accs[0] : null;
-        return { kind: "broker", where: "b:" + x.b.broker, label: x.b.broker, sub: one ? (one.name.toUpperCase() === x.b.broker ? "" : accountLabel(one)) : x.accs.length + " accounts", children: x.accs.length > 1 ? x.accs.map(acct) : [] };
+        return { kind: "broker", where: "b:" + x.b.broker, label: bN(x.b.broker), sub: one ? (one.name.toUpperCase() === x.b.broker ? "" : accountLabel(one)) : x.accs.length + " accounts", children: x.accs.length > 1 ? x.accs.map(acct) : [] };
       });
     }
 
@@ -39779,7 +40301,8 @@ const PerfUI = (function () {
       if (!oneTicker()) cards.push(folding("pf-allin", "All-in yearly cost per account", "broker fees and funds' running costs", allinUI.glance(), () => el("section", { class: "card", "data-k": "pf-allin" }, el("div", { class: "card-head" }, el("h2", { text: "All-in yearly cost per account" }), el("span", { class: "sub", text: "broker fees and funds' running costs" })), allinUI.body())));
       if (!oneTicker()) cards.push(folding("pf-cash", "Cash at the brokers", "the balances you type, less the fees since", cashUI.glance(), () => el("section", { class: "card", "data-k": "pf-cash" }, el("div", { class: "card-head" }, el("h2", { text: "Cash at the brokers" }), el("span", { class: "sub", text: "the balances you type, less the fees since" })), cashUI.body())));
       if (foldSeen.size > 1) root.appendChild(foldBar());
-      for (const c of cards) add(root, c);
+      // the cards can be moved by a grip (57.3); the order is kept in this browser
+      for (const c of CardMove.arrange("perf", cards)) add(root, CardMove.decorate("perf", c, { refresh: () => host.refresh() }));
       add(root, checksCard(m));
       root.appendChild(setupCard(base));
       root.appendChild(howCard());
@@ -44882,16 +45405,50 @@ const FamilyUI = (function () {
 
     // ---------------------------------------------------------------- the paper
 
+    // a mark for a place: the badge he chose (a logo or letters on a colour), or letters made from the name (57.3)
+    const markOf = (x) => (x.badge && typeof Badges !== "undefined" ? Badges.node(el, Badges.read(), x.badge.kind, x.badge.id, 34, x.main) : null);
+    const KIND_TEXT = { broker: "Broker", bank: "Bank account", site: "Poker site", other: "Other" };
+
+    function card(x) {
+      return el("li", { class: "fam-card k-" + (x.kind || "person"), "data-k": "fam-item:" + x.key },
+        markOf(x),
+        el("div", { class: "fam-card-main" },
+          el("div", { class: "fam-item-top" }, el("strong", { class: "fam-name", text: x.main }), x.kind && KIND_TEXT[x.kind] ? el("span", { class: "fam-kind", text: KIND_TEXT[x.kind] }) : null),
+          x.sub ? el("div", { class: "fam-sub", text: x.sub }) : null,
+          x.amount ? el("div", { class: "fam-amount", "data-k": "fam-amount:" + x.key, text: x.amount.text }) : null,
+          x.note ? el("div", { class: "fam-note", text: x.note }) : null));
+    }
+
     function paperNode(m) {
-      const kids = [el("h1", { text: m.title }), el("p", { class: "meta", "data-k": "fam-made", text: "Printed on " + dayLong(m.made) + (m.amounts ? " · with amounts" : " · without amounts") })];
+      const c = m.cover;
+      const kids = [];
+      // page 1: the cover, what is in the paper, and the numbered first steps
+      kids.push(el("section", { class: "fam-cover", "data-k": "fam-cover" },
+        el("div", { class: "fam-eyebrow", text: "A page for my family" }),
+        el("h1", { text: c.title }),
+        el("p", { class: "fam-subtitle", text: c.subtitle }),
+        el("p", { class: "meta", "data-k": "fam-made", text: "Printed on " + dayLong(m.made) + (m.amounts ? " · with amounts" : " · without amounts") }),
+        el("ul", { class: "fam-glance", "data-k": "fam-glance" }, c.glance.map((g) => el("li", { "data-k": "fam-glance:" + g.key }, el("span", { class: "fam-gv", text: g.value }), el("span", { class: "fam-gl", text: g.label })))),
+        (() => {
+          const start = m.blocks.find((b) => b.key === "start");
+          return el("div", { class: "fam-start", "data-k": "fam-start" },
+            el("h2", { text: "Start here" }),
+            el("ol", { class: "fam-steps", "data-k": "fam-steps" }, (start.steps || start.paras).map((t) => el("li", { text: t }))));
+        })(),
+        el("p", { class: "fam-contents", "data-k": "fam-contents" }, el("strong", { text: "Inside: " }), c.contents.map((t, i) => (i + 1) + " " + t).join("  ·  "))));
+      let n = 0;
       for (const b of m.blocks) {
-        kids.push(el("h2", { text: b.title }));
-        for (const t of b.paras) kids.push(el("p", { class: "fam-p", text: t }));
-        if (b.items.length)
-          kids.push(el("ul", { class: "fam-list", "data-k": "fam-paper:" + b.key }, b.items.map((x) => el("li", { "data-k": "fam-item:" + x.key },
-            el("div", { class: "fam-item-top" }, el("strong", { text: x.main }), x.sub ? el("span", { class: "fam-sub", text: " · " + x.sub }) : null),
-            x.amount ? el("div", { class: "fam-amount", "data-k": "fam-amount:" + x.key, text: x.amount.text }) : null,
-            x.note ? el("div", { class: "fam-note", text: x.note }) : null))));
+        if (b.key === "start") continue;
+        n++;
+        const sec = [el("h2", { class: "fam-h" }, el("span", { class: "fam-num", text: String(n) }), b.title)];
+        for (const t of b.paras) sec.push(el("p", { class: "fam-p", text: t }));
+        if (b.groups && b.groups.length) {
+          for (const g of b.groups) {
+            sec.push(el("h3", { class: "fam-g", text: g.title }));
+            sec.push(el("ul", { class: "fam-list", "data-k": "fam-group:" + g.key }, g.items.map(card)));
+          }
+        } else if (b.items.length) sec.push(el("ul", { class: "fam-list", "data-k": "fam-paper:" + b.key }, b.items.map(card)));
+        kids.push(el("section", { class: "fam-sec", "data-k": "fam-sec:" + b.key }, sec));
       }
       return el("div", { class: "yr fam-paper", "data-k": "fam-paper" }, kids);
     }
@@ -45764,7 +46321,7 @@ const StatementsUI = (function () {
     if (!d) return String(key).slice(0, 80);
     if (d.kind === "manual") return "a transaction you typed in";
     if (d.kind === "tbsz") return "a TBSZ closure you typed in";
-    return [d.type, dayText(d.day), d.account, d.ticker, d.qty ? d.qty + " units" : ""].filter(Boolean).join(" · ");
+    return [d.type, dayText(d.day), Labels.show("account", d.account), d.ticker, d.qty ? d.qty + " units" : ""].filter(Boolean).join(" · ");
   }
 
   function create(host) {
@@ -46778,6 +47335,17 @@ const DashUI = (function () {
   }
   const family = smallBook("family", Family);
   const statements = smallBook("statements", Statements);
+  // the full names of brokers and accounts (57.3): a label only; the page asks for one through Labels.show()
+  const labels = smallBook("labels", Labels);
+  const labelBook = () => (ui.mode === "demo" ? labels.demoBook || Labels.empty() : labels.book);
+  const setLabel = async (kind, id, text) => {
+    const r = Labels.set(labelBook(), kind, id, text);
+    if (!r.ok) return r;
+    const s = await labels.save(r.book);
+    Labels.setActive(labelBook());
+    render();
+    return s.ok ? r : { ok: false, error: s.text || "The browser did not save the name." };
+  };
 
   // Which cards of the Holdings tab are open (architecture 37). What the owner chose is kept in the browser (a way of looking, not part of the document); a browser that
   // does not let the page keep things (blocked storage) still lets it open and shut cards for as long as the page is open.
@@ -47901,16 +48469,62 @@ const DashUI = (function () {
     root.appendChild(card("Your " + y + " so far", v.label, kv, el("p", { class: "note", text: hint }), el("p", { class: "note", text: Object.keys(state.planned).some((k) => state.planned[k].on) ? "These figures include the planned sales you ticked above." : "Tick a planned sale above to see how it changes these figures." })));
   }
 
+  // What-if: every card folds and moves (57.3). The cards are built as before into a temporary box, then put in one column: each card by its own key (or, where
+  // it has none, by its title without digits), shut or open as he left it (att-whatif-folds-v1), in the order he left (att-card-order-v1). Banners and notes keep their places.
+  const whatIfFolds = Folds.create({ storage: foldStorage, key: "att-whatif-folds-v1" });
   function renderWhatIf(root) {
-    add(root, demoBanner());
-    yearUI.render(root); // the year-end tax check (architecture 49.7, 50.6), on the position as filed
-    rebalUI.render(root); // "Buy without selling" (architecture 55.5)
-    if (ui.mode === "mine") add(root, planUI.render());
-    root.appendChild(el("p", { class: "note", text: "Tick what you want to compare. Each reading or plan is applied to a copy of the same history; the filed position is always the reference." }));
+    const box = document.createElement("div");
+    add(box, demoBanner());
+    yearUI.render(box); // the year-end tax check (architecture 49.7, 50.6), on the position as filed
+    rebalUI.render(box); // "Buy without selling" (architecture 55.5)
+    if (ui.mode === "mine") add(box, planUI.render());
+    box.appendChild(el("p", { class: "note", text: "Tick what you want to compare. Each reading or plan is applied to a copy of the same history; the filed position is always the reference." }));
     const cards = switchCards();
-    root.appendChild(el("div", { class: "grid2" }, cards));
-    resultCards(root);
-    yearSoFarCard(root);
+    for (const c of cards) if (c) box.appendChild(c);
+    resultCards(box);
+    yearSoFarCard(box);
+    // one flat list: the rows of a two-column grid become cards of their own
+    const flat = [];
+    for (const n of Array.from(box.children)) {
+      if (n.classList && n.classList.contains("grid2")) for (const k of Array.from(n.children)) flat.push(k);
+      else flat.push(n);
+    }
+    const used = new Set();
+    const isCard = (n) => n.tagName === "SECTION" && n.classList.contains("card") && !!n.querySelector(":scope > .card-head > h2");
+    for (const n of flat) {
+      if (!isCard(n)) continue;
+      let id = n.getAttribute("data-k");
+      if (!id) id = "wf:" + (n.querySelector(":scope > .card-head > h2").textContent || "card").toLowerCase().replace(/[0-9]+/g, "").replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+      let u = id;
+      for (let i = 2; used.has(u); i++) u = id + "-" + i;
+      used.add(u);
+      n.setAttribute("data-k", u);
+    }
+    const slots = flat.map((n, i) => (isCard(n) ? i : -1)).filter((i) => i >= 0);
+    const ordered = CardMove.arrange("whatif", slots.map((i) => flat[i]));
+    const keys = [];
+    slots.forEach((slot, k) => {
+      const node = ordered[k];
+      const key = node.getAttribute("data-k");
+      keys.push(key);
+      const open = whatIfFolds.isOpen(key, true);
+      CardMove.foldBuilt(node, key, open, (want) => { whatIfFolds.set(key, want); render(); });
+      CardMove.decorate("whatif", node, { refresh: () => render() });
+      flat[slot] = node;
+    });
+    let barAt = flat.findIndex((n) => isCard(n));
+    const open = keys.filter((k) => whatIfFolds.isOpen(k, true));
+    const all = (want) => () => { whatIfFolds.setAll(keys, want); render(); };
+    const bar = CardMove.bar("whatif", {
+      refresh: () => render(),
+      count: () => open.length + " of " + keys.length + " cards open",
+      expand: all(true),
+      collapse: all(false),
+    });
+    flat.forEach((n, i) => {
+      if (i === barAt && keys.length > 1) root.appendChild(bar);
+      root.appendChild(n);
+    });
   }
 
   // ---------------------------------------------------------------- Holdings
@@ -48003,9 +48617,9 @@ const DashUI = (function () {
       items.push({ kind: "broker", id: br.broker, label: br.broker, sub: "broker · " + br.accounts.length + (br.accounts.length === 1 ? " account" : " accounts") });
       for (const a of br.accounts) if (br.accounts.length > 1 || a.name.toUpperCase() !== br.broker) items.push({ kind: "account", id: a.name, label: a.name, sub: "account at " + br.broker });
     }
-    const editor = BadgesUI.editor({ key: "data-badges-fold", summary: "Badges of your brokers and accounts", items, render: () => render() });
+    const editor = BadgesUI.editor({ key: "data-badges-fold", summary: "Full names and logos of your brokers and accounts", items, render: () => render(), names: { get: (k, id) => Labels.nameOf(labelBook(), k, id), set: setLabel } });
     if (!editor) return null;
-    return el("section", { class: "card", "data-k": "data-badges" }, el("div", { class: "card-head" }, el("h2", { text: "Badges" }), el("span", { class: "sub", text: "a mark in the lists of Performance" })), editor);
+    return el("section", { class: "card", "data-k": "data-badges" }, el("div", { class: "card-head" }, el("h2", { text: "Names and logos" }), el("span", { class: "sub", text: "shown in the lists, the family page and the backup" })), editor);
   }
 
   function renderData(root) {
@@ -48261,7 +48875,7 @@ const DashUI = (function () {
       }
     }
     for (const broker of Array.from(byBroker.keys()).sort()) {
-      const b = { key: "acct:" + broker, name: broker, accounts: Array.from(byBroker.get(broker)).sort(), value: null };
+      const b = { key: "acct:" + broker, name: Labels.show("broker", broker), id: broker, accounts: Array.from(byBroker.get(broker)).sort().map((x) => Labels.show("account", x)), accountIds: Array.from(byBroker.get(broker)).sort(), value: null };
       if (res && Array.isArray(res.positions)) {
         let sum = Dec.parse("0");
         let n = 0;
@@ -48534,7 +49148,7 @@ const DashUI = (function () {
 
   const ALLB_KEY = "att-allbackup-v1";
   const allb = { msg: null, preview: null, busy: false, memo: new Map() };
-  const allReady = () => ui.loaded && spend.loaded && poker.loaded && filed.loaded && costs.loaded && targets.loaded && family.loaded && statements.loaded;
+  const allReady = () => ui.loaded && spend.loaded && poker.loaded && filed.loaded && costs.loaded && targets.loaded && family.loaded && statements.loaded && labels.loaded;
   function readAllRec() {
     try {
       return AllBackup.readRecord(JSON.parse(localStorage.getItem(ALLB_KEY) || "null"));
@@ -48564,13 +49178,25 @@ const DashUI = (function () {
     }
     return allb.memo.get(b);
   }
-  const allFps = () => ({ invest: fpOf(doc), spend: bookFp(spend.book), poker: bookFp(poker.book), filed: bookFp(filed.book), costs: bookFp(costs.book), targets: targetsFp(), family: Family.isEmpty(family.book) ? "" : bookFp(family.book), statements: Statements.count(statements.book) ? bookFp(statements.book) : "" });
+  const allFps = () => ({ invest: fpOf(doc), spend: bookFp(spend.book), poker: bookFp(poker.book), filed: bookFp(filed.book), costs: bookFp(costs.book), targets: targetsFp(), family: Family.isEmpty(family.book) ? "" : bookFp(family.book), statements: Statements.count(statements.book) ? bookFp(statements.book) : "", labels: Labels.count(labels.book) ? bookFp(labels.book) : "", badges: badgesFp() });
+  // the badges live in localStorage (a look, 53.9) and are in the backup since format 5; the fingerprint is worked out again only when the stored text changed
+  let badgesMemo = { raw: null, fp: "" };
+  function badgesFp() {
+    let raw = "";
+    try {
+      raw = localStorage.getItem(Badges.KEY) || "";
+    } catch (e) {
+      raw = "";
+    }
+    if (raw !== badgesMemo.raw) badgesMemo = { raw, fp: Badges.count(Badges.read()) ? AllBackup.fingerprint(Badges.read()) : "" };
+    return badgesMemo.fp;
+  }
   /** An empty target mix has no fingerprint, so a backup made before the target mix existed (55.3) does not look out of date because of it. */
   const targetsFp = () => {
     const c = Targets.count(targets.book);
     return c.groups || c.members ? bookFp(targets.book) : "";
   };
-  const allHasData = () => hasData() || SpendBook.count(spend.book) > 0 || SpendBalances.count((spend.book && spend.book.balances) || SpendBalances.empty()) > 0 || PokerBook.count(poker.book).months > 0 || BrokerCosts.count(costs.book).places > 0 || Targets.count(targets.book).groups > 0 || !Family.isEmpty(family.book) || Statements.count(statements.book) > 0 || Filed.count(filed.book) > 0;
+  const allHasData = () => hasData() || SpendBook.count(spend.book) > 0 || SpendBalances.count((spend.book && spend.book.balances) || SpendBalances.empty()) > 0 || PokerBook.count(poker.book).months > 0 || BrokerCosts.count(costs.book).places > 0 || Targets.count(targets.book).groups > 0 || !Family.isEmpty(family.book) || Statements.count(statements.book) > 0 || Labels.count(labels.book) > 0 || Badges.count(Badges.read()) > 0 || Filed.count(filed.book) > 0;
   const allStatus = () => AllBackup.status({ now: new Date().toISOString(), rec: readAllRec(), fps: allFps(), hasData: allHasData() });
 
   async function makeAll() {
@@ -48591,6 +49217,8 @@ const DashUI = (function () {
       targets: targets.problem ? null : Targets.toBackup(targets.book, now),
       family: family.problem ? null : Family.toBackup(family.book, now),
       statements: statements.problem ? null : Statements.toBackup(statements.book, now),
+      labels: labels.problem ? null : Labels.toBackup(labels.book, now),
+      badges: Badges.toBackup(Badges.read(), now),
     }, now);
     if (!made.ok) {
       allb.busy = false;
@@ -48630,6 +49258,8 @@ const DashUI = (function () {
       return plural(c.notes, "note") + " · " + plural(c.people, "person", "people") + " to contact";
     }
     if (b === "statements") return plural(Statements.count(x.book), "statement link");
+    if (b === "labels") return plural(Labels.count(x.book), "name");
+    if (b === "badges") return plural(Badges.count(x.book), "badge or logo", "badges and logos");
     if (b === "costs") {
       const c = BrokerCosts.count(x.book);
       return plural(c.places, "account") + " · " + plural(c.rules, "rule") + " · " + plural(c.payments, "payment");
@@ -48653,7 +49283,7 @@ const DashUI = (function () {
       return render();
     }
     const read = {};
-    const readers = { invest: (t) => Store.parseBackup(t), spend: SpendBook.fromBackup, poker: PokerBook.fromBackup, filed: Filed.fromBackup, costs: BrokerCosts.fromBackup, targets: Targets.fromBackup, family: Family.fromBackup, statements: Statements.fromBackup };
+    const readers = { invest: (t) => Store.parseBackup(t), spend: SpendBook.fromBackup, poker: PokerBook.fromBackup, filed: Filed.fromBackup, costs: BrokerCosts.fromBackup, targets: Targets.fromBackup, family: Family.fromBackup, statements: Statements.fromBackup, labels: Labels.fromBackup, badges: Badges.fromBackup };
     for (const b of AllBackup.BOOKS) {
       if (r.parts[b] === undefined) continue;
       const x = readers[b](r.parts[b]);
@@ -48699,6 +49329,13 @@ const DashUI = (function () {
     if (pv.read.statements) {
       const x = await statements.save(pv.read.statements.book);
       if (!x.ok) bad.push("Statement links (" + x.text + ")");
+    }
+    if (pv.read.labels) {
+      const x = await labels.save(pv.read.labels.book);
+      if (!x.ok) bad.push("Names of accounts (" + x.text + ")");
+    }
+    if (pv.read.badges) {
+      if (!Badges.write(pv.read.badges.book)) bad.push("Logos and badges (this browser did not keep them)");
     }
     if (pv.read.invest) {
       await restoreDoc(pv.read.invest.doc, { savedAt: pv.read.invest.savedAt, name: pv.name });
@@ -48855,6 +49492,7 @@ const DashUI = (function () {
 
   /** Draws everything. hard = true: a new screen (throw the old one away); otherwise the open screen is patched in place. */
   function render(hard) {
+    Labels.setActive(labelBook());
     paintHeader();
     paintAreas();
     paintTabs();
@@ -49231,6 +49869,7 @@ const DashUI = (function () {
     loadTargets();
     family.load();
     statements.load();
+    labels.load();
   }
 
   init();
