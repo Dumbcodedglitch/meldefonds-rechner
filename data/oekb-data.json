@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T00:25:08.435Z",
+  "generatedAt": "2026-12-21T10:43:13.572Z",
   "funds": [
     {
       "isin": "IE00BK5BQT80",
@@ -228,6 +228,15 @@
     },
     {
       "isin": "IE00BZ043R46",
+      "year": 2026,
+      "currency": "USD",
+      "rateDate": "2026-12-16",
+      "agePerUnit": 0.1916,
+      "quellensteuerPerUnit": 0,
+      "korrekturPerUnit": 0.1916
+    },
+    {
+      "isin": "IE00BZ043R46",
       "year": 2025,
       "currency": "USD",
       "rateDate": "2025-12-18",
@@ -288,6 +297,15 @@
       "agePerUnit": 0.0602,
       "quellensteuerPerUnit": 0,
       "korrekturPerUnit": 0.0602
+    },
+    {
+      "isin": "IE00BDBRDM35",
+      "year": 2026,
+      "currency": "EUR",
+      "rateDate": "2026-12-16",
+      "agePerUnit": 0.1673,
+      "quellensteuerPerUnit": 0,
+      "korrekturPerUnit": 0.1673
     },
     {
       "isin": "IE00BDBRDM35",
@@ -480,6 +498,15 @@
     },
     {
       "isin": "IE00BF4RFH31",
+      "year": 2026,
+      "currency": "USD",
+      "rateDate": "2026-12-16",
+      "agePerUnit": 0.6935,
+      "quellensteuerPerUnit": 0.0133,
+      "korrekturPerUnit": 0.6739
+    },
+    {
+      "isin": "IE00BF4RFH31",
       "year": 2025,
       "currency": "USD",
       "rateDate": "2025-12-18",
@@ -540,6 +567,15 @@
       "agePerUnit": 0.1335,
       "quellensteuerPerUnit": 0.0081,
       "korrekturPerUnit": 0.1253
+    },
+    {
+      "isin": "IE00B4K48X80",
+      "year": 2026,
+      "currency": "EUR",
+      "rateDate": "2026-12-16",
+      "agePerUnit": 3.1128,
+      "quellensteuerPerUnit": 0.1477,
+      "korrekturPerUnit": 2.8965
     },
     {
       "isin": "IE00B4K48X80",
@@ -729,6 +765,15 @@
       "agePerUnit": 11.3708,
       "quellensteuerPerUnit": 0.7657,
       "korrekturPerUnit": 10.5838
+    },
+    {
+      "isin": "IE00B4L5Y983",
+      "year": 2026,
+      "currency": "USD",
+      "rateDate": "2026-12-16",
+      "agePerUnit": 2.8186,
+      "quellensteuerPerUnit": 0.2017,
+      "korrekturPerUnit": 2.5675
     },
     {
       "isin": "IE00B4L5Y983",
