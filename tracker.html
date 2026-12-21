@@ -17602,7 +17602,8 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  * equal shift(year, gain) in every figure, else the proposal shows no figures (fail closed).
  *
  * The year of a sale is the year its money is credited (§ 19 EStG): lastSafeDay names the latest trading day whose settlement (two business
- * days) still ends by 30 December.
+ * days) still ends by 30 December, with London's substitute bank holidays closed too (londonDays, architecture 58.3); safePassed says when it
+ * is too late for the year.
  *
  * Exact decimal text. Pure functions, no clock (the day comes from Liquidate's result). Runs in Node (tests) and in the page.
  */
@@ -17612,7 +17613,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 })(typeof self !== "undefined" ? self : this, function (Dec, Scenarios, TaxYear, Regular) {
   "use strict";
 
-  const VERSION = "yearend-0.2.0";
+  const VERSION = "yearend-0.3.0";
   const DP = 2;
   const MAX_DP = 6;
   const Z = Dec.mk(0n, DP);
@@ -17669,13 +17670,26 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   }
 
   /**
+   * The weekdays of late December of year y, other than 24, 25, 26 and 31 December, on which the London Stock Exchange neither trades nor
+   * settles: the substitute bank holidays of England and Wales when Christmas Day or Boxing Day falls on a weekend (gov.uk; the LSE's business
+   * days list 28 Dec 2026 as "Boxing Day (substitute)"; architecture 58.3). Christmas on a Saturday: Monday 27 and Tuesday 28; on a Sunday:
+   * Tuesday 27 (Boxing Day is Monday 26 itself); on a Friday (Boxing Day on a Saturday): Monday 28. Days of the month, in order.
+   */
+  function londonDays(y) {
+    const wd = new Date(Date.UTC(y, 11, 25)).getUTCDay();
+    return wd === 6 ? [27, 28] : wd === 0 ? [27] : wd === 5 ? [28] : [];
+  }
+
+  /**
    * The latest trading day of December of year y whose money is credited by 30 December: two settlement days after it, counting Monday to Friday
-   * and not 24, 25, 26 or 31 December (most exchanges and many banks are closed then). A trading day itself is such a day too.
+   * and not 24, 25, 26 or 31 December (most exchanges and many banks are closed then) nor London's substitute bank holidays (londonDays). One
+   * day for every exchange, the earliest (the card cannot know where a sale is traded; architecture 58.3). A trading day itself is such a day too.
    */
   function lastSafeDay(y) {
+    const london = londonDays(y);
     const ok = (d) => {
       const wd = new Date(Date.UTC(y, 11, d)).getUTCDay();
-      return wd !== 0 && wd !== 6 && d !== 24 && d !== 25 && d !== 26 && d !== 31;
+      return wd !== 0 && wd !== 6 && d !== 24 && d !== 25 && d !== 26 && d !== 31 && london.indexOf(d) < 0;
     };
     for (let d = 30; d >= 1; d--) {
       if (!ok(d)) continue;
@@ -17688,6 +17702,15 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
       if (n === 2 && k <= 30) return y + "-12-" + String(d).padStart(2, "0");
     }
     return y + "-12-01";
+  }
+
+  /**
+   * Whether the day `today` is later than `safeDay`, both YYYY-MM-DD (architecture 58.3): from then on a sale most likely counts in the next
+   * year, because its money is credited in January. False when either is not a day.
+   */
+  function safePassed(today, safeDay) {
+    const isDay = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
+    return isDay(today) && isDay(safeDay) && today > safeDay;
   }
 
   /**
@@ -18158,7 +18181,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return out;
   }
 
-  return { VERSION, lastSafeDay, lateSales, yearFigures, floorDiv, ceilDiv, emptyYear, shift, waysOf, taxOf, expectedReports, targets, compute, KEYS };
+  return { VERSION, londonDays, lastSafeDay, safePassed, lateSales, yearFigures, floorDiv, ceilDiv, emptyYear, shift, waysOf, taxOf, expectedReports, targets, compute, KEYS };
 });
 
 /* ---- src/app/targets.js ---- */
@@ -40582,6 +40605,11 @@ const YearEndUI = (function () {
   /** a as a percentage of b, one decimal (b above zero). */
   const share = (a, b) => Dec.str(Dec.divRound(Dec.mul(Dec.parse(String(a)), Dec.mk(100n, 0)), Dec.parse(String(b)), 1), 1).replace(/\.0$/, "");
   const half = (ratePercent) => Dec.str(Dec.normalize(Dec.divRound(Dec.parse(String(ratePercent)), Dec.mk(2n, 0), 3)));
+  /** The closed days of late December of year y in words, London's substitute bank holidays of that year included (architecture 58.3). */
+  const closedWords = (y) => {
+    const lon = YearEnd.londonDays(+y);
+    return "24 to 26 and 31 December are closed" + (lon.length ? ", and in " + y + " also " + lon.join(" and ") + " December in London (" + (lon.length === 1 ? "a UK bank holiday" : "UK bank holidays") + ")" : "");
+  };
 
   function create(host) {
     let memo = { base: null, liq: null, all: false, key: "", res: null };
@@ -40677,6 +40705,9 @@ const YearEndUI = (function () {
       if (!r) body.push(el("p", { class: "note", text: "Waiting for the prices of “If you sold everything today” (Holdings tab) …" }));
       else if (!r.ok) body.push(el("div", { class: "banner warn", "data-k": "ye-why" }, el("strong", { text: "The check cannot be worked out" }), el("span", { text: r.why })));
       else {
+        const late = YearEnd.safePassed(host.today(), r.safeDay);
+        if (late)
+          body.push(el("div", { class: "banner warn", "data-k": "ye-late", role: "status" }, el("strong", { text: "Too late to sell for " + y }), el("span", { text: "The last safe day to sell for " + y + " was " + fd(r.safeDay) + ". A sale now most likely counts in " + (+y + 1) + ", because its money is credited in January: the value date on the confirmation decides (§ 19 EStG). What follows is for information only." })));
         const f = r.figures;
         const income = M.sumMoney([f.ageEur, f.dividendsEur, f.otherEur]);
         const tn = r.taxNow;
@@ -40703,7 +40734,8 @@ const YearEndUI = (function () {
           if (r.more.length || st.all) body.push(el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn small", "data-key": "ye-all", text: st.all ? "Show the first 6" : "Work out the other " + plural(r.more.length, "position"), onclick: () => { st.all = !st.all; host.refresh(); } })));
         }
         const notes = [];
-        notes.push(listItem("info", "Sell by " + fd(r.safeDay) + " to be safe: a sale counts in the year its money is credited (§ 19 EStG), usually two business days after the trade, and 24 to 26 and 31 December are closed. Ask your broker for its last settlement day."));
+        const why = "a sale counts in the year its money is credited (§ 19 EStG), usually two business days after the trade; " + closedWords(y) + ". Ask your broker for its last settlement day.";
+        notes.push(late ? listItem("warn", "The last safe day was " + fd(r.safeDay) + ": " + why) : listItem("info", "Sell by " + fd(r.safeDay) + " to be safe: " + why));
         if (r.mode !== "none" && r.taxNow && r.taxNow.way === "OPTION") notes.push(listItem("warn", "This rests on the normal scale: only if you ask for it in your " + r.year + " return (Regelbesteuerungsoption, § 27a Abs 5 EStG). It then covers all your capital income of " + r.year + ". The Tax tab compares both ways."));
         if (r.mode === "harvest") notes.push(listItem("info", "Buying the same fund back at once is fine for a gain: in the same depot the moving average takes in the new price, so the cost of the position goes up by the gain realised. No Austrian rule against it was found."));
         if (r.mode === "take") {
@@ -40724,7 +40756,9 @@ const YearEndUI = (function () {
       if (host.today().slice(5, 7) !== "12") return null;
       const r = result(false);
       if (!r || !r.ok || r.mode === "none" || !r.more.length) return null;
-      const text = r.mode === "harvest" ? "About " + fm(r.target) + " of gains can still be realised in " + r.year + " without tax (" + WAY[r.taxNow.way] + "). The What-if tab shows what to sell by " + fd(r.safeDay) + "." : "Taking " + fm(r.target) + " of losses would save " + fm(r.saved) + " of tax on " + r.year + ". The What-if tab shows which, before " + fd(r.safeDay) + ".";
+      const text = YearEnd.safePassed(host.today(), r.safeDay)
+        ? "The last safe day to sell for " + r.year + " was " + fd(r.safeDay) + ". A sale now most likely counts in " + (+r.year + 1) + ": the value date on the confirmation decides."
+        : r.mode === "harvest" ? "About " + fm(r.target) + " of gains can still be realised in " + r.year + " without tax (" + WAY[r.taxNow.way] + "). The What-if tab shows what to sell by " + fd(r.safeDay) + "." : "Taking " + fm(r.target) + " of losses would save " + fm(r.saved) + " of tax on " + r.year + ". The What-if tab shows which, to sell by " + fd(r.safeDay) + ".";
       return el("div", { class: "banner warn", "data-k": "ye-banner", role: "status" }, el("strong", { text: "Year-end tax check" }), el("span", { text: text }), el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn small", "data-key": "ye-go", text: "Open the check", onclick: () => host.goTab("whatif") })));
     }
 
@@ -48177,7 +48211,7 @@ const DashUI = (function () {
     const n = late.sales.length;
     return el("div", { class: "banner info", "data-k": "late-sales:" + y },
       el("strong", { text: "Check the value date of " + plural(n, "sale") }),
-      el("span", { text: (n === 1 ? "This sale is" : "These sales are") + " dated after " + fd(late.safeDay) + ", the last trading day whose money was surely credited in " + y + ". A sale counts in the year its money is credited: the value date on the statement (§ 19 EStG). If that is in January, change the day of the row to the value date (in PortfolioSlicer, or on the Transactions tab if you typed it in). If the day shown is already the value date, nothing to do. Some brokers show the value date only in the trade confirmation." }),
+      el("span", { text: (n === 1 ? "This sale is" : "These sales are") + " dated after " + fd(late.safeDay) + ", the last trading day whose money was surely credited in " + y + ". A sale counts in the year its money is credited: the value date on the statement (§ 19 EStG). If that is in January, change the day of the row to the value date (in PortfolioSlicer, or on the Transactions tab: the row's Change button). If the day shown is already the value date, nothing to do. Some brokers show the value date only in the trade confirmation." }),
       el("ul", { class: "list" }, late.sales.map((x) => {
         const li = listItem("info", secShort(x.isin) + " · " + fd(x.date) + " · " + depotLabel(x.depot) + " · " + fq(x.qty) + " units");
         li.setAttribute("data-k", "late-sale:" + x.id);
