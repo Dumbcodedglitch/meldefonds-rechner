@@ -2,9 +2,75 @@
 <title>Austria Tax Tracker</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+/*
+ * Dark, light, or as the device (architecture 61). This file runs in the head of the page, before anything is painted, so that a light page
+ * never flashes dark. It puts data-theme="dark" or "light" on <html>; every colour follows from there (the tokens in app.template.html), no
+ * other script knows about it. The choice is kept in this browser only (att-theme-v1), never in a backup. Anything unreadable means dark.
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else {
+    root.Theme = api;
+    api.start(root);
+  }
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const KEY = "att-theme-v1";
+  const CHOICES = ["dark", "light", "auto"];
+
+  /** The choice a stored text stands for; dark for nothing, for anything unknown. Pure. */
+  const read = (text) => (CHOICES.indexOf(text) >= 0 ? text : "dark");
+  /** What is shown for a choice: "auto" goes by the device. Pure. */
+  const shown = (choice, deviceIsLight) => (choice === "light" || (choice === "auto" && deviceIsLight === true) ? "light" : "dark");
+
+  /** Starts it on a window: sets the theme now, marks the switch once the page is there, follows the device and the page's other tabs. */
+  function start(win) {
+    const doc = win.document;
+    const media = win.matchMedia ? win.matchMedia("(prefers-color-scheme: light)") : null;
+    let choice = "dark";
+    const load = () => {
+      try {
+        choice = read(win.localStorage.getItem(KEY));
+      } catch (e) {
+        choice = "dark"; // no storage: dark, and a press lasts until the page is closed
+      }
+    };
+    const paint = () => {
+      doc.documentElement.setAttribute("data-theme", shown(choice, !!(media && media.matches)));
+      for (const b of doc.querySelectorAll("[data-theme-choice]")) b.setAttribute("aria-pressed", String(b.getAttribute("data-theme-choice") === choice));
+    };
+    load();
+    paint();
+    if (media && media.addEventListener) media.addEventListener("change", paint);
+    win.addEventListener("storage", (e) => {
+      if (e.key !== KEY && e.key !== null) return;
+      load();
+      paint();
+    });
+    doc.addEventListener("DOMContentLoaded", paint);
+    doc.addEventListener("click", (e) => {
+      const b = e.target && e.target.closest ? e.target.closest("[data-theme-choice]") : null;
+      if (!b) return;
+      choice = read(b.getAttribute("data-theme-choice"));
+      try {
+        win.localStorage.setItem(KEY, choice);
+      } catch (err) {
+        /* not kept: it holds until the page is closed */
+      }
+      paint();
+    });
+  }
+
+  return { KEY, CHOICES, read, shown, start };
+});
+
+</script>
 <style>
 /* Layout: a sticky tab bar over one column of cards on a phone, two columns from 860 px; big figures in the body face, table figures in a mono face.
-   One deliberate dark look: deep ink-blue neutrals, a periwinkle accent, panels with a lit top edge, and status colours kept apart from
+   A dark look, and a light one that only changes the values of the tokens (src/app/theme.js, architecture 61). Dark: deep ink-blue neutrals, a periwinkle accent, panels with a lit top edge, and status colours kept apart from
    the series colours. The one thing that glows is the data: lines and bars have a soft halo (see charts.js); everything around them is quiet.
    Colours come from tokens. Series colours were checked with the palette validator on the card surface. */
 :root {
@@ -78,12 +144,188 @@
   --c-bm-2: #f27ce2;
   --c-bm-3: #f6d845;
   --c-bm-4: #8fc23c;
+  --c-earned: var(--c-bm-4); /* other income, bank accounts: the same light green on dark; a benchmark is nearly black on the light page, this is not */
   /* The fonts are the device's own (architecture 33.3): nothing is loaded from another site. A Manrope or JetBrains Mono installed on the device is used
      when the browser lets the page see it. */
   --font-body: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  /* the colours that used to stand inside the rules (architecture 61): the values are those of the dark look; the light page gives them others below */
+  --accent-hi: #AEC0FF;
+  --page-glow: radial-gradient(900px 420px at 50% -120px, rgba(98, 128, 255, 0.17), transparent 72%), radial-gradient(520px 320px at 100% 8%, rgba(45, 212, 170, 0.06), transparent 70%);
+  --warn-line: rgba(246, 194, 91, 0.35);
+  --bad-line: rgba(255, 128, 128, 0.4);
+  --info-line: rgba(134, 182, 255, 0.35);
+  --ok-line: rgba(74, 222, 154, 0.4);
+  --better-line: rgba(74, 222, 154, 0.45);
+  --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --glass-line: rgba(255, 255, 255, 0.12);
+  --glass: rgba(21, 29, 49, 0.78);
+  --pressed: rgba(255, 255, 255, 0.11);
+  --sk-pill: rgba(14, 20, 35, 0.82);
+  --sk-pill-line: rgba(255, 255, 255, 0.10);
+  --sk-edge: rgba(255, 255, 255, 0.18);
+  --sk-lead: rgba(255, 255, 255, 0.28);
+  --cv-on: rgba(25, 158, 112, 0.28);
+  --cv-off: rgba(180, 190, 212, 0.10);
+  --accent-ring: rgba(143, 168, 255, 0.55);
+  --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 20px 44px -28px rgba(0, 0, 0, 0.9);
+  --kpi-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --kpi-hover: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(143, 168, 255, 0.16);
+  --drag-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.7);
+  --dash-drag-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.95);
+  --tip-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(143, 168, 255, 0.06);
+  --paper-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0, 0, 0.35);
+  --hit: rgba(255, 255, 255, 0.035);
+  --hit-focus: rgba(143, 168, 255, 0.10);
+  --row-hover: rgba(143, 168, 255, 0.07);
+  --cross: rgba(205, 218, 255, 0.4);
+  --pill: rgba(9, 13, 24, 0.94);
+  --dots: rgba(156, 169, 196, 0.55);
+  --bm-ring: #0B1020;
+  --net-halo: rgba(11, 14, 20, 0.9);
+  --heat-ink-o: #1a1206;
+  --heat-ink: #FFFFFF;
+  --hatch: rgba(11, 14, 20, 0.32);
+  --ft-1: #1B2B4D;
+  --ft-ink-1: var(--fg);
+  --ft-2: #254C98;
+  --ft-ink-2: var(--fg);
+  --ft-3: #4080DF;
+  --ft-ink-3: #0B1020;
+  --ft-4: #7FB0EE;
+  --ft-ink-4: #0B1020;
+  --ft-5: #C4DCFA;
+  --ft-ink-5: #0B1020;
+  --ft-6: #FF8F3F;
+  --ft-ink-6: #0B1020;
+  --ft-ring: #FFE3C7;
+  --q-ring: #0B1020;
+  --glow: 0.5;
+  --t-real: var(--c-real);
+  --t-up: var(--c-real-line);
+  --t-cost: var(--c-sec-13);
   color-scheme: dark;
 }
+/* The light page (architecture 61): only other values for the same tokens. White cards on a cool grey page; the colours of the data are deeper, so
+   that each reads at least 3 to 1 on a white card and every word at least 4.5 to 1. The money put in is dark ink (white on the dark page). Thirteen of
+   the sixteen holding colours are the same as on dark, three (2, 7, 13) a little deeper; the four benchmarks, lighter than every holding on
+   dark, are darker than every holding here. Red is a loss and nothing else. Checked in tests/palette.test.js. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #EEF1F7;
+  --surface: #FFFFFF;
+  --surface-2: #F3F5FA;
+  --line: #DCE2EE;
+  --line-hi: #BAC5D9;
+  --grid: #E6EAF3;
+  --axis: #97A3BA;
+  --fg: #131A2B;
+  --muted: #56627C;
+  --accent: #3F5BD6;
+  --accent-hi: #4A66DE;
+  --accent-glow: rgba(63, 91, 214, 0.28);
+  --accent-ring: rgba(63, 91, 214, 0.4);
+  --accent-ink: #FFFFFF;
+  --lit: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0));
+  --ok: #086B41;
+  --ok-bg: rgba(8, 107, 65, 0.09);
+  --warn: #8A5A00;
+  --warn-bg: rgba(255, 190, 40, 0.2);
+  --bad: #C4202E;
+  --bad-bg: rgba(196, 40, 45, 0.08);
+  --info: #1F5FBF;
+  --info-bg: rgba(31, 95, 191, 0.09);
+  --warn-line: rgba(170, 115, 0, 0.4);
+  --bad-line: rgba(196, 40, 45, 0.4);
+  --info-line: rgba(31, 95, 191, 0.35);
+  --ok-line: rgba(8, 107, 65, 0.4);
+  --better-line: rgba(8, 107, 65, 0.5);
+  --c-filed: #2C74D1;
+  --c-gain: #0C8057;
+  --c-put: #1B2438; /* the money put in: dark ink, as white is on dark */
+  --c-real: #DB7D00;
+  --c-real-line: #D07600;
+  --c-age: #7568D8;
+  --c-div: #C08000;
+  --c-abroad: #C08000;
+  --c-austria: #2C74D1;
+  --c-more: #C4202E;
+  --c-less: #2C74D1;
+  --c-pie-2: #C08000;
+  --c-pie-other: #7C879E;
+  --c-sec-2: #C08000;
+  --c-sec-7: #53A454;
+  --c-sec-13: #9286CB;
+  --c-bm-1: #035F6B;
+  --c-bm-2: #791F99;
+  --c-bm-3: #714B00;
+  --c-bm-4: #073E00;
+  --c-earned: #6F9A1C;
+  --t-real: #A85200;
+  --t-up: #A85200;
+  --t-cost: #6A5CB0;
+  --page-glow: radial-gradient(900px 420px at 50% -120px, rgba(98, 128, 255, 0.12), transparent 72%), radial-gradient(520px 320px at 100% 8%, rgba(45, 212, 170, 0.07), transparent 70%);
+  --glass: rgba(255, 255, 255, 0.86);
+  --glass-line: rgba(19, 26, 43, 0.12);
+  --glass-shadow: 0 12px 32px rgba(28, 42, 80, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --pressed: rgba(63, 91, 214, 0.12);
+  --card-shadow: 0 1px 2px rgba(28, 42, 80, 0.05), 0 14px 32px -24px rgba(28, 42, 80, 0.35);
+  --kpi-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --kpi-hover: 0 0 0 1px rgba(63, 91, 214, 0.2);
+  --drag-shadow: 0 18px 40px -12px rgba(28, 42, 80, 0.4);
+  --dash-drag-shadow: 0 24px 60px -18px rgba(28, 42, 80, 0.5);
+  --tip-shadow: 0 16px 40px -12px rgba(28, 42, 80, 0.35);
+  --paper-shadow: 0 0 0 1px rgba(19, 26, 43, 0.1), 0 10px 30px rgba(28, 42, 80, 0.14);
+  --sk-pill: rgba(255, 255, 255, 0.86);
+  --sk-pill-line: rgba(19, 26, 43, 0.14);
+  --sk-edge: rgba(19, 26, 43, 0.2);
+  --sk-lead: rgba(19, 26, 43, 0.32);
+  --cv-on: rgba(12, 128, 87, 0.2);
+  --cv-off: rgba(86, 98, 124, 0.08);
+  --hit: rgba(19, 26, 43, 0.035);
+  --hit-focus: rgba(63, 91, 214, 0.1);
+  --row-hover: rgba(63, 91, 214, 0.06);
+  --cross: rgba(19, 26, 43, 0.4);
+  --pill: rgba(255, 255, 255, 0.96);
+  --dots: rgba(86, 98, 124, 0.6);
+  --bm-ring: #FFFFFF;
+  --net-halo: rgba(255, 255, 255, 0.95);
+  --q-ring: #FFFFFF;
+  --glow: 0.14;
+  /* heat cells go from pale (little) to strong (much), all with the dark ink */
+  --heat-ink: #131A2B;
+  --heat-ink-o: #131A2B;
+  --hatch: rgba(120, 20, 24, 0.16);
+  --ft-1: #D0E0FA;
+  --ft-2: #9CBFF4;
+  --ft-3: #6397E6;
+  --ft-4: #2A66C6;
+  --ft-5: #13356F;
+  --ft-ink-1: #131A2B;
+  --ft-ink-2: #131A2B;
+  --ft-ink-3: #0B1020;
+  --ft-ink-4: #FFFFFF;
+  --ft-ink-5: #FFFFFF;
+  --ft-ring: #8A3A00;
+}
+:root[data-theme="light"] .qb { --q-ink: #FFFFFF; } /* the benchmarks are dark here: white letters */
+/* the switch: Dark, Light, Auto */
+.theme-sw { display: inline-flex; gap: 2px; margin-left: auto; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+.theme-sw button { border: 0; background: none; color: var(--muted); border-radius: 999px; min-height: 30px; padding: 4px 11px; font: 600 12px/1.2 var(--font-body); cursor: pointer; }
+.theme-sw svg { display: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.theme-sw button:hover { color: var(--fg); }
+.theme-sw button[aria-pressed="true"] { background: var(--line); color: var(--fg); }
+/* on a phone the switch is three small pictures beside the title (the words stay for a screen reader), so that it takes no row of its own */
+@media (max-width: 480px) {
+  .theme-sw { padding: 2px; gap: 0; }
+  .theme-sw button { display: inline-grid; place-items: center; width: 36px; min-height: 32px; padding: 0; }
+  .theme-sw svg { display: block; }
+  .theme-sw span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .brand { gap: 8px; }
+  .brand h1 { font-size: 23px; }
+}
+@media (max-width: 389px) { .brand h1 { font-size: 21px; } }
+@media print { .theme-sw { display: none !important; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { background: var(--bg); }
@@ -99,7 +341,7 @@ body {
 }
 h1, h2, h3, h4, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
-body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(900px 420px at 50% -120px, rgba(98, 128, 255, 0.17), transparent 72%), radial-gradient(520px 320px at 100% 8%, rgba(45, 212, 170, 0.06), transparent 70%); }
+body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--page-glow); }
 h1 { font-size: 26px; line-height: 1.12; font-weight: 800; letter-spacing: -0.025em; }
 h2 { font-size: 17px; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
 h3 { font-size: 15px; font-weight: 650; }
@@ -111,12 +353,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .small { font-size: 13px; }
 .nw { white-space: nowrap; }
 
-.wrap { max-width: 1080px; margin-inline: auto; }
+.wrap { max-width: 1500px; margin-inline: auto; }
 .top { padding-top: 22px; display: grid; gap: 6px; }
 .brand { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.demo-badge { font: 600 11px/1 var(--font-mono); letter-spacing: 0.08em; color: var(--warn); background: var(--warn-bg); border: 1px solid rgba(246, 194, 91, 0.35); border-radius: 999px; padding: 6px 10px; }
+.demo-badge { font: 600 11px/1 var(--font-mono); letter-spacing: 0.08em; color: var(--warn); background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 999px; padding: 6px 10px; }
 .lede { color: var(--muted); max-width: 70ch; font-size: 14px; }
-.demo-badge.bad { color: var(--bad); background: var(--bad-bg); border-color: rgba(255, 128, 128, 0.4); }
+.demo-badge.bad { color: var(--bad); background: var(--bad-bg); border-color: var(--bad-line); }
 .badges { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .badges:empty { display: none; }
 .statusbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 32px; }
@@ -127,12 +369,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 /* The four parts of the page (architecture 38.2): Investments, Spending, Poker, Cash flow. A row of four buttons over the tabs; on a phone they share the width. */
 /* The four parts: a floating bar at the bottom of the screen, as in iPhone apps (architecture 41.7). It keeps the home bar's safe area, the
    page has room under its last card, the hover box stays above it, and it is not printed. */
-.areas { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: min(460px, calc(100vw - 20px)); box-sizing: border-box; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin: 0; padding: 5px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 28px; background: rgba(21, 29, 49, 0.78); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.areas { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: min(460px, calc(100vw - 20px)); box-sizing: border-box; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin: 0; padding: 5px; border: 1px solid var(--glass-line); border-radius: 28px; background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); box-shadow: var(--glass-shadow); }
 .part-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: transparent; border: 0; color: var(--muted); border-radius: 22px; padding: 6px 2px 5px; min-height: 50px; cursor: pointer; font: 600 11px/1.2 var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-tap-highlight-color: transparent; }
 .part-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .part-btn .pb-l { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .part-btn:hover { color: var(--fg); }
-.part-btn[aria-pressed="true"] { color: var(--fg); background: rgba(255, 255, 255, 0.11); }
+.part-btn[aria-pressed="true"] { color: var(--fg); background: var(--pressed); }
 .part-btn[aria-pressed="true"] svg { stroke: var(--accent); }
 .part-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* Cash flow (architecture 41): the savings rate badge, the flow picture, the coverage grid */
@@ -145,19 +387,19 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .sk-link { transition: opacity 0.15s; }
 .sk-links:hover .sk-link { opacity: 0.55; }
 .sk-links .sk-link:hover, .sk-links .sk-link:focus { opacity: 1; outline: none; }
-.sk-pill-bg { fill: rgba(14, 20, 35, 0.82); stroke: rgba(255, 255, 255, 0.10); }
+.sk-pill-bg { fill: var(--sk-pill); stroke: var(--sk-pill-line); }
 .sk-name { fill: var(--fg); font-family: var(--font-body); font-weight: 600; }
 .sk-amt { fill: var(--muted); font-family: var(--font-mono); font-weight: 500; }
 .sk-pill { pointer-events: none; }
 /* the picture in four columns (architecture 46.4) */
 .sk4-box { display: grid; gap: 8px; }
 .sk-by { justify-self: end; }
-.sk4 .sk-node { stroke: rgba(255, 255, 255, 0.18); stroke-width: 0.5; }
+.sk4 .sk-node { stroke: var(--sk-edge); stroke-width: 0.5; }
 .sk4 .sk-node:focus { outline: none; stroke: var(--fg); stroke-width: 1.5; }
-.sk-leader { stroke: rgba(255, 255, 255, 0.28); stroke-width: 1; fill: none; }
+.sk-leader { stroke: var(--sk-lead); stroke-width: 1; fill: none; }
 .heat.cover .hc.cv { font: 600 10px/1 var(--font-mono); display: inline-flex; align-items: center; justify-content: center; }
-.hc.cv-on { background: rgba(25, 158, 112, 0.28); color: var(--fg); }
-.hc.cv-off { background: rgba(180, 190, 212, 0.10); color: var(--muted); }
+.hc.cv-on { background: var(--cv-on); color: var(--fg); }
+.hc.cv-off { background: var(--cv-off); color: var(--muted); }
 .cashbar select { max-width: 200px; }
 body { padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)) !important; }
 html { scroll-padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); } /* what the browser scrolls into view (a field, the keyboard's focus) stays clear of the bar */
@@ -210,13 +452,13 @@ body.parts-top-on .areas { opacity: 0; visibility: hidden; transform: translate(
 .tab { flex: 1 1 auto; background: transparent; border: 1px solid transparent; color: var(--muted); border-radius: 999px; padding: 8px 10px; min-height: 40px; cursor: pointer; font-weight: 600; font-size: 14px; white-space: nowrap; transition: color 0.15s, background 0.15s, box-shadow 0.2s; }
 @media (min-width: 520px) { .tab { flex: 0 0 auto; padding-inline: 16px; font-size: 15px; } .tabs { gap: 4px; padding-inline: 16px; flex-wrap: wrap; overflow-x: visible; } }
 .tab:hover { color: var(--fg); }
-.tab[aria-selected="true"] { color: var(--accent-ink); background: linear-gradient(180deg, #AEC0FF, var(--accent)); font-weight: 700; box-shadow: 0 0 0 1px rgba(143, 168, 255, 0.55), 0 6px 22px -6px var(--accent-glow); }
+.tab[aria-selected="true"] { color: var(--accent-ink); background: linear-gradient(180deg, var(--accent-hi), var(--accent)); font-weight: 700; box-shadow: 0 0 0 1px var(--accent-ring), 0 6px 22px -6px var(--accent-glow); }
 
 main { display: grid; gap: 16px; padding-top: 16px; }
 .grid2 { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 860px) { .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .span2 { grid-column: 1 / -1; } }
 
-.card { background: var(--lit), var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 16px; min-width: 0; display: grid; gap: 14px; align-content: start; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 20px 44px -28px rgba(0, 0, 0, 0.9); }
+.card { background: var(--lit), var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 16px; min-width: 0; display: grid; gap: 14px; align-content: start; box-shadow: var(--card-shadow); }
 @media (min-width: 640px) { .card { padding: 20px; } }
 .card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .card-head .sub { color: var(--muted); font-size: 13px; }
@@ -242,7 +484,7 @@ main { display: grid; gap: 16px; padding-top: 16px; }
 .mv-grip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .mv-card { position: relative; }
 .mv-card > .card-head > h2 { margin-right: auto; }
-.mv-card.mv-dragged { z-index: 20; box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.7); border-color: var(--accent); opacity: 0.96; pointer-events: none; }
+.mv-card.mv-dragged { z-index: 20; box-shadow: var(--drag-shadow); border-color: var(--accent); opacity: 0.96; pointer-events: none; }
 .mv-card.mv-drop-before::before, .mv-card.mv-drop-after::after { content: ""; position: absolute; left: 0; right: 0; height: 4px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 12px var(--accent-glow); z-index: 15; }
 .mv-card.mv-drop-before::before { top: -10px; }
 .mv-card.mv-drop-after::after { bottom: -10px; }
@@ -253,13 +495,13 @@ body.mv-dragging, body.mv-dragging * { cursor: grabbing !important; user-select:
 @media (prefers-reduced-motion: reduce) { .fold-btn::before { transition: none; } }
 .note { color: var(--muted); font-size: 13px; max-width: 78ch; }
 .chart-note { margin: 8px 0 0; }
-.banner { border: 1px solid rgba(246, 194, 91, 0.35); background: var(--warn-bg); border-radius: 12px; padding: 12px 14px; font-size: 14px; display: grid; gap: 4px; }
+.banner { border: 1px solid var(--warn-line); background: var(--warn-bg); border-radius: 12px; padding: 12px 14px; font-size: 14px; display: grid; gap: 4px; }
 .banner strong { color: var(--warn); }
-.banner.info { border-color: rgba(134, 182, 255, 0.35); background: var(--info-bg); }
+.banner.info { border-color: var(--info-line); background: var(--info-bg); }
 .banner.info strong { color: var(--info); }
-.banner.bad { border-color: rgba(255, 128, 128, 0.4); background: var(--bad-bg); }
+.banner.bad { border-color: var(--bad-line); background: var(--bad-bg); }
 .banner.bad strong { color: var(--bad); }
-.banner.ok { border-color: rgba(74, 222, 154, 0.4); background: var(--ok-bg); }
+.banner.ok { border-color: var(--ok-line); background: var(--ok-bg); }
 .banner.ok strong { color: var(--ok); }
 .banner .btn-row, .banner > div:last-child:has(.btn) { margin-top: 4px; }
 .banner > summary { min-height: 0; }
@@ -280,7 +522,7 @@ body.mv-dragging, body.mv-dragging * { cursor: grabbing !important; user-select:
 @media (max-width: 359px) { .kpis { grid-template-columns: minmax(0, 1fr); } }
 @media (min-width: 700px) { .kpis.six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 699px) { .kpis > .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; } }
-.kpi { background: var(--lit), var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; min-width: 0; display: grid; gap: 3px; align-content: start; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05); transition: border-color 0.15s, box-shadow 0.2s; }
+.kpi { background: var(--lit), var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; min-width: 0; display: grid; gap: 3px; align-content: start; box-shadow: var(--kpi-shadow); transition: border-color 0.15s, box-shadow 0.2s; }
 .kpi .label { color: var(--muted); font-size: 12px; font-weight: 500; }
 .kpi .value { font: 700 clamp(17px, 5vw, 26px)/1.15 var(--font-body); font-variant-numeric: tabular-nums; letter-spacing: -0.025em; overflow-wrap: anywhere; }
 .kpi .value.pos { color: var(--ok); }
@@ -296,7 +538,7 @@ body.mv-dragging, body.mv-dragging * { cursor: grabbing !important; user-select:
 .seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .seg span { display: block; padding: 8px 12px; min-height: 38px; font-size: 13px; color: var(--muted); text-align: center; }
 .sub-row .seg { flex: 1 1 100%; }
-.seg input:checked + span { background: linear-gradient(180deg, #AEC0FF, var(--accent)); color: var(--accent-ink); font-weight: 700; box-shadow: 0 0 18px -4px var(--accent-glow); }
+.seg input:checked + span { background: linear-gradient(180deg, var(--accent-hi), var(--accent)); color: var(--accent-ink); font-weight: 700; box-shadow: 0 0 18px -4px var(--accent-glow); }
 .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
 .seg label:has(input:disabled) { cursor: not-allowed; }
 .seg input:disabled { cursor: not-allowed; }
@@ -323,7 +565,7 @@ body.mv-dragging, body.mv-dragging * { cursor: grabbing !important; user-select:
 .fields.tight { gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); flex: 1 1 320px; }
 .field.wide textarea { max-width: 640px; min-height: 96px; resize: vertical; line-height: 1.4; }
 .field textarea[readonly] { color: var(--muted); }
-input[type="date"] { color-scheme: dark; }
+input[type="date"] { color-scheme: inherit; }
 details { border-top: 1px solid var(--line); padding-top: 10px; }
 details > summary { cursor: pointer; font-weight: 500; list-style: none; display: flex; align-items: center; gap: 8px; min-height: 32px; }
 details > summary::-webkit-details-marker { display: none; }
@@ -334,7 +576,7 @@ details .body { padding-top: 8px; display: grid; gap: 10px; }
 
 .year-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .year-chip { background: var(--surface-2); border: 1px solid var(--line); color: var(--fg); border-radius: 10px; padding: 8px 12px; min-height: 40px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono); }
-.year-chip[aria-pressed="true"] { background: linear-gradient(180deg, #AEC0FF, var(--accent)); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; box-shadow: 0 0 16px -4px var(--accent-glow); }
+.year-chip[aria-pressed="true"] { background: linear-gradient(180deg, var(--accent-hi), var(--accent)); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; box-shadow: 0 0 16px -4px var(--accent-glow); }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--ok); }
 .dot.warn { background: var(--warn); }
 .dot.bad { background: var(--bad); }
@@ -435,8 +677,8 @@ details .body { padding-top: 8px; display: grid; gap: 10px; }
 .tick.lab { font: 12px var(--font-body); fill: var(--fg); }
 .dlabel { fill: var(--fg); font: 600 12px var(--font-body); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
 .hit { fill: transparent; cursor: default; }
-.hit:hover { fill: rgba(255, 255, 255, 0.035); }
-.hit:focus { outline: none; fill: rgba(143, 168, 255, 0.10); }
+.hit:hover { fill: var(--hit); }
+.hit:focus { outline: none; fill: var(--hit-focus); }
 /* the pie (27.3): a ring with the total in the hole; the legend is beside it from 640 px and under it on a phone */
 .pie-body { display: grid; gap: 14px; justify-items: center; }
 .pie-ring { max-width: 280px; }
@@ -488,16 +730,16 @@ button.pick-btn:hover .pb-name { text-decoration: underline; text-underline-offs
 .line.thin.heavy.dim { opacity: 0.25; }
 .line.thin.heavy.hot { stroke-width: 3.8; }
 @media (prefers-reduced-motion: reduce) { .line.thin { transition: none; } }
-.lineglow { fill: none; stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; opacity: 0.5; pointer-events: none; }
-.barglow { opacity: 0.5; pointer-events: none; }
+.lineglow { fill: none; stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; opacity: var(--glow); pointer-events: none; }
+.barglow { opacity: var(--glow); pointer-events: none; }
 .area { stroke: none; pointer-events: none; }
 .marker { stroke: var(--surface); stroke-width: 2; }
 .marker-halo { opacity: 0.28; stroke: none; pointer-events: none; }
-.cross { stroke: rgba(205, 218, 255, 0.4); stroke-width: 1; pointer-events: none; }
-.pill-bg { fill: rgba(9, 13, 24, 0.94); stroke-width: 1; }
+.cross { stroke: var(--cross); stroke-width: 1; pointer-events: none; }
+.pill-bg { fill: var(--pill); stroke-width: 1; }
 .pill-link { fill: none; stroke-width: 1; opacity: 0.6; pointer-events: none; }
 .pill-t { fill: var(--fg); font: 600 11px var(--font-mono); }
-.tip, .tipbox { background: color-mix(in srgb, var(--surface-2) 90%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border: 1px solid var(--line-hi); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; line-height: 1.45; pointer-events: none; box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(143, 168, 255, 0.06); }
+.tip, .tipbox { background: color-mix(in srgb, var(--surface-2) 90%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border: 1px solid var(--line-hi); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; line-height: 1.45; pointer-events: none; box-shadow: var(--tip-shadow); }
 .tip { position: absolute; top: 4px; z-index: 6; min-width: 170px; max-width: 280px; }
 .tip-title { font-weight: 700; margin-bottom: 5px; }
 .tip-row { display: flex; align-items: center; gap: 8px; }
@@ -526,9 +768,9 @@ button.pick-btn:hover .pb-name { text-decoration: underline; text-underline-offs
 /* a number or name that has more to tell: the pointer says so, the keyboard can reach it */
 [data-tip] { cursor: help; }
 [data-tip]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-.kpi[data-tip]:hover, .kpi[data-tip]:focus-visible { border-color: var(--line-hi); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(143, 168, 255, 0.16), 0 12px 30px -14px var(--accent-glow); }
-.tbl tbody tr[data-tip]:hover, .bridge li[data-tip]:hover, .tipname:hover { background: rgba(143, 168, 255, 0.07); }
-.tipname { border-radius: 6px; text-decoration: underline dotted rgba(156, 169, 196, 0.55); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.kpi[data-tip]:hover, .kpi[data-tip]:focus-visible { border-color: var(--line-hi); box-shadow: var(--kpi-hover), 0 12px 30px -14px var(--accent-glow); }
+.tbl tbody tr[data-tip]:hover, .bridge li[data-tip]:hover, .tipname:hover { background: var(--row-hover); }
+.tipname { border-radius: 6px; text-decoration: underline dotted var(--dots); text-underline-offset: 3px; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .tipbox, .kpi, .tab, .legend .lg { transition: none; } }
 /* forced colours and high contrast: the glow is only light, take it away and keep the solid marks */
 @media (forced-colors: active), (prefers-contrast: more) {
@@ -542,9 +784,9 @@ button.pick-btn:hover .pb-name { text-decoration: underline; text-underline-offs
 
 .btn { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; min-height: 40px; cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1.25; }
 .btn:hover { border-color: var(--axis); }
-.btn.primary { background: linear-gradient(180deg, #AEC0FF, var(--accent)); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; box-shadow: 0 8px 22px -10px var(--accent-glow); }
+.btn.primary { background: linear-gradient(180deg, var(--accent-hi), var(--accent)); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; box-shadow: 0 8px 22px -10px var(--accent-glow); }
 .btn.primary:hover { filter: brightness(1.06); box-shadow: 0 10px 26px -8px var(--accent-glow); }
-.btn.danger { color: var(--bad); border-color: rgba(255, 128, 128, 0.4); background: transparent; }
+.btn.danger { color: var(--bad); border-color: var(--bad-line); background: transparent; }
 .btn.danger:hover { background: var(--bad-bg); border-color: var(--bad); }
 .btn.small { min-height: 32px; padding: 4px 10px; font-size: 13px; }
 .btn.quiet { background: transparent; color: var(--muted); }
@@ -664,7 +906,7 @@ button.rowlink:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .ychip { position: relative; flex: 0 0 auto; cursor: pointer; }
 .ychip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .ychip span { display: block; padding: 7px 13px; min-height: 38px; font-size: 13px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); font-variant-numeric: tabular-nums; }
-.ychip input:checked + span { background: linear-gradient(180deg, #AEC0FF, var(--accent)); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; box-shadow: 0 0 16px -4px var(--accent-glow); }
+.ychip input:checked + span { background: linear-gradient(180deg, var(--accent-hi), var(--accent)); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; box-shadow: 0 0 16px -4px var(--accent-glow); }
 .ychip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ychip:has(input:disabled) { cursor: not-allowed; }
 .ychip input:disabled { cursor: not-allowed; }
@@ -673,7 +915,7 @@ button.rowlink:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .benchbar { display: grid; gap: 4px; min-width: 0; margin: 2px 0 4px; }
 .benchbar .ychips { flex-wrap: wrap; overflow: visible; padding-bottom: 0; }
 .bchip span { display: inline-flex; align-items: center; gap: 8px; }
-.bsw { display: inline-block; width: 20px; height: 5px; border-radius: 3px; flex: 0 0 auto; background: var(--bm, var(--muted)); box-shadow: 0 0 0 1.5px #0B1020; }
+.bsw { display: inline-block; width: 20px; height: 5px; border-radius: 3px; flex: 0 0 auto; background: var(--bm, var(--muted)); box-shadow: 0 0 0 1.5px var(--bm-ring); }
 .bm1 { --bm: var(--c-bm-1); }
 .bm2 { --bm: var(--c-bm-2); }
 .bm3 { --bm: var(--c-bm-3); }
@@ -713,22 +955,22 @@ span.hc { cursor: default; }
 @media (min-width: 860px) { .grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .grid3 > .mini > .sub-head { margin-top: 0; }
 .whisker { stroke: var(--fg); stroke-width: 1.5; fill: none; opacity: 0.85; pointer-events: none; }
-.net-path { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; filter: drop-shadow(0 0 2px rgba(11, 14, 20, 0.9)); }
+.net-path { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; filter: drop-shadow(0 0 2px var(--net-halo)); }
 .net-dot { stroke: var(--surface); stroke-width: 1; pointer-events: none; }
 /* Spending in the new look (architecture 45.7): spending cells in orange (a cost is not a loss), the roles, the changes */
 .hm-o1 { background-color: color-mix(in srgb, var(--c-real-line) 14%, var(--surface-2)); }
 .hm-o2 { background-color: color-mix(in srgb, var(--c-real-line) 26%, var(--surface-2)); }
 .hm-o3 { background-color: color-mix(in srgb, var(--c-real-line) 40%, var(--surface-2)); }
 .hm-o4 { background-color: color-mix(in srgb, var(--c-real-line) 56%, var(--surface-2)); }
-.hm-o5 { background-color: color-mix(in srgb, var(--c-real-line) 72%, var(--surface-2)); color: #1a1206; }
+.hm-o5 { background-color: color-mix(in srgb, var(--c-real-line) 72%, var(--surface-2)); color: var(--heat-ink-o); }
 .chg { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.chg.up { color: var(--c-real-line); }
+.chg.up { color: var(--t-up); }
 .chg.down { color: var(--c-gain); }
 .chg.flat { color: var(--muted); }
-.kpi .value.chg-up-v { color: var(--c-real-line); }
+.kpi .value.chg-up-v { color: var(--t-up); }
 .kpi .value.role-fixed { color: color-mix(in srgb, var(--c-austria) 70%, var(--fg)); }
 .kpi .value.role-essential { color: color-mix(in srgb, var(--c-pie-5) 70%, var(--fg)); }
-.kpi .value.role-flexible { color: var(--c-real); }
+.kpi .value.role-flexible { color: var(--t-real); }
 .role-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; background: var(--rc); vertical-align: -1px; flex: 0 0 auto; }
 .role-legend { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); margin: 4px 0 12px; }
 @media (min-width: 860px) { .role-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -750,9 +992,9 @@ span.hc { cursor: default; }
 @media (max-width: 759px) { .tbl.roles .wide-only { display: none; } .tbl.roles .narrow-only { display: block; } .tbl.roles select { min-width: 0; width: 100%; } }
 .hm-s1 { background-color: color-mix(in srgb, var(--c-austria) 16%, var(--surface-2)); }
 .hm-s2 { background-color: color-mix(in srgb, var(--c-austria) 28%, var(--surface-2)); }
-.hm-s3 { background-color: color-mix(in srgb, var(--c-austria) 40%, var(--surface-2)); color: #fff; }
-.hm-s4 { background-color: color-mix(in srgb, var(--c-austria) 54%, var(--surface-2)); color: #fff; }
-.hm-s5 { background-color: color-mix(in srgb, var(--c-austria) 68%, var(--surface-2)); color: #fff; }
+.hm-s3 { background-color: color-mix(in srgb, var(--c-austria) 40%, var(--surface-2)); color: var(--heat-ink); }
+.hm-s4 { background-color: color-mix(in srgb, var(--c-austria) 54%, var(--surface-2)); color: var(--heat-ink); }
+.hm-s5 { background-color: color-mix(in srgb, var(--c-austria) 68%, var(--surface-2)); color: var(--heat-ink); }
 .heat .ycol { padding-left: 6px; }
 .tbl td.tc { padding: 3px 4px; }
 .tbl td.tc .hc { min-height: 28px; line-height: 28px; padding: 0 8px; text-align: right; white-space: nowrap; }
@@ -776,7 +1018,7 @@ details.lines > summary { cursor: pointer; color: var(--accent); font-size: 13px
 .rowform { grid-column: 1 / -1; display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 6px; min-width: 0; font-size: 13px; }
 .rowform .note.mono { overflow-wrap: anywhere; }
 .pm-tbl td { padding: 4px 4px; vertical-align: middle; }
-.pm-tbl input, .pm-tbl select, .pm-add input[type="month"] { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; color: var(--fg); padding: 6px 8px; min-height: 36px; font: 13px var(--font-mono); font-variant-numeric: tabular-nums; color-scheme: dark; }
+.pm-tbl input, .pm-tbl select, .pm-add input[type="month"] { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; color: var(--fg); padding: 6px 8px; min-height: 36px; font: 13px var(--font-mono); font-variant-numeric: tabular-nums; color-scheme: inherit; }
 .pm-tbl input:hover, .pm-tbl select:hover, .pm-add input[type="month"]:hover { border-color: var(--axis); }
 .pm-tbl select { font-family: var(--font-body); }
 .pm-tbl input.n { width: 100%; min-width: 88px; text-align: right; }
@@ -789,10 +1031,10 @@ input.invalid, select.invalid { border-color: var(--bad) !important; box-shadow:
 /* broker costs (architecture 48.4): a cost is not a loss, so lavender, never red */
 .hm-l1 { background-color: color-mix(in srgb, var(--c-sec-13) 18%, var(--surface-2)); }
 .hm-l2 { background-color: color-mix(in srgb, var(--c-sec-13) 30%, var(--surface-2)); }
-.hm-l3 { background-color: color-mix(in srgb, var(--c-sec-13) 44%, var(--surface-2)); color: #fff; }
-.hm-l4 { background-color: color-mix(in srgb, var(--c-sec-13) 58%, var(--surface-2)); color: #fff; }
-.hm-l5 { background-color: color-mix(in srgb, var(--c-sec-13) 72%, var(--surface-2)); color: #fff; }
-.tone-cost { color: var(--c-sec-13); }
+.hm-l3 { background-color: color-mix(in srgb, var(--c-sec-13) 44%, var(--surface-2)); color: var(--heat-ink); }
+.hm-l4 { background-color: color-mix(in srgb, var(--c-sec-13) 58%, var(--surface-2)); color: var(--heat-ink); }
+.hm-l5 { background-color: color-mix(in srgb, var(--c-sec-13) 72%, var(--surface-2)); color: var(--heat-ink); }
+.tone-cost { color: var(--t-cost); }
 /* batch G (architecture 49): the all-in cost table, the year-end loss check */
 .ai-table th.indent { padding-left: 18px; font-weight: 400; }
 .kv-rows { display: grid; gap: 4px; margin-top: 8px; }
@@ -805,7 +1047,7 @@ input.invalid, select.invalid { border-color: var(--bad) !important; box-shadow:
 .lead-text { font-size: 15px; line-height: 1.45; margin: 12px 0 8px; }
 .ye-cand { margin-top: 10px; }
 /* rakeback per site (architecture 48.5): rakeback and promotions light orange, never red */
-.tone-extra { color: var(--c-real); }
+.tone-extra { color: var(--t-real); }
 .tbl td.strong { font-weight: 700; }
 .tbl tr.muted-row th { color: var(--muted); font-style: italic; }
 .e-meta .pos { color: var(--ok); }
@@ -831,37 +1073,37 @@ input.invalid, select.invalid { border-color: var(--bad) !important; box-shadow:
 .hm-0 { background-color: var(--surface-2); }
 .hm-p1 { background-color: color-mix(in srgb, var(--c-gain) 20%, var(--surface-2)); }
 .hm-p2 { background-color: color-mix(in srgb, var(--c-gain) 32%, var(--surface-2)); }
-.hm-p3 { background-color: color-mix(in srgb, var(--c-gain) 44%, var(--surface-2)); color: #fff; }
-.hm-p4 { background-color: color-mix(in srgb, var(--c-gain) 56%, var(--surface-2)); color: #fff; }
-.hm-p5 { background-color: color-mix(in srgb, var(--c-gain) 68%, var(--surface-2)); color: #fff; }
+.hm-p3 { background-color: color-mix(in srgb, var(--c-gain) 44%, var(--surface-2)); color: var(--heat-ink); }
+.hm-p4 { background-color: color-mix(in srgb, var(--c-gain) 56%, var(--surface-2)); color: var(--heat-ink); }
+.hm-p5 { background-color: color-mix(in srgb, var(--c-gain) 68%, var(--surface-2)); color: var(--heat-ink); }
 .hm-n1 { background-color: color-mix(in srgb, var(--c-more) 20%, var(--surface-2)); }
 .hm-n2 { background-color: color-mix(in srgb, var(--c-more) 32%, var(--surface-2)); }
-.hm-n3 { background-color: color-mix(in srgb, var(--c-more) 44%, var(--surface-2)); color: #fff; }
-.hm-n4 { background-color: color-mix(in srgb, var(--c-more) 56%, var(--surface-2)); color: #fff; }
-.hm-n5 { background-color: color-mix(in srgb, var(--c-more) 68%, var(--surface-2)); color: #fff; }
+.hm-n3 { background-color: color-mix(in srgb, var(--c-more) 44%, var(--surface-2)); color: var(--heat-ink); }
+.hm-n4 { background-color: color-mix(in srgb, var(--c-more) 56%, var(--surface-2)); color: var(--heat-ink); }
+.hm-n5 { background-color: color-mix(in srgb, var(--c-more) 68%, var(--surface-2)); color: var(--heat-ink); }
 /* a loss is also hatched, so it can be told from a gain without colour */
-.hm-n1, .hm-n2, .hm-n3, .hm-n4, .hm-n5 { background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgba(11, 14, 20, 0.32) 5px 7px); }
+.hm-n1, .hm-n2, .hm-n3, .hm-n4, .hm-n5 { background-image: repeating-linear-gradient(135deg, transparent 0 5px, var(--hatch) 5px 7px); }
 /* "Fund income against the price" (architecture 28.3, the colours 29.4): six FIXED steps of the share of the price taxed, so that a share has the same colour in every year and every
    fund. Under 3 % three calm blues (manageable), 3 to 10 % two lighter blues, 10 % and more orange (the outliers) with a ring and heavy type besides, so that it never rests on colour alone.
    Checked on the dark card: neighbours differ by at least 15 (OKLab x 100) in normal sight and 13.8 under colour-blind simulation, text contrast at least 4.8:1. */
 .ft-0 { background-color: var(--surface-2); }
-.ft-1 { background-color: #1B2B4D; color: var(--fg); }
-.ft-2 { background-color: #254C98; color: var(--fg); }
-.ft-3 { background-color: #4080DF; color: #0B1020; }
-.ft-4 { background-color: #7FB0EE; color: #0B1020; }
-.ft-5 { background-color: #C4DCFA; color: #0B1020; }
-.ft-6 { background-color: #FF8F3F; color: #0B1020; font-weight: 700; box-shadow: inset 0 0 0 2px #FFE3C7; }
-.hc.sel.ft-6 { box-shadow: inset 0 0 0 2px #FFE3C7, 0 0 0 2px var(--accent); }
-.hc.part.ft-3, .hc.part.ft-4, .hc.part.ft-5, .hc.part.ft-6 { outline-color: #0B1020; }
+.ft-1 { background-color: var(--ft-1); color: var(--ft-ink-1); }
+.ft-2 { background-color: var(--ft-2); color: var(--ft-ink-2); }
+.ft-3 { background-color: var(--ft-3); color: var(--ft-ink-3); }
+.ft-4 { background-color: var(--ft-4); color: var(--ft-ink-4); }
+.ft-5 { background-color: var(--ft-5); color: var(--ft-ink-5); }
+.ft-6 { background-color: var(--ft-6); color: var(--ft-ink-6); font-weight: 700; box-shadow: inset 0 0 0 2px var(--ft-ring); }
+.hc.sel.ft-6 { box-shadow: inset 0 0 0 2px var(--ft-ring), 0 0 0 2px var(--accent); }
+.hc.part.ft-3, .hc.part.ft-4, .hc.part.ft-5, .hc.part.ft-6 { outline-color: currentColor; }
 .ftlegend { gap: 6px 14px; }
 .ftlegend .hl-item { display: inline-flex; align-items: center; gap: 6px; }
 /* "Fund income tax" on the Holdings tab (architecture 29.3, 29.4): the KESt of a security in a year, five steps of the blue of Austrian tax over the card (12, 29, 46, 63 and 80 %: the lightness steps are at least 0.06 apart in OKLCH; white text from the third step) */
 .fi-0 { background-color: var(--surface-2); color: var(--muted); }
 .fi-1 { background-color: color-mix(in srgb, var(--c-austria) 12%, var(--surface-2)); }
 .fi-2 { background-color: color-mix(in srgb, var(--c-austria) 29%, var(--surface-2)); }
-.fi-3 { background-color: color-mix(in srgb, var(--c-austria) 46%, var(--surface-2)); color: #fff; }
-.fi-4 { background-color: color-mix(in srgb, var(--c-austria) 63%, var(--surface-2)); color: #fff; }
-.fi-5 { background-color: color-mix(in srgb, var(--c-austria) 80%, var(--surface-2)); color: #fff; }
+.fi-3 { background-color: color-mix(in srgb, var(--c-austria) 46%, var(--surface-2)); color: var(--heat-ink); }
+.fi-4 { background-color: color-mix(in srgb, var(--c-austria) 63%, var(--surface-2)); color: var(--heat-ink); }
+.fi-5 { background-color: color-mix(in srgb, var(--c-austria) 80%, var(--surface-2)); color: var(--heat-ink); }
 .heat.fi td { min-width: 56px; }
 .heat.fi thead th:first-child, .heat.fi tbody th { white-space: normal; width: 200px; max-width: 200px; padding-right: 4px; overflow-wrap: anywhere; }
 .heat.fi tbody th { font-weight: 600; }
@@ -905,6 +1147,28 @@ input.invalid, select.invalid { border-color: var(--bad) !important; box-shadow:
 .sw { width: 22px; height: 22px; border-radius: 6px; border: 0; padding: 0; cursor: pointer; background: var(--bd); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
 .sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--fg), inset 0 0 0 1px rgba(0, 0, 0, 0.3); }
 .pick-row .badge { margin-right: 2px; }
+/* a wide window (architecture 60): main has two columns, every card takes both, and two cards marked "half" (Dom.halves) stand side by side.
+   A half card is narrower than the page, so what is laid out by the window's width is laid out by the card's own width in it. */
+@media (min-width: 1280px) {
+  #view { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #view > * { grid-column: 1 / -1; }
+  #view > .half { grid-column: auto; container-type: inline-size; align-self: start; } /* each keeps its own height: a short one is not stretched into an empty box */
+  /* a table of two or three columns stays narrow enough that a name and its figure are read together */
+  .tbl:has(thead):not(:has(thead th:nth-child(4))) { max-width: 880px; }
+  /* a long list in a full-width card (spending entries, transactions): two beside each other; name-and-figure lines stay narrow */
+  .entries { grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); column-gap: 32px; }
+  .rows[data-k="tx-rows"] { grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); align-items: start; }
+  .kv { max-width: 880px; }
+  .sec .field select, .closure .field select { max-width: 560px; }
+  @container (max-width: 760px) {
+    .half .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .half .kpis > .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  }
+  @container (max-width: 640px) {
+    .half .pie-body { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+    .half .pie-legend { width: 100%; max-width: 420px; }
+  }
+}
 /* the Dashboard (54.5, 56.3): one column on a phone, two from 700 px, three from 980 px; once measured ("packed") every block spans
    the 8 px rows of its own height and a later block moves up into a hole (dense), so no gaps are left; dragged by its grip */
 .dash-bar { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
@@ -925,7 +1189,7 @@ input.invalid, select.invalid { border-color: var(--bad) !important; box-shadow:
 .dash-open { flex: 0 0 auto; border: 0; background: none; padding: 4px 2px; color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .dash-open:hover { text-decoration: underline; }
 body.dash-dragging, body.dash-dragging * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
-.dash-card.dragging { z-index: 20; opacity: 0.92; box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.95), 0 0 0 2px var(--accent); transition: none; }
+.dash-card.dragging { z-index: 20; opacity: 0.92; box-shadow: var(--dash-drag-shadow), 0 0 0 2px var(--accent); transition: none; }
 .dash-card.drop-before::before, .dash-card.drop-after::after { content: ""; position: absolute; top: 6px; bottom: 6px; width: 4px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
 .dash-card.drop-before::before { left: -11px; }
 .dash-card.drop-after::after { right: -11px; }
@@ -955,7 +1219,7 @@ details.pick { margin-top: 6px; }
 details.pick > summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; padding: 4px 0; list-style-position: inside; }
 .pick-list { display: grid; gap: 2px; max-height: 320px; overflow-y: auto; padding: 6px 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
 .pick-row { display: flex; align-items: center; gap: 8px; padding: 6px 6px; border-radius: 8px; cursor: pointer; font-size: 14px; }
-.pick-row:hover { background: rgba(143, 168, 255, 0.07); }
+.pick-row:hover { background: var(--row-hover); }
 .pick-row.sub { padding-left: 28px; }
 .pick-row.off { opacity: 0.6; cursor: default; }
 .pick-row input { width: 18px; height: 18px; flex: 0 0 auto; accent-color: var(--accent); }
@@ -1032,7 +1296,7 @@ tr.gone .held-mark { background: transparent; box-shadow: inset 0 0 0 1px var(--
 /* a year that is not whole for that fund: a solid frame inside the cell, and the words "so far" or "from 3 Jul" */
 .q-part { outline: 2px solid color-mix(in srgb, var(--q-ink, #0B1020) 80%, transparent); outline-offset: -4px; }
 /* a loss: a real minus sign in the figure and a small red dot with a dark ring, so that it reads on every colour (red is for a loss and nothing else) */
-.q-loss::after { content: ""; position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--c-more); box-shadow: 0 0 0 2px #0B1020; }
+.q-loss::after { content: ""; position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--c-more); box-shadow: 0 0 0 2px var(--q-ring); }
 .q-dim { opacity: 0.28; }
 .q-hot { box-shadow: 0 0 0 2px var(--accent); z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .qc { transition: none; } }
@@ -1062,7 +1326,7 @@ tr.gone .held-mark { background: transparent; box-shadow: inset 0 0 0 1px var(--
 .br-track i.neg { background: var(--c-more); }
 .cmp { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
 .cmp-side { border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); padding: 12px 14px; min-width: 0; }
-.cmp-side.better { border-color: rgba(74, 222, 154, 0.45); }
+.cmp-side.better { border-color: var(--better-line); }
 .cmp-side h3 { margin: 0; font-size: 14px; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .cmp-side .kv { padding-top: 8px; }
 .kv dt.strong, .kv dd.strong { font-weight: 600; color: var(--fg); }
@@ -1079,7 +1343,7 @@ tr.gone .held-mark { background: transparent; box-shadow: inset 0 0 0 1px var(--
 .pi-key { display: inline-flex; align-items: center; gap: 6px; }
 .pi-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 main > .rp, main > .rp-bar { min-width: 0; }
-main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0, 0, 0.35); }
+main .rp { box-shadow: var(--paper-shadow); }
 @media print {
   html, body.rp-open { background: #fff !important; color: #000 !important; }
   body.rp-open::before, body.rp-open::after { display: none !important; }
@@ -1202,7 +1466,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
 .rb-rename { width: min(100%, 220px); }
 .list li.rb-sec { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .rb-picks { display: flex; flex-wrap: wrap; gap: 6px; }
-.rb-picks .btn[aria-pressed="true"] { background: linear-gradient(180deg, #AEC0FF, var(--accent)); color: var(--accent-ink); border-color: var(--accent); }
+.rb-picks .btn[aria-pressed="true"] { background: linear-gradient(180deg, var(--accent-hi), var(--accent)); color: var(--accent-ink); border-color: var(--accent); }
 .rb-card .ok-text { color: var(--ok); }
 .rb-card .warn-text { color: var(--warn); }
 .rb-sum { margin: 0; font-weight: 600; }
@@ -1212,6 +1476,11 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     <div class="brand">
       <h1>Austria Tax Tracker</h1>
       <span id="badges" class="badges"></span>
+      <span class="theme-sw" role="group" aria-label="Light or dark page">
+        <button type="button" data-theme-choice="dark" data-key="theme:dark" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg><span>Dark</span></button>
+        <button type="button" data-theme-choice="light" data-key="theme:light" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7"/></svg><span>Light</span></button>
+        <button type="button" data-theme-choice="auto" data-key="theme:auto" aria-pressed="false" title="As your device is set"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor"/></svg><span>Auto</span></button>
+      </span>
     </div>
     <p class="lede" id="lede"></p>
     <div class="statusbar" id="status"></div>
@@ -12015,6 +12284,8 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  *                                before and after, accounts and tickers new and gone, and tickers renamed
  *   carrySecurities(draft, list) copies the security settings of renamed tickers to their new ticker in a draft of the document
  *   rowText(info)                one row in words, for the screen
+ *   keptChanges(edits, text)     each of his changes to rows against a file: its row is there, the file already has the row as the
+ *                                change made it, a row he left out is gone from the file too, or the change will be lost (59.4)
  *
  * How rows are matched. Both files are read by the importer (src/import/core.js), without the owner's changes. A row of the new file is
  * the same as one of the old when its key without the row number (account, day, type, ticker, units, price, fee; TransID and the columns
@@ -12216,7 +12487,60 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return [x.date || "no day", x.account, x.type, x.ticker, (x.qty || "–") + (x.price ? " at " + x.price : "") + (x.fee && x.fee !== "0" ? ", fee " + x.fee : "")].join(" · ");
   }
 
-  return { VERSION, compare, carrySecurities, rowText, FIELDS };
+  // ---------------------------------------------------------------- his changes against a file (architecture 59.4)
+
+  // The places of a row's fields in its key (core.js 5b: account, day, type, ticker, units, price, fee) and the fields a change may set.
+  const KEY_AT = { account: 0, date: 1, type: 2, ticker: 3, qty: 4, price: 5, fee: 6 };
+  const keyFields = (a) => ({ account: a[0], date: String(a[1]).replace(/^\?/, ""), type: a[2], ticker: a[3], qty: a[4], price: a[5], fee: a[6] });
+
+  /**
+   * The key of a row as a change made it: the change's key (it holds the row's fields) with the values the change sets, the numbers
+   * written as the importer's key writes them (as numbers: "40.00" is "40"). { key, row, was } or null when the key cannot be read.
+   */
+  function madeBy(e) {
+    let a;
+    try {
+      a = JSON.parse(String(e.key).replace(/#\d+$/, ""));
+    } catch (x) {
+      return null;
+    }
+    if (!Array.isArray(a) || a.length !== 7) return null;
+    const was = keyFields(a);
+    const set = e.set && typeof e.set === "object" ? e.set : {};
+    for (const f of Object.keys(KEY_AT)) {
+      if (typeof set[f] !== "string") continue;
+      if (f === "qty" || f === "price" || f === "fee") {
+        const p = PS.decParse(set[f]);
+        a[KEY_AT[f]] = p.ok ? (p.value === null ? "" : numText(p.value)) : "?" + set[f];
+      } else a[KEY_AT[f]] = set[f];
+    }
+    return { key: JSON.stringify(a), row: keyFields(a), was };
+  }
+
+  /**
+   * His changes to rows (doc.edits: [{ key, set, drop }]) against the text of a file: for each, FINDS (its row is in the file: it still
+   * applies), IN_FILE (its row is not, but the file has a row exactly as the change made it: the file already does what the change did),
+   * GONE_TOO (a row he left out that the file does not have either: nothing is lost) or LOST (neither: the change will be lost).
+   * Returns { ok: true, items: [{ key, drop, set, state, row, was }] } (row: the fields as the change made them; was: as the key holds
+   * them) or { ok: false, fatal } when the file cannot be read.
+   */
+  function keptChanges(edits, text) {
+    const list = (Array.isArray(edits) ? edits : []).filter((e) => e && typeof e.key === "string");
+    if (!list.length) return { ok: true, items: [] };
+    const b = PS.analyse(typeof text === "string" ? text : "", {});
+    if (b.fatal) return { ok: false, fatal: b.fatal };
+    const rows = b.rows.filter((r) => !r.placeholder);
+    const full = new Set(rows.map((r) => String(r.key)));
+    const base = new Set(rows.map((r) => String(r.key).replace(/#\d+$/, "")));
+    const items = list.map((e) => {
+      const m = madeBy(e);
+      const state = full.has(e.key) ? "FINDS" : e.drop === true ? "GONE_TOO" : m && base.has(m.key) ? "IN_FILE" : "LOST";
+      return { key: e.key, drop: e.drop === true, set: e.set && typeof e.set === "object" ? e.set : {}, state, row: m ? m.row : null, was: m ? m.was : null };
+    });
+    return { ok: true, items };
+  }
+
+  return { VERSION, compare, carrySecurities, rowText, keptChanges, FIELDS };
 });
 
 /* ---- src/app/closure-edit.js ---- */
@@ -12604,6 +12928,128 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
   }
 
   return { VERSION, MAX_PRICE_LAG_DAYS, isDay, targets, rows, change, noteOf, sentence, setPrice, suggestPrices, fillPrices, fillText, lastCloseOn };
+});
+
+/* ---- src/app/pools.js ---- */
+/*
+ * Pools: which of his accounts count as one depot for the tax, for the screens (architecture 59.3).
+ *
+ * The converter gives every account a depot: the name of the account itself, or the depot set on Data step 3 (doc.accounts[name].depot).
+ * Accounts with the same depot are one securities account for the average cost (12.2 item 6: one securities-account number is one
+ * depot). On 9 Dec 2026 he typed display names into that field, which pooled accounts without a visible sign (58.8). This module reads
+ * the converter's accounts table ({ name, broker, kind, year, depot }) and says, as data, what is pooled, what looks wrong, which accounts
+ * can be pooled with which, and what to store for a change. It decides no figure: the converter does that from the stored depot.
+ *
+ *   groupsOf(accounts)          [{ depot, accounts: [names], state, ok, isAccountName }] for every depot of two or more accounts and every
+ *                               account under a depot name that is not its own. state: OK (one broker, one kind, one TBSZ year, the depot
+ *                               is the name of one of its accounts), NAME (the depot is no name of an account in it), BROKERS (accounts of
+ *                               different brokers), KINDS (a TBSZ with a regular account, or TBSZ of different years), ALONE (one account
+ *                               under another name). isAccountName: the depot is the name of one of his accounts (in it or not).
+ *   choicesFor(accounts, name)  the accounts that can be one securities account with `name`: the same broker, the same kind and, for a
+ *                               TBSZ, the same year, whose depot is its own or an OK pool; [{ name, depot, with: [names in that depot] }].
+ *                               Empty when `name` is pooled already (undo first) or nothing fits.
+ *   change(accounts, name, to)  what to store, { account: depot text } ("" = its own depot): to = an account name joins that account's
+ *                               depot; to = "" makes every account of name's depot its own depot again (the others point at it).
+ *                               null when the account is unknown or the choice does not fit.
+ *
+ * Pure functions, no DOM, no clock. Runs in Node (tests) and in the page. NOT on the tax side (tools/tax-files.js). No real data here.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.Pools = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const VERSION = "pools-0.1.0";
+  const cmpStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+
+  /** The accounts table as plain rows; an empty depot is the account's own name, as in the converter. */
+  function rowsOf(accounts) {
+    return (Array.isArray(accounts) ? accounts : [])
+      .filter((a) => isObj(a) && typeof a.name === "string" && a.name !== "")
+      .map((a) => ({
+        name: a.name,
+        broker: typeof a.broker === "string" ? a.broker : "",
+        kind: a.kind === "TBSZ" ? "TBSZ" : "REGULAR",
+        year: typeof a.year === "string" ? a.year : "",
+        depot: typeof a.depot === "string" && a.depot !== "" ? a.depot : a.name,
+      }));
+  }
+
+  /** Two accounts that can be one securities account: one broker, one kind, and one year for a TBSZ. */
+  const fits = (a, b) => a.broker !== "" && a.broker === b.broker && a.kind === b.kind && (a.kind !== "TBSZ" || a.year === b.year);
+
+  function byDepot(rows) {
+    const m = new Map();
+    for (const a of rows) {
+      if (!m.has(a.depot)) m.set(a.depot, []);
+      m.get(a.depot).push(a);
+    }
+    for (const list of m.values()) list.sort((x, y) => cmpStr(x.name, y.name));
+    return m;
+  }
+
+  function stateOf(depot, list) {
+    if (list.length === 1) return "ALONE";
+    if (new Set(list.map((a) => a.broker)).size > 1) return "BROKERS";
+    if (!list.every((a) => fits(a, list[0]))) return "KINDS";
+    if (!list.some((a) => a.name === depot)) return "NAME";
+    return "OK";
+  }
+
+  function groupsOf(accounts) {
+    const rows = rowsOf(accounts);
+    const names = new Set(rows.map((a) => a.name));
+    const out = [];
+    for (const [depot, list] of byDepot(rows)) {
+      if (list.length === 1 && list[0].name === depot) continue; // its own depot: nothing to say
+      const state = stateOf(depot, list);
+      out.push({ depot, accounts: list.map((a) => a.name), state, ok: state === "OK", isAccountName: names.has(depot) });
+    }
+    out.sort((a, b) => cmpStr(a.accounts[0], b.accounts[0]) || cmpStr(a.depot, b.depot));
+    return out;
+  }
+
+  /** Whether an account is its own depot and no other account points at it. */
+  function isFree(rows, me) {
+    return me.depot === me.name && !rows.some((a) => a !== me && a.depot === me.name);
+  }
+
+  function choicesFor(accounts, name) {
+    const rows = rowsOf(accounts);
+    const me = rows.find((a) => a.name === name);
+    if (!me || !isFree(rows, me)) return [];
+    const groups = byDepot(rows);
+    const out = [];
+    for (const a of rows) {
+      if (a === me || !fits(a, me)) continue;
+      const list = groups.get(a.depot) || [a];
+      // its own depot (alone or with others pointing at it), or a pool that is right: never join one that is wrong already
+      const plain = list.length === 1 && list[0].name === a.depot;
+      if (!plain && stateOf(a.depot, list) !== "OK") continue;
+      if (!list.every((b) => fits(b, me))) continue;
+      out.push({ name: a.name, depot: a.depot, with: list.map((b) => b.name) });
+    }
+    out.sort((x, y) => cmpStr(x.name, y.name));
+    return out;
+  }
+
+  function change(accounts, name, to) {
+    const rows = rowsOf(accounts);
+    const me = rows.find((a) => a.name === name);
+    if (!me) return null;
+    if (to === "" || to === null || to === undefined) {
+      const out = {};
+      for (const a of rows) if (a.depot === me.depot) out[a.name] = "";
+      return out;
+    }
+    if (!choicesFor(accounts, name).some((c) => c.name === to)) return null;
+    const other = rows.find((a) => a.name === to);
+    return { [name]: other.depot };
+  }
+
+  return { VERSION, groupsOf, choicesFor, change };
 });
 
 /* ---- src/app/demo.js ---- */
@@ -17582,7 +18028,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  *
  * So the check works with the tax of the year T(x): what the capital income of the year costs in Austria if one more realised result x (a gain,
  * or a loss when x < 0) is added, in the cheaper of the two ways (or in the way he chose on the Tax tab), with his figures of the Tax tab (other
- * income, credits, deductions) and the higher end of the credit range (reading B: the cautious figure). T is worked out by the engine's own
+ * income, credits, deductions) and the lower end of the credit range (reading B, the higher tax). T is worked out by the engine's own
  * functions: the year's figures are moved by x exactly as the tax year adds a sale (shift, checked against TaxYear's own figures at x = 0), the
  * foreign-tax credit by TaxYear.creditAt, the two ways by Regular.paid. Then:
  *
@@ -20970,8 +21416,11 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return go;
   }
 
-  /** On a phone (a chart narrower than 480 px) a chart over time gets 15 % more height, so that its lines and bars are not squeezed (architecture 53.4). */
-  const roomy = (H, W) => (W < 480 ? Math.round(H * 1.15) : H);
+  /**
+   * On a phone (a chart narrower than 480 px) a chart over time gets 15 % more height, so that its lines and bars are not squeezed (architecture 53.4);
+   * a chart of 1100 px or wider gets 30 % more, so that it is not flat (architecture 60).
+   */
+  const roomy = (H, W) => (W < 480 ? Math.round(H * 1.15) : W >= 1100 ? Math.round(H * 1.3) : H);
 
   // ---------------------------------------------------------------- vertical bars
 
@@ -22603,7 +23052,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
           rows: rows.map((r) => ({ key: r.isin, cells: [short(r.isin)].concat(cats.map((y, i) => dash(r.kest[i])), [dash(r.total)]) })),
           total: ["All securities"].concat(sums.map((d) => dash(d)), [dash(grand)]),
         },
-        note: "KESt" + rate + " on the fund income (agE) that the OeKB reported for each year, before the foreign-tax credit and before the loss offset of that year. It is what the fund income cost in tax, not what was paid: the Overview has what was paid. In the grid the darker a cell, the more tax: five steps up to the biggest cell." + (negative ? " A year with a negative figure is in the table and is not tinted; the bars show the positive parts only." : ""),
+        note: "KESt" + rate + " on the fund income (agE) that the OeKB reported for each year, before the foreign-tax credit and before the loss offset of that year. It is what the fund income cost in tax, not what was paid: the Overview has what was paid. In the grid the stronger the colour of a cell, the more tax: five steps up to the biggest cell." + (negative ? " A year with a negative figure is in the table and is not tinted; the bars show the positive parts only." : ""),
       };
     }
 
@@ -30885,6 +31334,20 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return M(t);
   }
 
+  /**
+   * { ISIN: type } for kzOfIncome, from the converter's ticker table (architecture 59.5): the type that counts (the one he chose, or a
+   * fund with OeKB reports found by itself), for every ticker with a valid ISIN, as convert.js typeOfIsin keeps it. The document's
+   * securities are keyed by ticker, so they cannot be handed in as they are (every payout of a fund went to KZ 863 that way).
+   */
+  function typesOf(tickers) {
+    const out = {};
+    for (const t of Array.isArray(tickers) ? tickers : []) {
+      if (!isObj(t) || t.isinStatus !== "OK" || typeof t.isin !== "string" || t.isin === "") continue;
+      out[t.isin] = (typeof t.type === "string" && t.type) || out[t.isin] || "";
+    }
+    return out;
+  }
+
   /** The Kennzahl of an income line of the engine, or null (OTHER_SPECIAL has none). Kinds and pools: taxyear.js; the form: 39.2. */
   function kzOfIncome(line, secTypes) {
     if (line.kind === "INTEREST_BANK") return "861";
@@ -31283,7 +31746,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     return x.high ? x.amount + " to " + x.high : String(x.amount);
   }
 
-  return { VERSION, build, viewProblem, kzOfIncome, sumTexts, amountText, FUND_TYPES };
+  return { VERSION, build, viewProblem, kzOfIncome, typesOf, sumTexts, amountText, FUND_TYPES };
 });
 
 /* ---- src/export/pack-sheets.js ---- */
@@ -33627,7 +34090,8 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
  * Spending book. Every copy is checked against its own SHA-256 when the book is loaded or restored: a damaged book is never partly used.
  *
  * compare(filedPack, nowPack) says, figure by figure, what is different today and the likely cause (new OeKB data, other sales, a changed
- * treatment, other rates or settings, a newer program); it does no tax maths, it only puts two packs side by side.
+ * treatment, other rates or settings, a newer program, another way of filing or other figures typed for it); it does no tax maths, it only
+ * puts two packs side by side.
  *
  * Pure functions, no DOM, no clock (the moment is handed in). Runs in Node (tests) and in the page.
  */
@@ -33753,6 +34217,7 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     settings: { de: "Andere Einstellungen", en: "Different settings" },
     program: { de: "Eine neuere Version des Programms", en: "A newer version of the program" },
     status: { de: "Der Status des Jahres hat sich geändert (vollständig, vorläufig)", en: "The status of the year changed (complete, provisional)" },
+    filing: { de: "Andere Angaben zur Einreichung: wie das Jahr erklärt wurde (Sondersteuersatz oder Regelbesteuerung) oder die dafür eingetragenen Einkünfte, Absetzbeträge oder Abzüge", en: "A change in how the year was filed (special rates or the normal scale) or in the income, credits or deductions typed for it" },
     other: { de: "Keine Ursache in den Eingangsdaten erkennbar: bitte prüfen", en: "No cause found in the inputs: please check" },
   };
 
@@ -33800,6 +34265,16 @@ main .rp { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0,
     d("versions", "engine", filed.versions.engine, now.versions.engine, "program");
     d("versions", "taxyear", filed.versions.taxyear, now.versions.taxyear, "program");
     d("status", "year", { complete: filed.status.complete, provisional: filed.status.provisional }, { complete: now.status.complete, provisional: now.status.provisional }, "status");
+    // how the year was filed and the figures typed for it, and the tax paid in that way (architecture 59.5). An item is compared only when
+    // the filed copy holds it, so a copy made before it existed is not shown as changed. The tax paid is a result, like the Kennzahlen:
+    // its own difference names no cause (a new sale changes it too), the way and the typed figures do.
+    const has = (k) => Object.prototype.hasOwnProperty.call(filed, k);
+    const wayOf = (x) => (isObj(x) ? { way: x.way, assumed: !!x.assumed } : null);
+    const typedOf = (x) => (isObj(x) ? { otherEur: x.otherEur, creditsEur: x.creditsEur, deductionsEur: x.deductionsEur } : null);
+    const paidOf = (x) => (isObj(x) ? { way: x.way, abroadEur: x.abroadEur, austriaLowEur: x.austriaLowEur, austriaHighEur: x.austriaHighEur } : null);
+    if (has("filedWay")) d("filing", "way", wayOf(filed.filedWay), wayOf(now.filedWay), "filing");
+    if (has("regular")) d("filing", "typed", typedOf(filed.regular), typedOf(now.regular), "filing");
+    if (has("paid")) d("paid", "tax", paidOf(filed.paid), paidOf(now.paid), null);
     out.same = out.diffs.length === 0;
     if (!out.same && causes.size === 0) causes.add("other");
     out.causes = Array.from(causes).sort();
@@ -34038,7 +34513,20 @@ const Dom = (function () {
     } else patchChildren(container, tmp);
   }
 
-  return { el, add, fold, $, chip, listItem, card, foldCard, patchChildren, paint, bind };
+  /**
+   * Cards that stand two side by side on a wide window (architecture 60, the CSS of "half"). They are marked in pairs, in their order,
+   * so one card is never alone in half the width: an odd last one, or one without a neighbour, keeps the whole width. Gives back the cards.
+   */
+  function halves(cards) {
+    const there = cards.filter(Boolean);
+    for (let i = 0; i + 1 < there.length; i += 2) {
+      there[i].classList.add("half");
+      there[i + 1].classList.add("half");
+    }
+    return there;
+  }
+
+  return { el, add, fold, $, chip, listItem, card, foldCard, halves, patchChildren, paint, bind };
 })();
 
 /* ---- src/app/ui-cardmove.js ---- */
@@ -34421,7 +34909,7 @@ const DataUI = (function () {
   // ---------------------------------------------------------------- the checklist
 
   function create(host) {
-    const st = { open: {}, auto: null, advanceFrom: null, msg: {}, errs: {}, paste: { text: "", result: null }, restore: null, confirmDelete: false, copyText: "", busy: "", pend: {} };
+    const st = { open: {}, auto: null, advanceFrom: null, msg: {}, errs: {}, paste: { text: "", result: null }, restore: null, confirmDelete: false, copyText: "", busy: "", pend: {}, pool: null };
 
     const doc = () => host.doc();
     const conv = () => host.conv();
@@ -34621,7 +35109,7 @@ const DataUI = (function () {
         return;
       }
       st.changed = null;
-      st.preview = { name: file.name, text: file.text, diff, carry: true, tax: null };
+      st.preview = { name: file.name, text: file.text, diff, carry: true, tax: null, kept: PsDiff.keptChanges(d.edits || [], file.text) };
       st.preview.tax = host.previewTax ? host.previewTax(nextDocOf(st.preview)) : null;
     }
     function applyPreview() {
@@ -34652,9 +35140,12 @@ const DataUI = (function () {
       return rows;
     }
 
-    /** The tax of each year before and after, from the page's own calculation of both documents (host.previewTax). */
-    function taxTable(tax) {
-      if (!tax || tax.error) return note(tax && tax.error ? "The tax of the new file could not be worked out: " + tax.error : "");
+    /**
+     * The tax of each year before and after, from the page's own calculation of both documents (host.previewTax). w: the words, for
+     * another change than a new file (the pool field, architecture 59.3): { changed(n), same, star, errors(after, before) }.
+     */
+    function taxTable(tax, w) {
+      if (!tax || tax.error) return note(tax && tax.error ? (w ? "The tax with this change could not be worked out: " : "The tax of the new file could not be worked out: ") + tax.error : "");
       const years = Array.from(new Set(Object.keys(tax.before.years).concat(Object.keys(tax.after.years)))).sort();
       if (!years.length) return note("No tax year can be worked out yet, before or after (see the steps below).");
       const Z = { realizedNetEur: "0.00", ageEur: "0.00", kestBeforeCreditEur: "0.00" };
@@ -34674,12 +35165,12 @@ const DataUI = (function () {
       });
       const changedYears = years.filter((y) => JSON.stringify(tax.before.years[y] || Z) !== JSON.stringify(tax.after.years[y] || Z)).length;
       return el("div", { class: "pv-tax" },
-        el("p", { class: "note", text: changedYears ? "Your tax, worked out with the old file and with the new one (as filed; " + plural(changedYears, "year") + " differ" + (changedYears === 1 ? "s" : "") + ", in orange). Gains are your realised gains and losses after offsetting; the tax is the 27.5 % before any foreign tax is credited." : "Your tax is the same in every year with the new file (as filed)." }),
+        el("p", { class: "note", text: w ? (changedYears ? w.changed(changedYears) : w.same) : changedYears ? "Your tax, worked out with the old file and with the new one (as filed; " + plural(changedYears, "year") + " differ" + (changedYears === 1 ? "s" : "") + ", in orange). Gains are your realised gains and losses after offsetting; the tax is the 27.5 % before any foreign tax is credited." : "Your tax is the same in every year with the new file (as filed)." }),
         el("div", { class: "tbl-wrap" }, el("table", { class: "tbl pv-tax-tbl" },
           el("thead", {}, el("tr", {}, el("th", { text: "Year" }), el("th", { class: "num", text: "Gains before" }), el("th", { class: "num", text: "Gains after" }), el("th", { class: "num", text: "Tax before" }), el("th", { class: "num", text: "Tax after" }))),
           el("tbody", {}, body))),
-        stars ? note("* Not final with that file: something is missing or blocked there (a sale of more than an account held, say), so that figure is not the year's tax.") : null,
-        tax.after.errors ? note("With the new file " + plural(tax.after.errors, "error") + " would stop the numbers from being final (before: " + tax.before.errors + "). They are listed in the steps after loading.") : null);
+        stars ? note(w ? w.star : "* Not final with that file: something is missing or blocked there (a sale of more than an account held, say), so that figure is not the year's tax.") : null,
+        tax.after.errors ? note(w ? w.errors(tax.after.errors, tax.before.errors) : "With the new file " + plural(tax.after.errors, "error") + " would stop the numbers from being final (before: " + tax.before.errors + "). They are listed in the steps after loading.") : null);
     }
 
     /** Lists of rows (changed, new, gone): open on request; the first 300 of each. */
@@ -34698,6 +35189,29 @@ const DataUI = (function () {
       return out;
     }
 
+    // His changes to rows against the new file (architecture 59.4): still finding their row, already done by the new file, or lost.
+    const KEPT_WORDS = { IN_FILE: "Already in the new file: ", GONE_TOO: "Left out, and not in the new file either: ", LOST: "Would be lost: " };
+    function keptFacts(kept) {
+      const finds = kept.filter((x) => x.state === "FINDS").length;
+      const inFile = kept.filter((x) => x.state === "IN_FILE").length;
+      const gone = kept.filter((x) => x.state === "GONE_TOO").length;
+      const lost = kept.filter((x) => x.state === "LOST").length;
+      const out = [];
+      if (finds) out.push("Your " + plural(finds, "change") + " to rows of the file still " + (finds === 1 ? "finds its row" : "find their rows") + ".");
+      if (inFile + gone) {
+        const n = inFile + gone;
+        const how = [inFile ? "has " + (inFile === 1 ? "that row as you changed it" : "those rows as you changed them") : "", gone ? "no longer has " + (gone === 1 ? "the row you left out" : "the rows you left out") : ""].filter(Boolean).join(" and ");
+        out.push(["ok", (n === 1 ? "1 of your changes to rows is" : n + " of your changes to rows are") + " already in the new file: it " + how + ", so " + (n === 1 ? "it makes" : "they make") + " no difference to the tax. After loading, remove " + (n === 1 ? "it" : "them") + " on the Transactions tab."]);
+      }
+      if (lost) out.push(["warn", (lost === 1 ? "1 of your changes to rows would be lost" : lost + " of your changes to rows would be lost") + ": the new file has no row like " + (lost === 1 ? "it" : "them") + ". Look at " + (lost === 1 ? "this row" : "these rows") + " after loading; the tax may change because of " + (lost === 1 ? "it" : "them") + "."]);
+      return out;
+    }
+    function keptLines(kept) {
+      const items = (kept || []).filter((x) => x.state !== "FINDS");
+      if (!items.length) return null;
+      return el("ul", { class: "sub-lines", "data-k": "pv-kept" }, items.slice(0, 300).map((x, i) => el("li", { "data-k": "pv-kept:" + i + ":" + x.state, text: KEPT_WORDS[x.state] + (x.state === "LOST" ? "your change of " + PsDiff.rowText(x.was) + " (" + (x.drop ? "left out" : "changed: " + Object.keys(x.set).join(", ")) + ")" : PsDiff.rowText(x.state === "GONE_TOO" ? x.was : x.row)) })));
+    }
+
     function previewCard(pv) {
       const dfx = pv.diff;
       const kv = el("dl", { class: "kv" });
@@ -34705,7 +35219,9 @@ const DataUI = (function () {
       const t = pv.tax && pv.tax.after ? pv.tax.after : null;
       const facts = [];
       if (t && t.transfers) facts.push(plural(t.transfers, "transfer") + " between your accounts (a transfer out and a transfer in of the same units). Choose how each counts in step 3; until then: at one broker not a sale, between brokers a sale.");
-      if (t && t.editsApplied + t.editsUnmatched > 0) facts.push((t.editsUnmatched ? t.editsUnmatched + " of your " + (t.editsApplied + t.editsUnmatched) + " changes to rows of the file would not find their row any more; they change nothing" : "Your " + plural(t.editsApplied, "change") + " to rows of the file still " + (t.editsApplied === 1 ? "finds its row" : "find their rows")) + ".");
+      const kept = pv.kept && pv.kept.ok ? pv.kept.items : null;
+      if (kept && kept.length) facts.push(...keptFacts(kept));
+      else if (t && t.editsApplied + t.editsUnmatched > 0) facts.push((t.editsUnmatched ? t.editsUnmatched + " of your " + (t.editsApplied + t.editsUnmatched) + " changes to rows of the file would not find their row any more; they change nothing" : "Your " + plural(t.editsApplied, "change") + " to rows of the file still " + (t.editsApplied === 1 ? "finds its row" : "find their rows")) + ".");
       if (t && t.transferUnused) facts.push(plural(t.transferUnused, "saved transfer choice") + " would not match a transfer of the new file.");
       if (dfx.serialDates) facts.push(plural(dfx.serialDates, "date is", "dates are") + " written as an Excel day number; they are read as dates (step 1 names them after loading).");
       if (!dfx.buySell.old && dfx.buySell.new) facts.push("The new file records purchases and sales as Buy and Sell, so a transfer out and a transfer in of the same units now count as one transfer between your accounts, not as a sale and a purchase.");
@@ -34718,7 +35234,8 @@ const DataUI = (function () {
           el("span", { class: "t", text: "Carry the settings of the renamed tickers over" }),
           el("span", { class: "d", text: "Their ISIN, type, country, treaty rate, Yahoo symbol and running costs go to the new ticker (" + renamed.map((x) => x.from + " → " + x.to).join(", ") + "), unless the new ticker already has its own. Every row of the old ticker is in the new file under the new one." })) : null,
         taxTable(pv.tax),
-        facts.length ? el("ul", { class: "list" }, facts.map((x) => listItem("info", x))) : null,
+        facts.length ? el("ul", { class: "list" }, facts.map((x) => (Array.isArray(x) ? listItem(x[0], x[1]) : listItem("info", x)))) : null,
+        keptLines(kept),
         rowLists("pv", dfx),
         el("div", { class: "btn-row" }, button("Load this file", applyPreview, "primary", "pv-load"), button("Keep the old file", () => { st.preview = null; host.refresh(); }, "", "pv-cancel")));
     }
@@ -34909,7 +35426,82 @@ const DataUI = (function () {
     }
 
     // ================================================================ 3. accounts and closures
-    function accountCard(a) {
+    // The pool field (architecture 59.3): a TAX setting. No free text: a choice among the accounts that can be one securities account,
+    // and nothing is stored before he has seen what it does to the tax ("This changes your tax", the tax now and with the change, worked
+    // out on a copy) and pressed the button. Pools and depot names that are not the account's own are named outside every fold.
+    const accName = (n) => (Labels.nameOf && Labels.show("account", n) !== n ? n + " (" + Labels.show("account", n) + ")" : n);
+    const nameList = (names) => (names.length < 2 ? names.map(accName).join("") : names.slice(0, -1).map(accName).join(", ") + " and " + accName(names[names.length - 1]));
+    const accountsTable = () => (conv() && conv().tables && conv().tables.accounts) || [];
+
+    /** What a pool or a depot name means, in words (Pools.groupsOf states). */
+    function poolWords(g) {
+      const who = nameList(g.accounts);
+      if (g.state === "OK") return who + " count as one depot for the tax (one average cost for every fund held in more than one of them).";
+      if (g.state === "NAME") return who + " count as one depot under the name “" + g.depot + "”, " + (g.isAccountName ? "the name of another account, which is not in it." : "which is not the name of one of your accounts: it looks like a display name typed into this tax field.");
+      if (g.state === "BROKERS") return who + " count as one depot, but they are at different brokers, so they cannot be one securities account.";
+      if (g.state === "KINDS") return who + " count as one depot, but a TBSZ and a regular account, or two TBSZ of different years, are separate securities accounts.";
+      return who + " counts as a depot named “" + g.depot + "” instead of its own name. No average cost changes, but a TBSZ closure, a plan or a choice that names its depot may not find it.";
+    }
+    const applyPool = (x, set) => {
+      for (const n of Object.keys(set)) x.accounts[n] = Object.assign({ depot: "", currency: "", kind: "", closure: null }, x.accounts[n] || {}, { depot: set[n] });
+    };
+    /** Opens the box for a change: to = an account name (join its depot) or "" (each account of this depot its own again). */
+    function startPool(name, to, where) {
+      const set = Pools.change(accountsTable(), name, to);
+      if (!set) return;
+      const draft = clone(doc());
+      applyPool(draft, set);
+      const members = to ? [name].concat((Pools.choicesFor(accountsTable(), name).find((c) => c.name === to) || { with: [to] }).with).sort() : Object.keys(set).sort();
+      st.pool = { name, to, where, members, tax: host.previewTax ? host.previewTax(draft) : null };
+      host.refresh();
+    }
+    function confirmPool() {
+      const p = st.pool;
+      st.pool = null;
+      const set = p ? Pools.change(accountsTable(), p.name, p.to) : null; // again from what is there now
+      if (!set) return host.refresh();
+      st.msg.accounts = { kind: "ok", text: p.to ? nameList(p.members) + " now count as one depot for the tax." : nameList(p.members) + (p.members.length === 1 ? " is its own depot again." : " are each their own depot again.") };
+      host.commit((x) => applyPool(x, set));
+    }
+    function poolBox(p) {
+      const what = p.to
+        ? nameList(p.members) + " would count as one depot: one securities account, with one average cost for every fund held in more than one of them, and a sale from any of them uses it. Do this only if your broker keeps them under one securities-account number. To only compare, use the What-if tab, “Count a broker's accounts as one depot”."
+        : nameList(p.members) + (p.members.length === 1 ? " would be its own depot again, under its own name." : " would each be their own depot again, each with its own average cost.");
+      return el("div", { class: "banner", "data-k": "pool-box", role: "status" },
+        el("strong", { text: "This changes your tax" }),
+        el("span", { text: what }),
+        taxTable(p.tax, { changed: (n) => "Your tax by year, as it is now (before) and with this change (after), as filed; " + plural(n, "year") + " differ" + (n === 1 ? "s" : "") + ", in orange. Gains are your realised gains and losses after offsetting; the tax is the 27.5 % before any foreign tax is credited.", same: "Your tax stays the same in every year with this change (as filed).", star: "* Not final with that setting: something is missing or blocked there, so that figure is not the year's tax.", errors: (a, b) => "With this change " + plural(a, "error") + " would stop the numbers from being final (now: " + b + ")." }),
+        el("div", { class: "btn-row" },
+          button(p.to ? "Count them as one depot" : p.members.length === 1 ? "Make it its own depot again" : "Make them separate again", confirmPool, "primary", "pool-yes"),
+          button("Cancel", () => { st.pool = null; host.refresh(); }, "", "pool-cancel")));
+    }
+    /** The pools and depot names of step 3, at its top. */
+    function poolsBanner(groups) {
+      if (!groups.length) return null;
+      return el("div", { class: "banner", "data-k": "pools-top" },
+        el("strong", { text: groups.length === 1 && groups[0].ok ? "Accounts counted as one depot for the tax" : "Check: accounts counted as one depot for the tax" }),
+        el("span", { text: "This setting changes your average cost and your tax. Keep it only if it is meant:" }),
+        ...groups.map((g) => el("div", { class: "btn-row", "data-k": "pools-top:" + g.depot }, el("span", { class: "note", text: poolWords(g) }), button("Undo…", () => startPool(g.accounts[0], "", "top"), "small", "pool-undo-top:" + g.depot))),
+        st.pool && st.pool.where === "top" ? poolBox(st.pool) : null);
+    }
+    function poolBlock(a, groups) {
+      const g = groups.find((x) => x.accounts.indexOf(a.name) >= 0) || null;
+      const out = [];
+      if (g) out.push(el("div", { class: "banner", "data-k": "pool-note:" + a.name }, el("strong", { text: g.ok ? "Counted as one depot for the tax" : "Check this tax setting" }), el("span", { text: poolWords(g) }),
+        st.pool && st.pool.where === "card" && st.pool.name === a.name ? null : el("div", { class: "btn-row" }, button("Undo…", () => startPool(a.name, "", "card"), "small", "pool-undo:" + a.name))));
+      if (st.pool && st.pool.where === "card" && st.pool.name === a.name) out.push(poolBox(st.pool));
+      const choices = g ? [] : Pools.choicesFor(accountsTable(), a.name);
+      const ek = "acc:" + a.name;
+      out.push(fold({ class: "mini", "data-k": "acc-adv:" + a.name }, !!st.open["accadv:" + a.name], (v) => setOpen("accadv:" + a.name, v), "Advanced: pool accounts as one depot (tax)",
+        el("div", { class: "body" },
+          note("This is a TAX setting, not a display name. To give an account a full name, use “Names and logos” further down this tab. Accounts counted together are one securities account for the average cost, as when a broker keeps two currency accounts under one securities-account number. The default: every account is its own depot. To only compare, use the What-if tab."),
+          g ? note("This account is counted together with others (above). Undo that first to choose again.")
+            : choices.length ? el("div", { class: "fields" }, selectField({ key: ek + ":pool", label: "Count this account together with", value: st.pool && st.pool.where === "card" && st.pool.name === a.name ? st.pool.to : "", wide: true, options: [["", "No: its own depot (default)"]].concat(choices.map((c) => [c.name, "Yes: with " + nameList(c.with)])), onCommit: (v) => { if (v) startPool(a.name, v, "card"); else { st.pool = null; host.refresh(); } } }))
+            : note("No other account of " + (a.broker || "this broker") + " can be one securities account with this one (the same broker, the same kind and, for a TBSZ, the same year), so it stays its own depot."))));
+      return out;
+    }
+
+    function accountCard(a, groups) {
       const d = doc();
       const cur = d.accounts[a.name] || { depot: "", currency: "", kind: "", closure: null };
       const set = (patch) => host.commit((x) => { x.accounts[a.name] = Object.assign({ depot: "", currency: "", kind: "", closure: null }, x.accounts[a.name] || {}, patch); });
@@ -34921,12 +35513,10 @@ const DataUI = (function () {
       ];
       const body = [el("div", { class: "fields" }, fields)];
       if (a.kind === "TBSZ") body.push(closureBlock(a, cur));
-      body.push(fold({ class: "mini", "data-k": "acc-adv:" + a.name }, !!st.open["accadv:" + a.name], (v) => setOpen("accadv:" + a.name, v), "Advanced: pool accounts as one depot (tax)",
-        el("div", { class: "body" },
-          note("This is a TAX setting, not a display name. To give an account a full name, use “Names and logos” further down this tab. Accounts that share a name here are one securities account for the average cost. The default is the account name itself, so every account is its own depot. To compare them as one depot, use the What-if tab instead."),
-          el("div", { class: "fields" }, textField({ key: ek + ":depot", label: "Pool under this depot name (not a display name)", value: cur.depot, placeholder: a.name, mono: false, maxlength: 60, onCommit: (v) => set({ depot: v.trim() === a.name ? "" : v }) })))));
+      body.push(...poolBlock(a, groups));
+      const g = groups.find((x) => x.accounts.indexOf(a.name) >= 0);
       return el("div", { class: "sec", "data-k": "acc:" + a.name },
-        el("div", { class: "sec-head" }, el("span", { class: "rc-title mono", text: a.name }), Labels.nameOf && Labels.show("account", a.name) !== a.name ? el("span", { class: "sub", text: Labels.show("account", a.name) }) : null, a.currency ? chip(a.currency, "neutral") : a.needed === 0 ? chip("not needed", "neutral") : chip("currency needed", "bad"), chip(a.kind === "TBSZ" ? "TBSZ" : "regular", a.kind === "TBSZ" ? "info" : "neutral")),
+        el("div", { class: "sec-head" }, el("span", { class: "rc-title mono", text: a.name }), Labels.nameOf && Labels.show("account", a.name) !== a.name ? el("span", { class: "sub", text: Labels.show("account", a.name) }) : null, a.currency ? chip(a.currency, "neutral") : a.needed === 0 ? chip("not needed", "neutral") : chip("currency needed", "bad"), chip(a.kind === "TBSZ" ? "TBSZ" : "regular", a.kind === "TBSZ" ? "info" : "neutral"), g ? chip(g.state === "ALONE" ? "depot name (tax)" : "pooled (tax)", "warn") : null),
         el("div", { class: "rc-sub", text: plural(a.rows, "row") + (a.first ? " · " + fd(a.first) + " to " + fd(a.last) : "") + (a.needed === 0 ? " · no security rows that matter for the tax" : "") }),
         body);
     }
@@ -35038,10 +35628,12 @@ const DataUI = (function () {
       const c = conv();
       const list = (c.tables && c.tables.accounts) || [];
       if (!hasTx()) return [note(NEED_TX)];
+      const groups = Pools.groupsOf(list);
       return [
         msgBanner("accounts"),
+        poolsBanner(groups),
         note("Each account in your file has a currency and a kind. They are read from the account name (for example “XYZ-19-USD” is a USD account of a TBSZ opened in 2019). Check them, and enter the closing day of every TBSZ that has been closed. The cost of a closed TBSZ is carried over to the regular account by default; the What-if tab shows what changes if a closure counts as a sale instead."),
-        el("div", { class: "secs" }, list.map(accountCard)),
+        el("div", { class: "secs" }, list.map((a) => accountCard(a, groups))),
         ...transfersBlock(c),
         problemList(["accounts", "closures", "transfers"]),
       ];
@@ -37131,10 +37723,32 @@ const LedgerUI = (function () {
           return String(k);
         }
       };
+      // whether the file now does what each change did (architecture 59.4): then it is safe to remove
+      const ps = doc().files && doc().files.ps ? doc().files.ps.text : "";
+      const kept = PsDiff.keptChanges(lost, ps);
+      const stateOf = (e) => {
+        const x = kept.ok ? kept.items.find((i) => i.key === e.key) : null;
+        return x ? x.state : "LOST";
+      };
+      const STATE = { IN_FILE: " — already in the file", GONE_TOO: " — the file no longer has it either", LOST: " — not in the file as you changed it: check this row" };
+      const open = lost.filter((e) => stateOf(e) === "LOST").length;
+      const howDone = () => {
+        const inFile = lost.filter((e) => stateOf(e) === "IN_FILE").length;
+        const gone = lost.filter((e) => stateOf(e) === "GONE_TOO").length;
+        return [inFile ? "it has " + (inFile === 1 ? "the row as you changed it" : "the rows as you changed them") : "", gone ? "it no longer has " + (gone === 1 ? "the row you left out" : "the rows you left out") : ""].filter(Boolean).join(", and ");
+      };
+      const one = lost.length === 1;
+      const why = open === 0
+        ? "Your file now does what " + (one ? "this change did" : "these changes did") + " (" + howDone() + "), so " + (one ? "it makes" : "they make") + " no difference: safe to remove."
+        : "The file has changed (perhaps you corrected these rows in PortfolioSlicer), so " + (one ? "this change counts" : "these changes count") + " for nothing. " + (open === lost.length ? (one ? "It is" : "They are") : open + " of them " + (open === 1 ? "is" : "are")) + " not in the file as you changed " + (open === 1 ? "it" : "them") + ": look at " + (open === 1 ? "that row" : "those rows") + " before you remove " + (one ? "it" : "them") + ", the tax may have changed.";
       return el("section", { class: "card", "data-k": "tx-lost" },
-        el("div", { class: "banner" }, el("strong", { text: plural(lost.length, "change") + " no longer " + (lost.length === 1 ? "finds its" : "find their") + " row" }),
-          el("span", { text: "The file has changed (perhaps you corrected these rows in PortfolioSlicer), so " + (lost.length === 1 ? "this change counts" : "these changes count") + " for nothing. Remove " + (lost.length === 1 ? "it" : "them") + " to tidy up." })),
-        el("ul", { class: "list" }, lost.map((e) => listItem("warn", words(e.key) + (e.drop ? " (left out)" : " (changed: " + Object.keys(e.set || {}).join(", ") + ")")))),
+        el("div", { class: "banner" + (open === 0 ? " ok" : "") }, el("strong", { text: plural(lost.length, "change") + " no longer " + (lost.length === 1 ? "finds its" : "find their") + " row" }),
+          el("span", { text: why })),
+        el("ul", { class: "list" }, lost.map((e, i) => {
+          const li = listItem(stateOf(e) === "LOST" ? "warn" : "ok", words(e.key) + (e.drop ? " (left out)" : " (changed: " + Object.keys(e.set || {}).join(", ") + ")") + STATE[stateOf(e)]);
+          li.setAttribute("data-k", "tx-lost:" + i + ":" + stateOf(e));
+          return li;
+        })),
         el("div", { class: "btn-row" }, button("Remove " + (lost.length === 1 ? "it" : "them"), () => host.commit((d) => {
           const gone = new Set(lost.map((e) => e.key));
           d.edits = (d.edits || []).filter((e) => !gone.has(e.key));
@@ -38468,7 +39082,7 @@ const BrokerCostsUI = (function () {
         kids.push(el("h3", { class: "sub-head", text: "What they came to" }));
         kids.push(chart(ch.by));
         kids.push(yearTable(ch.by));
-        kids.push(el("p", { class: "note", text: "In euro at the ECB rate of each day. The darker a cell, the larger the cost. A year that is still running holds the fees charged so far." + (ch.replaced ? " " + plural(ch.replaced, "fee of a rule was", "fees of a rule were") + " replaced by a payment you typed." : "") }));
+        kids.push(el("p", { class: "note", text: "In euro at the ECB rate of each day. The stronger the colour of a cell, the larger the cost. A year that is still running holds the fees charged so far." + (ch.replaced ? " " + plural(ch.replaced, "fee of a rule was", "fees of a rule were") + " replaced by a payment you typed." : "") }));
       }
       if (ch.noRate.length) kids.push(el("ul", { class: "list", "data-k": "bc-norate" }, listItem("warn", plural(ch.noRate.length, "fee") + " in a currency without an ECB rate on its day (first " + ch.noRate[0].cur + " on " + fd(ch.noRate[0].date) + ", " + ch.noRate[0].place + ") " + (ch.noRate.length === 1 ? "is" : "are") + " left out. Load the ECB file of that currency on the Data tab.")));
       const ps = BC.placesOf(b);
@@ -38659,7 +39273,7 @@ const AllInUI = (function () {
       if (t.years.length > 4) kids.push(el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn small", "data-key": "ai-years", text: st.years ? "Show the last 4 years" : "Show all " + t.years.length + " years", onclick: () => { st.years = !st.years; host.refresh(); } })));
       const missing = new Set();
       for (const b of t.brokers) for (const a of b.accounts) for (const w of [a.last12].concat(Array.from(a.byYear.values()))) if (w) for (const x of w.missing) missing.add(x);
-      kids.push(el("p", { class: "note", text: "Hover or tap a figure for the euro amounts. A year is the percent of the value the account held in it: a year it held money for only part of has the same scale as a full one. A year still running holds what was charged so far. The darker a cell, the dearer." + (missing.size ? " " + plural(missing.size, "fund has", "funds have") + " no TER figure and count" + (missing.size === 1 ? "s" : "") + " with none: " + Array.from(missing).sort().join(", ") + " (type it on the Holdings tab)." : "") }));
+      kids.push(el("p", { class: "note", text: "Hover or tap a figure for the euro amounts. A year is the percent of the value the account held in it: a year it held money for only part of has the same scale as a full one. A year still running holds what was charged so far. The stronger the colour of a cell, the dearer." + (missing.size ? " " + plural(missing.size, "fund has", "funds have") + " no TER figure and count" + (missing.size === 1 ? "s" : "") + " with none: " + Array.from(missing).sort().join(", ") + " (type it on the Holdings tab)." : "") }));
       return kids;
     }
 
@@ -39526,11 +40140,11 @@ const PerfUI = (function () {
       }
       const bt = cmp.lines(m, w, t.days, mode, pctOf);
       const table = C.tableOf(["Date", "Value", "Money put in", "Realised gain", "Not yet realised, after fees", "Gain so far", "Dividends so far", "Return (time-weighted)"].concat(bt.columns.map((c) => c.name)), t.days.map((d, k) => [fd(d), money(t.value[k]), money(t.capital[k]), money(t.realized[k], true), money(t.value[k] - t.stack[k], true), money(t.value[k] - t.capital[k], true), money(t.dividends[k]), pct(t.twr[k], true)].concat(bt.columns.map((c) => c.texts[k]))), "Value of the portfolio, the money put in, the realised gain, the gain not yet realised, the gain so far and the dividends" + (bt.columns.length ? ", and the same money in each benchmark" : ""));
-      const note = "White: the money put in (what the holdings were worth when the time-frame began, plus purchases less sales, fees included). Green: the value. "
+      const note = "The finer line: the money put in (what the holdings were worth when the time-frame began, plus purchases less sales, fees included). Green: the value. "
         + (sold
-          ? "Orange: the gain you have already realised by selling, before tax, stacked on the white line (the hover shows it as a figure); between it and the green line is what is not yet realised, after fees. Red is a loss."
-          : "No units were sold in this time-frame, so there is no realised gain. The shaded gap is the gain so far, before dividends: green above the white line, red below it.");
-      const realNote = isReal() ? " Real figures: every past amount is counted in today's euros, so the white line (money put in) rises with prices even when nothing is added: it is what that money would be worth today if it had only kept up with them." : "";
+          ? "Orange: the gain you have already realised by selling, before tax, stacked on the line of the money put in (the hover shows it as a figure); between it and the green line is what is not yet realised, after fees. Red is a loss."
+          : "No units were sold in this time-frame, so there is no realised gain. The shaded gap is the gain so far, before dividends: green above the line of the money put in, red below it.");
+      const realNote = isReal() ? " Real figures: every past amount is counted in today's euros, so the line of the money put in rises with prices even when nothing is added: it is what that money would be worth today if it had only kept up with them." : "";
       const pctNote = "Green: your time-weighted return since the close of " + fd(w.from) + ", how the holdings did whatever you added or took out; red below zero. The money put in and the realised gain are amounts of money: switch to € to see them.";
       const unit = seg("Show the value chart in", [["eur", "€"], ["pct", "%"]], st.unit, (v) => { st.unit = v; writeUnit(v); host.refresh(); }, "pf-unit");
       return chartCard("value", "Value and money put in", (asPct ? pctNote + (isReal() ? " Real figures: after inflation." : "") : note + realNote) + (bl.series.length ? cmp.lineNote(mode) : ""), chart, table, el("div", { class: "stack", "data-k": "pf-unit" }, el("div", {}, unit), cmp.strip(m, w, "value")));
@@ -43246,8 +43860,8 @@ const SpendUI = (function () {
       const add = (...cs) => { for (const c of cs) if (c) root.appendChild(c); };
       if (st.tab === "overview") {
         if (sp && sp.ok && v.months.length) root.appendChild(el("section", { class: "card", "data-k": "spend-roles-glance" }, el("div", { class: "card-head" }, el("h2", { text: "Fixed against flexible" }), el("span", { class: "sub", text: "per month of the period" })), costTiles(v, sp)));
-        // the ring has its legend beside it: it takes the whole width (in half of it the names broke letter by letter)
-        add(ringCard(v), monthCard(v), sp && sp.ok ? monthsTable(v, sp) : null);
+        // side by side only on a wide window (architecture 60): there the ring's legend goes below the ring when the card is narrow
+        add(...Dom.halves([ringCard(v), monthCard(v)]), sp && sp.ok ? monthsTable(v, sp) : null);
       } else if (st.tab === "cats") add(rolesCard(v));
       else if (st.tab === "labels") add(labelMovesCard(v), pair("spend-pair-l", labelHoldsCard(v), everydayCard(v)));
       else if (st.tab === "infl") inflTab(v, root);
@@ -43751,7 +44365,7 @@ const PokerUI = (function () {
           ariaLabel: "Poker income and table result added up month by month, in " + cur,
           height: 230,
         }),
-        note("The light orange between the lines is the rakeback and promotion money after costs: what you earned away from the tables."),
+        note("The orange between the lines is the rakeback and promotion money after costs: what you earned away from the tables."),
         el("details", { class: "fold" }, el("summary", { text: "The figures" }), table(["Month", "Table", "Extra", "Costs", "Income", "Added up"], rs.map((r, k) => [monthName(r.month), cell(money(r.table, cur, { plus: true }), "r num"), cell(money(r.extra, cur, { plus: true }), "r num"), cell(money(r.cost, cur), "r num"), cell(money(r.income, cur, { plus: true }), "r num"), cell(fm(inc[k], cur, { plus: true }), "r num")]).reverse(), "Every month: table result, rakeback and promotions, costs, poker income and the running total", "drrrrr")),
       ]);
     }
@@ -43952,7 +44566,7 @@ const PokerUI = (function () {
       const totals = groups.map((g, k) => series.reduce((a, x) => a + x.values[k], 0));
       return fcard({ key: "poker-comp", title: "What makes up the result", sub: (yearly ? "per year" : "per month") + " · total " + money(v.totals.income, cur, { plus: true }) }, () => [
         C.bars({ categories: yearly ? groups : groups.map(monthName), tickLabels: yearly ? null : groups.map((m, k) => tick(m, k, groups.length)), series, mode: "stacked", diverge: true, legend: true, toggle: true, key: "poker-comp", skipZero: true, totalTexts: totals.map((x) => fm(x, cur, { plus: true }) + " income"), labelMax: false, format: compact(cur), height: 240, ariaLabel: "Table won, table lost, rakeback and promotions and costs of each " + (yearly ? "year" : "month") + ", in " + cur }),
-        note("Above zero: the table result of the months won, and the rakeback and promotion money (light orange). Below: the table result of the months lost (red) and the costs (lavender)." + (yearly ? " Per year, because the period is longer than three years: the months won and the months lost of each year are added up apart." : "")),
+        note("Above zero: the table result of the months won, and the rakeback and promotion money (orange). Below: the table result of the months lost (red) and the costs (lavender)." + (yearly ? " Per year, because the period is longer than three years: the months won and the months lost of each year are added up apart." : "")),
       ]);
     }
 
@@ -44053,7 +44667,7 @@ const PokerUI = (function () {
           ariaLabel: "The table result added up against the expected result at your own hourly, with the range where 95 % of results would fall",
           height: 230,
         }),
-        note("The white line is what your own table hourly would have given; the blue range is where 95 % of players with exactly your hourly and swings would be after the same hours (± 2 σ √hours). Above the white line you ran above your average, below it under."),
+        note("The line \"Expected at your hourly\" is what your own table hourly would have given; the blue range is where 95 % of players with exactly your hourly and swings would be after the same hours (± 2 σ √hours). Above that line you ran above your average, below it under."),
       ]);
     }
 
@@ -44141,7 +44755,7 @@ const PokerUI = (function () {
           height: 230,
           ariaLabel: "Per site in the period: the table result, the rakeback and promotions tied to it, and both together, in " + cur,
         }),
-        note("Green: the table result of a site when it won, red when it lost; light orange: the rakeback and promotions tied to the site; the white line with dots: both together. A press on a name in the legend hides or shows it."),
+        note("Green: the table result of a site when it won, red when it lost; orange: the rakeback and promotions tied to the site; the line with dots: both together. A press on a name in the legend hides or shows it."),
         table(["Site", "Table result", "Rakeback and promotions", "Both together"], cats.map((c) => ({
           cells: [c.name, cell(money(c.table, cur, { plus: true }), "r num " + tone(num(c.table))), cell(money(c.extra, cur, { plus: true }), "r num " + (num(c.extra) > 0 ? "tone-extra" : "")), cell(money(c.both, cur, { plus: true }), "r num strong " + tone(num(c.both)))],
           cls: c.untied ? "muted-row" : "",
@@ -44659,8 +45273,7 @@ const PokerUI = (function () {
       const has = PokerBook.count(book()).months > 0;
       root.appendChild(tabBar());
       if (st.tab === "data") {
-        root.appendChild(importCard());
-        if (has) root.appendChild(checksCard());
+        for (const c of Dom.halves([importCard(), has ? checksCard() : null])) root.appendChild(c);
         root.appendChild(backupCard());
         root.appendChild(taxCard());
         return;
@@ -44725,7 +45338,7 @@ const NetWorthUI = (function () {
   const tone = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "");
   const tip = (t, rows, n) => Tip.attr({ t, r: rows, n }) || false;
   const note = (text, k) => el("p", { class: "note", "data-k": k || false, text });
-  const COLORS = { total: "var(--c-gain)", invest: "var(--c-bm-1)", poker: "var(--c-pie-5)", bank: "var(--c-bm-4)", cash: "var(--c-sec-13)", runway: "var(--c-bm-1)" };
+  const COLORS = { total: "var(--c-gain)", invest: "var(--c-bm-1)", poker: "var(--c-pie-5)", bank: "var(--c-earned)", cash: "var(--c-sec-13)", runway: "var(--c-bm-1)" };
   const PART_NAME = { invest: "Investments", poker: "Poker sites", bank: "Bank accounts", cash: "Cash at the brokers" };
   const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
   const fdate = (d) => Model.fmtDate(d);
@@ -45627,7 +46240,7 @@ const CashUI = (function () {
   const cell = (text, cls) => ({ text, cls });
 
   /** The colour of a part of the picture: sources in greens and teal, the spending in the Spending area's own colours (they follow the category). */
-  const KIND_COLOR = { poker: "var(--c-gain)", table: "var(--c-gain)", extra: "var(--ok)", earned: "var(--c-bm-4)", invInc: "var(--c-pie-5)", sold: "var(--c-austria)", savings: "var(--c-pie-other)", cost: "var(--c-real)", loss: "var(--c-more)", invested: "var(--c-bm-1)", kept: "var(--c-gain)" };
+  const KIND_COLOR = { poker: "var(--c-gain)", table: "var(--c-gain)", extra: "var(--ok)", earned: "var(--c-earned)", invInc: "var(--c-pie-5)", sold: "var(--c-austria)", savings: "var(--c-pie-other)", cost: "var(--c-real)", loss: "var(--c-more)", invested: "var(--c-bm-1)", kept: "var(--c-gain)" };
 
   // ---------------------------------------------------------------- the area
 
@@ -46037,7 +46650,7 @@ const CashUI = (function () {
       const k = rs.length - 1;
       return fcard({ key: "cash-cum", title: "Added up", sub: "since the start of the period", glance: "Net income " + fm(inc[k], cur) + " · spent " + fm(sp[k], cur) + " · saved " + fm(sv[k], cur, { plus: true }) }, () => [
         C.timeLines({ days: rs.map((r) => r.month + "-01"), series: [{ name: "Net income", color: "var(--c-gain)", values: inc, texts: inc.map((x) => fm(x, cur)) }, { name: "Spent", color: "var(--c-real-line)", values: sp, texts: sp.map((x) => fm(x, cur)) }, { name: "Saved", color: "var(--c-put)", values: sv, texts: sv.map((x) => fm(x, cur, { plus: true })), width: 1.6 }], format: compact(cur), zero: true, dateText: (d) => monthName(d.slice(0, 7)), key: "cash-cum", ariaLabel: "Net income, spending and savings added up month by month, in " + cur, height: 230 }),
-        note("The white line is the gap between the green and the orange: what you kept or invested."),
+        note("The line \"Saved\" is the gap between the green and the orange: what you kept or invested."),
       ]);
     }
 
@@ -46049,7 +46662,7 @@ const CashUI = (function () {
       const groups = yearly ? [...new Set(rs.map((r) => r.month.slice(0, 4)))] : rs.map((r) => r.month);
       const sumOf = (f) => groups.map((g) => rs.reduce((a, r) => a + (r.month.startsWith(g) ? num(r[f]) : 0), 0));
       // poker is one source, table result + rakeback and promotions (architecture 45.6, his wish of 44.1)
-      const parts = [["poker", "Poker", "var(--c-gain)"], ["earned", "Spendee income", "var(--c-bm-4)"], ["invInc", "Interest and dividends", "var(--c-pie-5)"]];
+      const parts = [["poker", "Poker", "var(--c-gain)"], ["earned", "Spendee income", "var(--c-earned)"], ["invInc", "Interest and dividends", "var(--c-pie-5)"]];
       const raw = parts.map((p) => (p[0] === "poker" ? sumOf("table").map((x, i) => x + sumOf("extra")[i]) : sumOf(p[0])));
       // the stack holds the parts above zero; a part below zero (a losing table month) is named in the hover box and is in the income below
       const series = parts.map((p, j) => ({ id: p[0], name: p[1], color: p[2], values: raw[j].map((x) => Math.max(0, x)), texts: raw[j].map((x) => fm(x, cur, { plus: true })) })).filter((x, j) => raw[j].some((y) => y !== 0));
@@ -46139,7 +46752,7 @@ const CashUI = (function () {
       const net = sumOf("net");
       const series = [
         { id: "poker", name: "Poker", color: "var(--c-gain)", values: pk.map((x) => Math.max(0, x)), texts: pk.map((x) => fm(x, cur, { plus: true })) },
-        { id: "other", name: "Other income", color: "var(--c-bm-4)", values: other.map((x) => Math.max(0, x)), texts: other.map((x) => fm(x, cur, { plus: true })) },
+        { id: "other", name: "Other income", color: "var(--c-earned)", values: other.map((x) => Math.max(0, x)), texts: other.map((x) => fm(x, cur, { plus: true })) },
         { id: "lost", name: "Lost at poker", color: "var(--c-more)", values: pk.map((x) => Math.min(0, x)), texts: pk.map((x) => (x < 0 ? fm(x, cur) : "–")) },
         { id: "cost", name: "Poker costs", color: "var(--c-sec-13)", values: cost.map((x) => Math.min(0, x)), texts: cost.map((x) => fm(x, cur)) },
         { id: "spent", name: "Spending", color: "var(--c-real)", values: spent.map((x) => -Math.max(0, x)), texts: spent.map((x) => fm(-x, cur)) },
@@ -46149,7 +46762,7 @@ const CashUI = (function () {
       const won = net.filter((x) => x > 0).length;
       return fcard({ key: "cash-inout", title: "Money in and out", sub: (yearly ? "per year" : "per month") + " · net above zero in " + won + " of " + groups.length }, () => [
         C.bars({ categories: cats, tickLabels: ticks, series, mode: "stacked", diverge: true, legend: true, key: "cash-inout", skipZero: true, netLine: { name: "Net (saved)", values: net, texts: net.map((x) => fm(x, cur, { plus: true })), color: "var(--c-put)" }, format: compact(cur), height: 260, ariaLabel: "The income above zero and the spending and costs below zero of each " + (yearly ? "year" : "month") + ", with the net as a line, in " + cur }),
-        note("Above zero what came in (poker = table result + rakeback and promotions, and your other income), below zero what went out (spending in orange, the poker costs in lavender, a month that lost at poker in red). The white line is the net: what was saved."),
+        note("Above zero what came in (poker = table result + rakeback and promotions, and your other income), below zero what went out (spending in orange, the poker costs in lavender, a month that lost at poker in red). The line with dots is the net: what was saved."),
       ]);
     }
 
@@ -46303,7 +46916,7 @@ const CashUI = (function () {
       else if (st.tab === "overview") add(flowCard(v), inOutCard(v));
       else if (st.tab === "trends") add(pair("cash-pair-1", cumNetCard(v), rollNetCard(v)), pair("cash-pair-2", rateCard(v), cumCard(v)), pair("cash-pair-3", spendStackCard(v), whereCard(v)), sourcesCard(v));
       else if (st.tab === "years") add(yearsCard(v), monthsTable(v));
-      if (st.tab === "details") add(v.p.n ? investCard(v) : null, coverCard(v));
+      if (st.tab === "details") add(...Dom.halves([v.p.n ? investCard(v) : null, coverCard(v)]));
     }
 
     /** The block "Money in and out" of the Dashboard (54.5), for the period chosen on Cash flow. */
@@ -46473,10 +47086,8 @@ const PackUI = (function () {
 
     function secTypes() {
       if (isDemo()) return DEMO_TYPES;
-      const out = {};
-      const secs = (host.doc() && host.doc().securities) || {};
-      for (const isin of Object.keys(secs)) out[isin] = secs[isin].type || "";
-      return out;
+      // by ISIN, the type that counts (architecture 59.5): the document keys its securities by ticker
+      return typeof host.secTypes === "function" ? host.secTypes() : {};
     }
 
     function packFor(year, viewOverride) {
@@ -48234,6 +48845,12 @@ const DashUI = (function () {
       chips.appendChild(el("button", { type: "button", class: "year-chip", "aria-pressed": String(yy === y), "data-key": "year:" + yy, "data-k": "year:" + yy, title: st.text, onclick: () => { ui.year = yy; savePrefs(); render(); } }, el("span", { class: "dot " + (st.kind === "ok" ? "" : st.kind) }), yy));
     }
     root.appendChild(chips);
+    // accounts counted as one depot for the tax (architecture 59.3): said where the tax is shown, not only on the Data tab
+    const pools = ui.mode === "mine" && conv && conv.tables ? Pools.groupsOf(conv.tables.accounts || []) : [];
+    if (pools.length)
+      root.appendChild(el("div", { class: "banner" + (pools.every((g) => g.ok) ? " info" : ""), "data-k": "tax-pools" },
+        el("strong", { text: pools.every((g) => g.ok) ? "Counted as one depot for the tax" : "Check: accounts counted as one depot for the tax" }),
+        el("span", { text: pools.map((g) => g.accounts.join(" + ") + (g.ok ? "" : g.state === "ALONE" ? " (under a depot name that is not its own)" : " (looks wrong: see Data, step 3)")).join("; ") + ". This changes the average cost and the tax of these accounts; it is set on the Data tab, step 3." })));
 
     const yr = v.summary.years[y];
     if (!yr) {
@@ -48257,21 +48874,22 @@ const DashUI = (function () {
     tb.appendChild(el("tr", { class: "strong" }, el("td", { class: "sign", text: "=" }), el("th", { scope: "row" }, "Estimated KESt to pay with the return", el("span", { class: "why", text: "There is no Austrian bank that withholds for foreign accounts, so this is paid through the annual return." })), el("td", { class: "r num", text: due.exact ? fm(due.low) : fm(due.low) + " to " + fm(due.high) })));
     tbl.appendChild(tb);
 
-    root.appendChild(card("Tax year " + y, v.label, el("div", {}, chip(st.text, st.kind), " ", yr.provisional ? chip("a transfer has no treatment yet", "warn") : null), yr.reasons.length ? el("ul", { class: "list" }, yr.reasons.map((t) => listItem("warn", t))) : null, el("div", { class: "tbl-wrap" }, tbl),
+    const yearCard = card("Tax year " + y, v.label, el("div", {}, chip(st.text, st.kind), " ", yr.provisional ? chip("a transfer has no treatment yet", "warn") : null), yr.reasons.length ? el("ul", { class: "list" }, yr.reasons.map((t) => listItem("warn", t))) : null, el("div", { class: "tbl-wrap" }, tbl),
       // review of 19 Nov 2026 (R-005, RE-006): the rounding of the notice, and what these figures leave out, said where the year's figures are
-      el("p", { class: "note", "data-k": "tax-leaves-out:" + y, text: "Cents are shown; the tax notice rounds the income tax to whole euros. Not in these figures: currency gains or losses on cash held in another currency (dollar or forint balances), which can be taxable when the cash is used (EStR Rz 6201 to 6202); the tracker has no currency pool yet, so ask your Steuerberater if you hold such balances." })));
+      el("p", { class: "note", "data-k": "tax-leaves-out:" + y, text: "Cents are shown; the tax notice rounds the income tax to whole euros. Not in these figures: currency gains or losses on cash held in another currency (dollar or forint balances), which can be taxable when the cash is used (EStR Rz 6201 to 6202); the tracker has no currency pool yet, so ask your Steuerberater if you hold such balances." }));
 
-    root.appendChild(regularUI.render(v.summary, y));
+    add(root, Dom.halves([yearCard, regularUI.render(v.summary, y)]));
     root.appendChild(packUI.card(y));
 
     const reals = M.realizationsOf(v.engine, y);
     const withLink = reals.filter((r) => Statements.urlOf(stmtBook(), stmtKeyOfSale(r))).length;
-    root.appendChild(card("Sales in " + y, reals.length + (reals.length === 1 ? " sale" : " sales"), lateSalesNote(v, y), reals.length ? el("p", { class: "note", "data-k": "sales-stmt:" + y, text: "Statement links: " + withLink + " of " + reals.length + (reals.length === 1 ? " sale" : " sales") + ". Open a sale to paste the link to its broker statement (a file in your own cloud storage), in case of a tax audit." }) : null, reals.length ? el("div", { class: "rows" }, reals.map(realizationRow)) : el("p", { class: "note", text: "No sales or deemed sales." }), el("p", { class: "note", text: "Open a sale to see how its cost was found: average cost per unit times the units sold, split into purchases, the step-up of 28 Jan 2020 and fund corrections." })));
+    const salesCard = card("Sales in " + y, reals.length + (reals.length === 1 ? " sale" : " sales"), lateSalesNote(v, y), reals.length ? el("p", { class: "note", "data-k": "sales-stmt:" + y, text: "Statement links: " + withLink + " of " + reals.length + (reals.length === 1 ? " sale" : " sales") + ". Open a sale to paste the link to its broker statement (a file in your own cloud storage), in case of a tax audit." }) : null, reals.length ? el("div", { class: "rows" }, reals.map(realizationRow)) : el("p", { class: "note", text: "No sales or deemed sales." }), el("p", { class: "note", text: "Open a sale to see how its cost was found: average cost per unit times the units sold, split into purchases, the step-up of 28 Jan 2020 and fund corrections." }));
 
     const inc = yr.lines.income;
-    root.appendChild(card("Income in " + y, inc.length + (inc.length === 1 ? " item" : " items"), inc.length
+    const incomeCard = card("Income in " + y, inc.length + (inc.length === 1 ? " item" : " items"), inc.length
       ? el("div", { class: "rows" }, inc.map((l, i) => el("div", { class: "row-card flat", "data-k": "inc:" + y + ":" + i }, el("div", { class: "rc-main" }, el("span", { class: "rc-title", text: (KIND_TEXT[l.kind] || l.kind) + (l.isin ? " · " + secShort(l.isin) : "") }), el("br"), el("span", { class: "rc-sub", text: fd(l.date) + (l.depot ? " · " + depotLabel(l.depot) : "") })), el("span", { class: "rc-val", text: fm(l.grossEur) }), M.isZeroText(l.foreignTaxEur) ? null : el("div", { class: "extra", text: "Foreign tax withheld at the source: " + fm(l.foreignTaxEur) }))))
-      : el("p", { class: "note", text: "No dividends, interest or fund income." })));
+      : el("p", { class: "note", text: "No dividends, interest or fund income." }));
+    add(root, Dom.halves([salesCard, incomeCard]));
 
     const pairs = yr.lossMatching.pairs;
     if (pairs.length) {
@@ -48603,20 +49221,26 @@ const DashUI = (function () {
     const groups = M.holdings(v.pools, meta);
     // what selling everything would cost is worked out for the position as filed; a ticked selection has its own pools
     const asFiled = v === R.filed;
+    const top = root.childNodes.length;
     if (!groups.length) root.appendChild(card("Holdings", null, el("p", { class: "note", text: "No open positions." })));
     else if (asFiled) sellUI.render(root);
     else root.appendChild(el("p", { class: "note", "data-k": "sell-selection", text: "“If you sold everything today” is worked out for the position as filed, so it is not shown for your selection; choose “As filed” above to see it. The pictures below are of the position as filed too (what you hold does not depend on the selection); the cards of the securities show your selection." }));
     // what you hold today, in pictures: the same under a selection, it is drawn from the position as filed
     holdUI.render(root);
+    // "sold everything today" beside the pictures on a wide window, when both are there (architecture 60)
+    const firstTwo = Array.from(root.childNodes).slice(top);
+    if (firstTwo.length === 2 && firstTwo.every((n) => n.tagName === "SECTION")) Dom.halves(firstTwo);
     fundUI.render(root); // the share of each fund's price that was taxed as fund income (architecture 28.3); the same for a selection, it uses reports and prices only
     costsUI.render(root); // the funds' own running costs, typed by hand (architecture 34.6)
     // securities chosen in the ring (28.5): only they get a card, and a bar says so; under a selection too, the ring is drawn from what you hold
     const only = pickOnly();
     if (only) root.appendChild(HoldCharts.bar("list", HoldCharts.barText(only.length, heldNow().length), clearPick));
+    const own = [];
     for (const g of only ? groups.filter((x) => only.includes(x.isin)) : groups) {
       const value = asFiled ? sellUI.head(g.isin) : null;
-      root.appendChild(foldCard({ key: "hold:" + g.isin, dflt: true, title: g.name, sub: (value ? value + " · " : "") + "Tax cost " + fm(g.taxCostText) }, () => [positionRows(g, v, asFiled), asFiled ? sellUI.yearsBlock(g.isin) : null]));
+      own.push(foldCard({ key: "hold:" + g.isin, dflt: true, title: g.name, sub: (value ? value + " · " : "") + "Tax cost " + fm(g.taxCostText) }, () => [positionRows(g, v, asFiled), asFiled ? sellUI.yearsBlock(g.isin) : null]));
     }
+    add(root, Dom.halves(own));
     if (foldSeen.size > 1) root.insertBefore(foldBar(), root.childNodes[at] || null);
     root.appendChild(el("p", { class: "note", text: "The tax cost is what the KESt calculation uses; it is not today’s value. Today’s value and the tax on selling are in the card at the top, from the last close of the prices on the Performance tab." + (ui.mode === "demo" ? " In the demo the prices are invented." : "") }));
   }
@@ -48634,12 +49258,13 @@ const DashUI = (function () {
 
   function aboutCards(root) {
     const rows = SWITCH_STATUS.map((r) => el("div", { class: "row-card flat", "data-k": "sw:" + r[0] }, el("span", { class: "rc-title", text: r[0] }), el("span", {}, chip(LEGAL[r[1]][0], LEGAL[r[1]][1])), el("div", { class: "extra", text: r[2] })));
-    root.appendChild(card("How much weight each setting has", null, el("div", { class: "rows" }, rows)));
-    root.appendChild(card("What is real and what is not", null, el("ul", { class: "list" },
+    const weight = card("How much weight each setting has", null, el("div", { class: "rows" }, rows));
+    const real = card("What is real and what is not", null, el("ul", { class: "list" },
       listItem("ok", "The calculator is real: moving-average cost in euro per depot and security, the step-up, fund reports, transfers, KESt per year, the foreign-tax credit and the comparison. It was checked against a second, independent implementation with no differences."),
       listItem("ok", "Your data is kept in this browser and in the backup files you save. The page sends nothing to any server."),
       listItem("warn", "The tests prove the arithmetic, not the law. Each legal reading is labelled and needs your Steuerberater where it is marked open."),
-      listItem("warn", "Nothing here is tax advice or a filing. Check every year with your Steuerberater before you file."))));
+      listItem("warn", "Nothing here is tax advice or a filing. Check every year with your Steuerberater before you file.")));
+    add(root, Dom.halves([weight, real]));
   }
 
   /** The badges of the brokers and accounts (architecture 53.9, 54.2), or null before there is any. Those of the bank accounts are on Net worth. */
@@ -49678,6 +50303,8 @@ const DashUI = (function () {
   // The tax adviser pack (architecture 39): the workbook, the report and the filed copies, for the year and the view the Tax tab shows.
   packUI = PackUI.create({
     mode: () => ui.mode,
+    // the type of each ISIN as the converter counts it, for the Kennzahl of a payout (architecture 59.5)
+    secTypes: () => Pack.typesOf((conv && conv.tables && conv.tables.tickers) || []),
     // the statement link of an engine event, for the pack only when he ticks it (architecture 56.5)
     statementLink: (eventId) => Statements.urlOf(stmtBook(), stmtKeyOfEvent(eventId)),
     R: () => R,
