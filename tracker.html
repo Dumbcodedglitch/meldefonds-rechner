@@ -771,6 +771,9 @@ h3 { font-size: 15px; font-weight: 650; }
 button, input, select, textarea { font: inherit; color: inherit; }
 input[type="file"]::file-selector-button { font: inherit; font-size: 13px; font-weight: 600; color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; margin-right: 10px; cursor: pointer; }
 input[type="file"]::file-selector-button:hover { border-color: var(--axis); }
+input[type="file"] { width: 100%; min-width: 0; max-width: 100%; }
+/* a text or month box with no look of its own (badge names, a new bank account, the month of a balance) looks like the other fields (64) */
+:where(input.t, input[type="month"]) { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; color: var(--fg); padding: 6px 8px; min-height: 34px; font-size: 13px; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .num, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
@@ -1172,6 +1175,8 @@ button.pick-btn:hover .pb-name { text-decoration: underline; text-underline-offs
 .marker { stroke: var(--surface); stroke-width: 2; }
 .marker-halo { opacity: 0.28; stroke: none; pointer-events: none; }
 .cross { stroke: var(--cross); stroke-width: 1; pointer-events: none; }
+.flag { stroke: var(--muted); stroke-width: 1; opacity: 0.6; pointer-events: none; }
+.flag-t { fill: var(--fg); font: 500 11px var(--font-body); stroke: var(--surface); stroke-width: 3px; paint-order: stroke; pointer-events: none; }
 .pill-bg { fill: var(--pill); stroke-width: 1; }
 .pill-link { fill: none; stroke-width: 1; opacity: 0.6; pointer-events: none; }
 .pill-t { fill: var(--fg); font: 600 11px var(--font-mono); }
@@ -1222,8 +1227,9 @@ button.pick-btn:hover .pb-name { text-decoration: underline; text-underline-offs
 .btn:hover { border-color: var(--axis); }
 .btn.primary { background: linear-gradient(180deg, var(--accent-hi), var(--accent)); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; box-shadow: 0 8px 22px -10px var(--accent-glow); }
 .btn.primary:hover { filter: brightness(1.06); box-shadow: 0 10px 26px -8px var(--accent-glow); }
-.btn.danger { color: var(--bad); border-color: var(--bad-line); background: transparent; }
-.btn.danger:hover { background: var(--bad-bg); border-color: var(--bad); }
+/* remove and delete: orange, because red means a loss and nothing else (architecture 65) */
+.btn.danger { color: var(--warn); border-color: var(--warn-line); background: transparent; }
+.btn.danger:hover { background: var(--warn-bg); border-color: var(--warn); }
 .btn.small { min-height: 32px; padding: 4px 10px; font-size: 13px; }
 .btn.quiet { background: transparent; color: var(--muted); }
 .btn.quiet:hover { color: var(--fg); }
@@ -1407,7 +1413,7 @@ span.hc { cursor: default; }
 .kpi .value.role-fixed { color: color-mix(in srgb, var(--c-austria) 70%, var(--fg)); }
 .kpi .value.role-essential { color: color-mix(in srgb, var(--c-pie-5) 70%, var(--fg)); }
 .kpi .value.role-flexible { color: var(--t-real); }
-@media (max-width: 389px) { .kpi .value.role-fixed, .kpi .value.role-essential, .kpi .value.role-flexible { font-size: 16px; } } /* "€1,705.29/mo" in half a small phone */
+@media (max-width: 419px) { :root[data-look] .kpi .value:is(.role-fixed, .role-essential, .role-flexible) { font-size: 16px; } } /* "€1,705.29/mo" in half a small phone */
 .role-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; background: var(--rc); vertical-align: -1px; flex: 0 0 auto; }
 .role-legend { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); margin: 4px 0 12px; }
 @media (min-width: 860px) { .role-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -1680,6 +1686,8 @@ tr.gone .held-mark { background: transparent; box-shadow: inset 0 0 0 1px var(--
 [data-fit] .tbl th, [data-fit] .tbl td { padding: 6px 5px; }
 [data-fit] .tbl thead th, [data-fit] .tbl thead th.r { white-space: normal; }
 [data-fit="tighter"] .tbl td.r, [data-fit="tighter"] .tbl tbody th.r { white-space: normal; }
+.dash-table [data-fit="tighter"] .tbl td.r { white-space: nowrap; } /* a month's figures never break: the table scrolls instead (64) */
+@media (max-width: 389px) { .card .chip { white-space: normal; line-height: 1.25; } .kv { column-gap: 8px; font-size: 12px; } }
 [data-fit] .tbl tbody th { min-width: 7.5em; }
 [data-fit] .tbl td.tc { padding: 2px 3px; }
 [data-fit] .tbl td.tc .hc { padding: 0 5px; }
@@ -1927,15 +1935,16 @@ main .rp { box-shadow: var(--paper-shadow); }
 [data-look="warm"] .btn { background: var(--surface); border-color: var(--line-hi); border-radius: 999px; padding-inline: 16px; }
 [data-look="warm"] .btn.small { padding-inline: 12px; }
 [data-look="warm"] .btn.quiet { background: transparent; border-color: var(--line); }
-[data-look="warm"] .btn.danger { background: transparent; border-color: var(--bad-line); }
-[data-look="warm"] .btn.danger:hover { background: var(--bad-bg); }
+[data-look="warm"] .btn.danger { background: transparent; border-color: var(--warn-line); }
+[data-look="warm"] .btn.danger:hover { background: var(--warn-bg); }
 [data-look="warm"] .btn.primary { background: var(--cta); border-color: var(--cta); color: var(--cta-ink); font-weight: 600; box-shadow: none; }
 [data-look="warm"] .rb-picks .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
 [data-look="warm"] :is(.tab[aria-selected="true"], .ychip input:checked + span, .seg input:checked + span, .year-chip[aria-pressed="true"]) { box-shadow: none; font-weight: 600; }
 [data-look="warm"] :is(.year-chip, .view-switch, .view-switch button) { border-radius: 999px; }
 [data-look="warm"] .seg { border-radius: 20px; }
-[data-look="warm"] :is(.field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .field select, .field textarea, .spendbar select, .spend-file select, .entry select, .tbl.lmoves select, .tbl.roles select, .poker-link-list select, .pm-tbl input, .pm-tbl select, .stmt-input, .fam-place textarea, .fam-place input, .rb-tin, .rb-rename, .pick-list, .pick-bar details.pick > summary) { border-radius: 12px; }
+[data-look="warm"] :is(.field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .field select, .field textarea, .spendbar select, .spend-file select, .entry select, .tbl.lmoves select, .tbl.roles select, .poker-link-list select, input.t, input[type="month"], .pm-tbl input, .pm-tbl select, .stmt-input, .fam-place textarea, .fam-place input, .rb-tin, .rb-rename, .pick-list, .pick-bar details.pick > summary) { border-radius: 12px; }
 [data-look="warm"] input[type="file"]::file-selector-button { border-radius: 999px; }
+@media (max-width: 419px) { [data-look="warm"] .tick:not(.lab) { font-size: 10px; } } /* Warm's letters are wider: every year stays under its bar (64) */
 [data-look="warm"] .kpi { border-radius: 18px; padding: 14px 16px; }
 [data-look="warm"] :is(.row-card, .sec, .sym-row, .sec-list li, .ter-row, .closure, .cmp-side, .pv-card, .list.kit li, .sub-row, .fam-place, .ter-tot, .banner, .pick-bar, .role-pill) { border-radius: 16px; }
 [data-look="warm"] details.step { border-radius: 20px; }
@@ -17716,10 +17725,11 @@ main .rp { box-shadow: var(--paper-shadow); }
   /**
    * The cash of several accounts at the end of each month, for Net worth. places: [{ name, entries, placeCur, charges, rows }];
    * months: ["YYYY-MM"] (months that are over). An account counts from the month of its first balance.
-   * Returns { value: Map(month -> euro), why: Map(month -> text), lines: Map(month -> [{ name, eur }]), first }.
+   * Returns { value: Map(month -> euro), why: Map(month -> text), lines: Map(month -> [{ name, eur }]), first (the first month with a value),
+   *           from (the first month an account had a balance, whether it could be worked out or not) }.
    */
   function monthly(places, months, fx, maxLag) {
-    const out = { value: new Map(), why: new Map(), lines: new Map(), first: "" };
+    const out = { value: new Map(), why: new Map(), lines: new Map(), first: "", from: "" };
     for (const m of months || []) {
       if (!MONTH_RE.test(m)) continue;
       const d = lastDay(m);
@@ -17742,6 +17752,7 @@ main .rp { box-shadow: var(--paper-shadow); }
         out.why.set(m, "no cash balance at a broker typed in yet for this month or before");
         continue;
       }
+      if (!out.from) out.from = m;
       if (bad) {
         out.why.set(m, bad);
         continue;
@@ -22318,7 +22329,7 @@ main .rp { box-shadow: var(--paper-shadow); }
       // the labels as the browser sets them; where two would touch some go (names stay: they are on two lines and kept inside the chart)
       const widths = ticks.map((t) => Math.max.apply(null, t.nodes.map((n) => (n.getComputedTextLength ? n.getComputedTextLength() : 0))));
       if (names) ticks.forEach((t, i) => t.nodes.forEach((n) => n.setAttribute("x", Math.max(widths[i] / 2, Math.min(W - widths[i] / 2, t.x)))));
-      else fitTicks(ticks.map((t, i) => ({ x: t.x, w: widths[i], first: t.first })), 4).forEach((keep, i) => { if (!keep) ticks[i].nodes.forEach((n) => n.remove()); });
+      else fitTicks(ticks.map((t, i) => ({ x: t.x, w: widths[i], first: t.first })), 2).forEach((keep, i) => { if (!keep) ticks[i].nodes.forEach((n) => n.remove()); });
       // the net line over the bars: drawn after them, under the hit areas' focus ring (the hit rects are transparent)
       if (net) {
         const col = net.color || "var(--c-put)";
@@ -22553,6 +22564,17 @@ main .rp { box-shadow: var(--paper-shadow); }
     return -1;
   }
 
+  /** The stretches [from, to] of positions that hold numbers. */
+  function finiteRuns(values) {
+    const out = [];
+    for (let k = 0; k < values.length; k++) {
+      if (!Number.isFinite(values[k])) continue;
+      if (k > 0 && Number.isFinite(values[k - 1])) out[out.length - 1][1] = k;
+      else out.push([k, k]);
+    }
+    return out;
+  }
+
   /** The path of a line over positions from to to of vals (heights through y): a position that is not a number is a gap, and the pen goes down again after it. */
   function runPath(vals, xs, from, to, y) {
     let d = "";
@@ -22601,6 +22623,8 @@ main .rp { box-shadow: var(--paper-shadow); }
    * zoom: { key, sig, base } (architecture 63): the chart can be zoomed and moved (wheel, drag, keys + - 0, a row of buttons). `days` then holds every
    * day and `base` the positions drawn when everything is shown; the stretch is kept under key while sig stays the same. Zoomed, the axis follows what is
    * shown (also with zero: true) and the values at the end are those of the last day shown; a series may give endAt(value) for that text.
+   * flags: [{ day, text }] in the order of their days (architecture 65): a thin upright line on that day with its words above the plot (something joined the total there).
+   * lone: true: a value that stands alone between two gaps is drawn as a dot (a line needs two).
    * reveal: { key, sig }: the lines draw themselves from left to right when the chart appears or sig changes, not with reduced motion.
    * The value of each line at its right end sits in a small pill (joined to its line by a short stroke where it had to be moved to leave
    * room for another), and the cross hair rings the points.
@@ -22813,9 +22837,10 @@ main .rp { box-shadow: var(--paper-shadow); }
       });
       let current = nearestIndex(at_(dns), currentDay);
       for (const x of Array.from(wrap.querySelectorAll("svg"))) x.remove();
-      const H = roomy(opts.height || 220, W);
+      const H = roomy(opts.height || 220, W) + (opts.flags || []).length * 14;
       const vis = series.map((x, i) => i).filter((i) => !hidden.has(series[i].name));
-      const mt = 14, mb = 24;
+      const flags = (opts.flags || []).filter((f) => f.day >= shownDays[0] && f.day <= shownDays[view - 1]);
+      const mt = 14 + flags.length * 14, mb = 24;
       // the axis follows what is shown; a band that sits on a line needs that line's values, shown or not
       let lo = Infinity, hi = -Infinity;
       const used = new Set(vis);
@@ -22847,6 +22872,15 @@ main .rp { box-shadow: var(--paper-shadow); }
         lab.textContent = tickText(t);
       }
       s("line", { x1: ml, x2: W - mr, y1: mt + ph, y2: mt + ph, class: "axis" }, svg);
+      // the words of the latest flag stand highest, so that no upright line runs through the words of an earlier one; they end at their line, inside the chart
+      const flagY = (k) => 12 + (flags.length - 1 - k) * 14;
+      flags.forEach((f, k) => s("line", { x1: xOf(f.day), x2: xOf(f.day), y1: flagY(k) + 4, y2: mt + ph, class: "flag" }, svg));
+      flags.forEach((f, k) => {
+        const t = s("text", { x: 0, y: flagY(k), class: "flag-t" }, svg);
+        t.textContent = f.text;
+        const tw = t.getComputedTextLength();
+        t.setAttribute("x", Math.max(2, Math.min(W - tw - 2, xOf(f.day) - tw + 3)).toFixed(1));
+      });
       // everything that is data goes into one group: while the chart draws itself, a clip that grows from the left uncovers it
       let layer = svg;
       revealRect = null;
@@ -22881,13 +22915,12 @@ main .rp { box-shadow: var(--paper-shadow); }
       }
       for (const i of vis) {
         const x = series[i];
-        if (!x.area && !x.fade) continue;
-        const edge = vals[i].map((v, k) => xs[k].toFixed(1) + " " + y(v).toFixed(1)).join("L");
+        if ((!x.area && !x.fade) || finiteLast(vals[i]) < 0) continue;
         let base;
         let fill;
         if (x.fade) {
           base = mt + ph;
-          const top = Math.min.apply(null, vals[i].map(y));
+          const top = Math.min.apply(null, vals[i].filter(Number.isFinite).map(y));
           fill = defs.gradient(x.color, 0.34, 0, "v", { x1: 0, y1: top, x2: 0, y2: base });
         } else {
           base = y(0);
@@ -22895,7 +22928,10 @@ main .rp { box-shadow: var(--paper-shadow); }
           for (const v of vals[i]) if (Math.abs(v) > Math.abs(ext)) ext = v;
           fill = ext === 0 ? x.color : defs.gradient(x.color, 0.05, 0.42, "v", { x1: 0, y1: base, x2: 0, y2: y(ext) });
         }
-        s("path", { d: "M" + xs[0].toFixed(1) + " " + base.toFixed(1) + "L" + edge + "L" + xs[view - 1].toFixed(1) + " " + base.toFixed(1) + "Z", class: "area" }, layer).style.fill = fill;
+        for (const [from, to] of finiteRuns(vals[i])) {
+          const edge = vals[i].slice(from, to + 1).map((v, k) => xs[from + k].toFixed(1) + " " + y(v).toFixed(1)).join("L");
+          s("path", { d: "M" + xs[from].toFixed(1) + " " + base.toFixed(1) + "L" + edge + "L" + xs[to].toFixed(1) + " " + base.toFixed(1) + "Z", class: "area" }, layer).style.fill = fill;
+        }
       }
       for (const t of timeTicks(shownDays[0], shownDays[view - 1], Math.max(2, Math.floor(pw / 70)))) {
         const tx = xOf(t.day);
@@ -22953,6 +22989,7 @@ main .rp { box-shadow: var(--paper-shadow); }
           if (x.opacity !== undefined) p.style.opacity = x.opacity;
           lineNodes[i].push(p);
         }
+        if (opts.lone) for (const [from, to] of finiteRuns(pos[i])) if (from === to) s("circle", { cx: xs[from].toFixed(1), cy: y(pos[i][from]).toFixed(1), r: 3, class: "lone" }, layer).style.fill = colorAt(i, from);
       }
       // the value at the right end of every line (at most four lines) in a small pill, pushed apart where they would touch (up from the
       // bottom of the plot when they run out of room there) and joined to the end of the line by a short stroke where one had to move
@@ -23631,7 +23668,7 @@ main .rp { box-shadow: var(--paper-shadow); }
     return h("div", { class: "tbl-wrap" }, [t]);
   }
 
-  return { zoomWindow, panWindow, windowIndices, revealShare, fitTicks, roomy, niceScale, niceScaleFree, timeTicks, nearestIndex, barPath, hBarPath, compactEuro, bandPaths, splitLinePaths, fadeShapes, nonZeroRuns, finiteLast, runPath, pieSlices, donutPath, pieFold, pieChosen, pieToggle, lineSamples, roomAround, tipSpot, tipPlaces, tipSpotRing, bars, line, timeLines, hbars, stackRuns, sbars, pie, tableOf, legend, constants: { MAX_BAR, RADIUS, GAP, PIE_HUES, TEXTURES } };
+  return { zoomWindow, panWindow, windowIndices, revealShare, fitTicks, roomy, niceScale, niceScaleFree, timeTicks, nearestIndex, barPath, hBarPath, compactEuro, bandPaths, splitLinePaths, fadeShapes, nonZeroRuns, finiteLast, finiteRuns, runPath, pieSlices, donutPath, pieFold, pieChosen, pieToggle, lineSamples, roomAround, tipSpot, tipPlaces, tipSpotRing, bars, line, timeLines, hbars, stackRuns, sbars, pie, tableOf, legend, constants: { MAX_BAR, RADIUS, GAP, PIE_HUES, TEXTURES } };
 });
 
 /* ---- src/app/hold-view.js ---- */
@@ -30542,6 +30579,8 @@ main .rp { box-shadow: var(--paper-shadow); }
  *   - cash at the brokers (49.6): BrokerCash.monthly of the balances typed into the Costs book, less the broker fees since each balance.
  * After tax (49.6): the newest total minus the extra tax of this year if every investment were sold today (Liquidate's B), see afterTax.
  * A month where a part he counts is unknown has no total, and the reason is kept (fail closed: nothing is filled in or carried forward).
+ * Bank accounts and cash at the brokers may join later (architecture 65): before the month of their first balance they are "not yet" (not counted
+ * and no gap), from then on they must be known. compare() sets two months side by side on the parts that had started in both.
  *
  *   runway(m)      = total(m) ÷ (Σ spending(k), k = m-11..m) / 12        only when the 12 months are in the Spending book and the mean is > 0
  *   his level P(i) = P(i-1) × L(i) / L(i-1), L(k) = Σ_g s_g × I_g(k) / I_g(Dec of the year before i)
@@ -30557,13 +30596,14 @@ main .rp { box-shadow: var(--paper-shadow); }
 })(typeof self !== "undefined" ? self : this, function (Dec, SpendBalances) {
   "use strict";
 
-  const VERSION = "networth-0.2.0";
+  const VERSION = "networth-0.3.0";
   const PARTS = [
     { id: "invest", name: "Investments" },
     { id: "poker", name: "Poker sites" },
     { id: "bank", name: "Bank accounts" },
     { id: "cash", name: "Cash at the brokers" },
   ];
+  const LATE = ["bank", "cash"]; // the parts that may join after the first month shown (65.2)
   const DIVS = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13"];
   const MIN_BASE_MONTHS = 10;
   const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -30619,11 +30659,11 @@ main .rp { box-shadow: var(--paper-shadow); }
 
   /**
    * The bank accounts: for each month of `months`, the sum of the balances in euro, or why it is unknown. convert(Dec, from, to, day) is SpendFx's.
-   * { value: Map(month -> number), why: Map(month -> text), lines: Map(month -> [{ id, name, cur, own, eur }]) }
+   * { value: Map(month -> number), why: Map(month -> text), lines: Map(month -> [{ id, name, cur, own, eur }]), from (the month of the first balance) }
    */
   function bankOf(balances, convert, months) {
     const b = balances || SpendBalances.empty();
-    const out = { value: new Map(), why: new Map(), lines: new Map() };
+    const out = { value: new Map(), why: new Map(), lines: new Map(), from: SpendBalances.monthsOf(b)[0] || "" };
     for (const m of months) {
       const n = SpendBalances.needs(b, m);
       if (!n.started) {
@@ -30759,35 +30799,41 @@ main .rp { box-shadow: var(--paper-shadow); }
 
   /**
    * input: {
-   *   parts: { invest, poker, bank }: each { value: Map(month -> number), why: Map(month -> text) } (a month in neither: not in the part's data),
-   *   use: ["invest", "poker", "bank"] (the parts he counts),
+   *   parts: { invest, poker, bank, cash }: each { value: Map(month -> number), why: Map(month -> text) } (a month in neither: not in the part's data);
+   *          bank and cash also `from`, the month of the first balance (without it the first month with a value),
+   *   use: ["invest", "poker", "bank", "cash"] (the parts he counts),
    *   spend: Map(month -> number) (the spending of each month in euro, the categories that are not spending left out) and spendFirst, spendLast,
    *   level: a level() result or null,
    *   last: the newest month counted ("YYYY-MM", a month that is over)
    * }
-   * Returns { rows: [{ month, parts: { id: number|null }, total, spend12, runway, realTotal, realRunway, why: [{ part, why }] }],
+   * Returns { rows: [{ month, parts: { id: number|null }, notYet: [ids], total, spend12, runway, toReal, realTotal, realRunway, why: [{ part, why }] }],
    *           gaps: [{ part, from, to, why }] (the unknown stretches of each counted part inside the months shown), first, last, latest (the newest
    *           row with a total) }.
-   * The months shown run from the first month in which every counted part has a value to the newest month with a total (at most `last`);
-   * starts: { part: its first month with a value }; tail: the rows after the newest total (months not in yet), with their reasons.
+   * The months shown run from the first month with a total in which every counted anchor (investments, poker sites) is known to the newest month
+   * with a total (at most `last`). Bank and cash join in the month of their first balance: joins [{ part, month }] are those that start after `first`
+   * and are in the rows; without a counted anchor the months start with the earliest of them. toReal: the factor into today's money, or null.
+   * starts: { part: its first month, "" when it has none up to `last` }; tail: the rows after the newest total (months not in yet), with their reasons.
    */
   function build(input) {
     const use = (input.use || []).filter((u) => PARTS.some((p) => p.id === u));
     const parts = input.parts || {};
-    const out = { rows: [], gaps: [], first: "", last: "", latest: null, use, starts: {}, tail: [] };
+    const out = { rows: [], gaps: [], first: "", last: "", latest: null, use, starts: {}, joins: [], tail: [] };
     if (!use.length || !MONTH_RE.test(String(input.last || ""))) return out;
-    // the months shown start with the first month in which every counted part is known (before it, at least one part has not started)
-    out.starts = {};
-    let lo = "";
+    // the months shown start with the first month in which every anchor is known; bank and cash join in the month of their first balance (65.2)
     for (const u of use) {
       const p = parts[u];
-      const ms = p ? Array.from(p.value.keys()).filter((m) => m <= input.last).sort() : [];
-      out.starts[u] = ms[0] || "";
-      if (!ms.length) return out;
-      if (!lo || ms[0] > lo) lo = ms[0];
+      const ms = p ? Array.from(p.value.keys()).sort() : [];
+      const from = (LATE.indexOf(u) >= 0 && p && p.from) || ms[0] || "";
+      out.starts[u] = from && from <= input.last ? from : "";
     }
+    const anchors = use.filter((u) => LATE.indexOf(u) < 0);
+    if (anchors.some((u) => !out.starts[u])) return out;
+    const from = use.map((u) => out.starts[u]).filter(Boolean).sort();
+    if (!from.length) return out;
+    const lo = anchors.length ? anchors.map((u) => out.starts[u]).sort().pop() : from[0];
+    const waits = (u, m) => LATE.indexOf(u) >= 0 && (!out.starts[u] || m < out.starts[u]);
     let first = "";
-    for (let i = mIdx(lo); i <= mIdx(input.last) && !first; i++) if (use.every((u) => parts[u].value.has(mTxt(i)))) first = mTxt(i);
+    for (let i = mIdx(lo); i <= mIdx(input.last) && !first; i++) if (use.every((u) => waits(u, mTxt(i)) || parts[u].value.has(mTxt(i)))) first = mTxt(i);
     if (!first) return out;
     const spend = input.spend || new Map();
     const lv = input.level && input.level.ok ? input.level.level : null;
@@ -30795,10 +30841,15 @@ main .rp { box-shadow: var(--paper-shadow); }
     const PT = T ? lv.get(T) : null;
     for (let i = mIdx(first); i <= mIdx(input.last); i++) {
       const m = mTxt(i);
-      const row = { month: m, parts: {}, total: null, spend12: null, runway: null, realTotal: null, realRunway: null, why: [] };
+      const row = { month: m, parts: {}, notYet: [], total: null, spend12: null, runway: null, toReal: null, realTotal: null, realRunway: null, why: [] };
       let total = 0;
       let known = true;
       for (const u of use) {
+        if (waits(u, m)) {
+          row.parts[u] = null;
+          row.notYet.push(u);
+          continue;
+        }
         const p = parts[u];
         const v = p && p.value.has(m) ? p.value.get(m) : null;
         row.parts[u] = v;
@@ -30829,7 +30880,8 @@ main .rp { box-shadow: var(--paper-shadow); }
         if (row.total !== null && row.spend12 > 0) row.runway = row.total / row.spend12;
         if (realOk && row.total !== null && real12 > 0) row.realRunway = row.total / (real12 / 12);
       }
-      if (row.total !== null && lv && lv.has(m) && PT) row.realTotal = (row.total * PT) / lv.get(m);
+      if (lv && lv.has(m) && PT) row.toReal = PT / lv.get(m);
+      if (row.total !== null && row.toReal !== null) row.realTotal = (row.total * PT) / lv.get(m);
       out.rows.push(row);
     }
     // the newest months without a total are not in yet (a month just over is often not typed or imported yet): they leave the rows and are
@@ -30838,6 +30890,7 @@ main .rp { box-shadow: var(--paper-shadow); }
     while (out.rows.length && out.rows[out.rows.length - 1].total === null) out.tail.unshift(out.rows.pop());
     out.first = first;
     out.last = out.rows.length ? out.rows[out.rows.length - 1].month : "";
+    out.joins = use.filter((u) => out.starts[u] > out.first && out.starts[u] <= out.last).map((u) => ({ part: u, month: out.starts[u] })).sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
     // the unknown stretches of each part, with the reason (a new stretch when the reason changes)
     for (const u of use) {
       let cur = null;
@@ -30856,6 +30909,34 @@ main .rp { box-shadow: var(--paper-shadow); }
         break;
       }
     return out;
+  }
+
+  /**
+   * Two rows of build() like with like (65.2): only the parts that had started in both months count. real: both in today's money.
+   * { ok, why, now, before, change, parts: [ids counted], left: [ids left out] }; not ok when a month is missing or has no total (or no figure in
+   * today's money).
+   */
+  function compare(now, before, real) {
+    const out = { ok: false, why: "", now: null, before: null, change: null, parts: [], left: [] };
+    if (!now || now.total === null) return Object.assign(out, { why: "no total at the end" });
+    if (!before || before.total === null) return Object.assign(out, { why: "no total at the start" });
+    if (real && (now.toReal === null || before.toReal === null)) return Object.assign(out, { why: "no figure in today's money" });
+    for (const u of Object.keys(now.parts)) (now.notYet.indexOf(u) >= 0 || before.notYet.indexOf(u) >= 0 ? out.left : out.parts).push(u);
+    const sum = (r) => out.parts.reduce((a, u) => a + r.parts[u], 0) * (real ? r.toReal : 1);
+    out.now = sum(now);
+    out.before = sum(before);
+    out.change = out.now - out.before;
+    out.ok = true;
+    return out;
+  }
+
+  /** The names of the accounts in the lines of a month that are not in those of an earlier month (matched by `by`: "id" or "name"). */
+  function newAccounts(lines, now, before, by) {
+    const a = lines ? lines.get(now) : null;
+    const b = lines ? lines.get(before) : null;
+    if (!a || !b) return [];
+    const had = new Set(b.map((x) => x[by]));
+    return a.filter((x) => !had.has(x[by])).map((x) => x.name);
   }
 
   /**
@@ -30910,7 +30991,7 @@ main .rp { box-shadow: var(--paper-shadow); }
     return { first: "2022-03", last, value, why: new Map() };
   }
 
-  return { VERSION, PARTS, MIN_BASE_MONTHS, mIdx, mTxt, addM, lastDay, lastDone, countryOf, investOf, pokerOf, bankOf, level, build, rowOf, afterTax, demoInvest, demoCash };
+  return { VERSION, PARTS, LATE, MIN_BASE_MONTHS, mIdx, mTxt, addM, lastDay, lastDone, countryOf, investOf, pokerOf, bankOf, level, build, rowOf, compare, newAccounts, afterTax, demoInvest, demoCash };
 });
 
 /* ---- src/cash/review.js ---- */
@@ -30984,14 +31065,18 @@ main .rp { box-shadow: var(--paper-shadow); }
     if (N.ok) {
       const s = N.start ? N.start.total : null;
       const e = N.end ? N.end.total : null;
-      const ch = ok(s) && ok(e) ? e - s : null;
+      // like with like (architecture 65): with `compare` only the parts that had started at both ends are in the change
+      const cmp = N.compare || null;
+      const ch = cmp ? cmp.change : ok(s) && ok(e) ? e - s : null;
+      const base = cmp ? cmp.before : s;
+      const without = (list) => (list && list.length ? " · without " + list.join(" and ") : "");
       B.push({ t: "tiles", items: [
-        { label: "Net worth at the start", value: fig("nw-start", s, big(s)), sub: N.start ? "end of " + monthName(N.start.month) : "no figure for the end of December " + (+Y - 1), tone: "" },
-        { label: "Net worth at the end", value: fig("nw-end", e, big(e)), sub: N.end ? "end of " + monthName(N.end.month) : "no figure", tone: "" },
-        { label: "Change", value: fig("nw-change", ch, big(ch, { plus: true })), sub: ok(ch) && ok(s) && s > 0 ? pct(ch / s, 1, true) + " on the start" : "", tone: tone(ch) },
+        { label: "Net worth at the start", value: fig("nw-start", s, big(s)), sub: N.start ? "end of " + monthName(N.start.month) + without(N.startWithout) : "no figure for the end of December " + (+Y - 1), tone: "" },
+        { label: "Net worth at the end", value: fig("nw-end", e, big(e)), sub: N.end ? "end of " + monthName(N.end.month) + without(N.endWithout) : "no figure", tone: "" },
+        { label: "Change", value: fig("nw-change", ch, big(ch, { plus: true })), sub: ((ok(ch) && ok(base) && base > 0 ? pct(ch / base, 1, true) + " on the start" : "") + (cmp ? without(cmp.left) : "")).replace(/^ · /, ""), tone: tone(ch) },
         { label: "Runway at the end", value: fig("nw-runway", N.end ? N.end.runway : null, mos(N.end ? N.end.runway : null)), sub: N.end && ok(N.end.spend12) ? "at " + eur(N.end.spend12, { whole: true }) + " a month" : "", tone: "" },
       ] });
-      if (N.parts && N.parts.length) B.push({ t: "note", text: "Counted: " + N.parts.join(", ") + ". Investments before tax; the runway assumes everything could be sold." });
+      if (N.parts && N.parts.length) B.push({ t: "note", text: "Counted: " + N.parts.join(", ") + ". Investments before tax; the runway assumes everything could be sold." + (cmp && cmp.left.length ? " " + cmp.left.join(" and ") + " joined during the year: in the net worth at the end, but not in the change, because that money was not counted at the start." : "") });
     } else na("Net worth", N.why);
 
     // 2. cash flow
@@ -40347,7 +40432,7 @@ const PerfUI = (function () {
   const fd = M.fmtDate;
 
   const KEYS = [["1M", "1M"], ["3M", "3M"], ["6M", "6M"], ["YTD", "YTD"], ["1Y", "1Y"], ["3Y", "3Y"], ["5Y", "5Y"], ["MAX", "Max"], ["CUSTOM", "Custom"]];
-  const STATE_CHIP = { OK: ["ok", "Prices loaded"], STALE: ["warn", "Prices are old"], NO_DATA: ["warn", "Nothing loaded yet"], ERROR: ["bad", "Fetch failed"], NO_MAPPING: ["bad", "No symbol yet"] };
+  const STATE_CHIP = { OK: ["ok", "Prices loaded"], STALE: ["warn", "Prices are old"], NO_DATA: ["warn", "Nothing loaded yet"], ERROR: ["bad", "Fetch failed"], NO_MAPPING: ["warn", "No symbol yet"] };
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const MONL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const RET_VIEWS = [["bars", "Bars"], ["heat", "Heatmap"], ["line", "Line"], ["table", "Table"]];
@@ -45633,7 +45718,9 @@ const PokerUI = (function () {
           return el("li", { class: "entry", "data-k": "psl:" + s.name },
             el("div", { class: "e-top" }, el("span", { class: "e-cat", text: s.name }), el("span", { class: "e-amt num " + tone(num(sp.both)), text: money(sp.both, cur, { plus: true }) })),
             el("div", { class: "e-meta" }, el("span", {}, el("span", { class: tone(num(sp.table)), text: "table " + money(sp.table, cur, { plus: true }) }), el("span", { text: " · " }), el("span", { class: num(sp.extra) > 0 ? "tone-extra" : "", text: "rakeback and promotions " + money(sp.extra, cur, { plus: true }) }))),
-            el("div", { class: "e-meta" }, el("span", { text: (s.cur !== cur ? money(s.net, s.cur, { plus: true }) + " in " + s.cur + " · " : "") + "bonuses " + money(s.bonus, s.cur) + " · in " + money(s.inn, s.cur) + " · out " + money(s.out, s.cur) })),
+            el("div", { class: "e-meta" }, el("span", {}, // each part stays in one piece: a line would otherwise break between a minus and its figure (64)
+              el("span", { class: "nw", text: (s.cur !== cur ? money(s.net, s.cur, { plus: true }) + " in " + s.cur : "") }), s.cur !== cur ? " · " : "",
+              el("span", { class: "nw", text: "bonuses " + money(s.bonus, s.cur) }), " · ", el("span", { class: "nw", text: "in " + money(s.inn, s.cur) }), " · ", el("span", { class: "nw", text: "out " + money(s.out, s.cur) }))),
             el("div", { class: "e-meta" }, el("span", { text: "On the site at the end of " + monthName(s.last) + ": " + money(s.close, s.cur) + " · " + plural(s.months, "month") }),
               isDemo() ? null : el("select", { "aria-label": "Currency of " + s.name, "data-key": "pscur:" + s.name, onchange: (e) => changeSiteCur(s.name, e.target.value) }, SITE_CURS.map((c) => el("option", { value: c, text: c, selected: (b.sites[s.name] || {}).cur === c })))));
         })),
@@ -46188,6 +46275,8 @@ const PokerUI = (function () {
  *         groups: { data() }, moveDay(), saveSpend(book) (async), render(), goArea(a), nwStore: { get, set },
  *         brokerCash(months) (BrokerCash.monthly of the cash at the brokers, or null), liquidation() (Liquidate's result for everything, or null),
  *         goInvest(tab) }
+ * Architecture 65: bank accounts and cash at the brokers may join after the first month ("not yet" before it), the charts mark the month, the change
+ * over 12 months counts only the parts that had started at both ends, and a month without a total is a break in the line.
  * Batch G (architecture 49.6): the fourth part "Cash at the brokers" and net worth after the tax of selling everything today.
  */
 const NetWorthUI = (function () {
@@ -46209,6 +46298,8 @@ const NetWorthUI = (function () {
   const PART_NAME = { invest: "Investments", poker: "Poker sites", bank: "Bank accounts", cash: "Cash at the brokers" };
   const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
   const fdate = (d) => Model.fmtDate(d);
+  /** "Bank accounts and Cash at the brokers" */
+  const names = (ids) => ids.map((u) => PART_NAME[u]).join(" and ");
 
   function btn(text, onclick, cls, key, disabled) {
     return el("button", { type: "button", class: "btn " + (cls || ""), onclick, "data-key": key || false, disabled: !!disabled, text });
@@ -46268,7 +46359,7 @@ const NetWorthUI = (function () {
       const poker = NetWorth.pokerOf(pk.rows, pk.missing);
       const bal = sb.balances || SpendBalances.empty();
       const firstBal = SpendBalances.monthsOf(bal)[0] || "";
-      const cash = isDemo() ? NetWorth.demoCash("2026-10") : cashRes ? { value: cashRes.value, why: cashRes.why, first: cashRes.first } : { value: new Map(), why: new Map(), first: "" };
+      const cash = isDemo() ? NetWorth.demoCash("2026-10") : cashRes ? { value: cashRes.value, why: cashRes.why, first: cashRes.first, from: cashRes.from, lines: cashRes.lines } : { value: new Map(), why: new Map(), first: "", from: "" };
       const span = [inv.first, poker.first, firstBal, cash.first].filter(Boolean).sort();
       const all = [];
       if (span.length) for (let i = NetWorth.mIdx(span[0]); i <= NetWorth.mIdx(last); i++) all.push(NetWorth.mTxt(i));
@@ -46307,15 +46398,18 @@ const NetWorthUI = (function () {
       const nw = v.nw;
       const L = nw.latest;
       if (!L) return null;
-      const back = NetWorth.rowOf(nw, NetWorth.addM(L.month, -12));
+      const backM = NetWorth.addM(L.month, -12);
       const t = totalOf(L);
-      const t0 = back ? totalOf(back) : null;
-      const ch = t !== null && t0 !== null ? t - t0 : null;
+      const cmp = NetWorth.compare(L, NetWorth.rowOf(nw, backM), st.real); // like with like: only the parts that had started then (65.2)
+      const ch = cmp.change;
+      const without = cmp.ok && cmp.left.length ? "without " + names(cmp.left) : "";
+      const added = cmp.ok ? cmp.parts.reduce((a, u) => a.concat(NetWorth.newAccounts(v[u] && v[u].lines, L.month, backM, u === "bank" ? "id" : "name")), []) : [];
+      const missing = L.notYet.length ? "without " + names(L.notYet) : "";
       const rw = runwayOf(L);
-      const partTiles = v.use.map((u) => kpi(PART_NAME[u], eurBig(L.parts[u]), "end of " + monthName(L.month), tip(PART_NAME[u], [["End of " + monthName(L.month), eur(L.parts[u])]], u === "invest" ? "The value of every security at the month's last close, before tax, as on the Performance tab." : u === "poker" ? "The closing balances of your poker sites, at the rates the Poker part uses." : u === "cash" ? "The cash balances you typed on the Performance tab (Investments), less the broker fees charged since, at the ECB rate of the month's last day." : "The balances you typed in, at the ECB rate of the month's last day.")));
+      const partTiles = v.use.map((u) => kpi(PART_NAME[u], eurBig(L.parts[u]), L.notYet.indexOf(u) >= 0 ? "not yet" : "end of " + monthName(L.month), tip(PART_NAME[u], [["End of " + monthName(L.month), eur(L.parts[u])]], u === "invest" ? "The value of every security at the month's last close, before tax, as on the Performance tab." : u === "poker" ? "The closing balances of your poker sites, at the rates the Poker part uses." : u === "cash" ? "The cash balances you typed on the Performance tab (Investments), less the broker fees charged since, at the ECB rate of the month's last day." : "The balances you typed in, at the ECB rate of the month's last day.")));
       return el("div", { class: "kpis spend-kpis cash-kpis", "data-k": "nw-kpis" },
-        kpi("Net worth", t === null ? "–" : eurBig(t), "end of " + monthName(L.month) + (st.real ? " · in money of " + monthName(v.level.last) : ""), tip("Net worth", v.use.map((u) => [PART_NAME[u], eur(L.parts[u])]).concat([["Net worth", eur(L.total)]]).concat(st.real && L.realTotal !== null ? [["In money of " + monthName(v.level.last), eur(L.realTotal)]] : []), "The parts you count, at the end of the month."), tone(t || 0)),
-        kpi("Change over 12 months", ch === null ? "–" : eurBig(ch, { plus: true }), back ? "since the end of " + monthName(back.month) : "no figure 12 months before", tip("Change over 12 months", [["End of " + monthName(L.month), eur(t)], ["End of " + monthName(NetWorth.addM(L.month, -12)), eur(t0)], ["Change", ch === null ? "–" : eur(ch, { plus: true })]], st.real ? "Both in today's money: what is left after prices rose." : "In the money of each month."), ch === null ? "" : tone(ch)),
+        kpi("Net worth", t === null ? "–" : eurBig(t), "end of " + monthName(L.month) + (st.real && t !== null ? " · in money of " + monthName(v.level.last) : "") + (missing ? " · " + missing : ""), tip("Net worth", v.use.map((u) => [PART_NAME[u], L.notYet.indexOf(u) >= 0 ? "not yet" : eur(L.parts[u])]).concat([["Net worth", eur(L.total)]]).concat(st.real && L.realTotal !== null ? [["In money of " + monthName(v.level.last), eur(L.realTotal)]] : []), "The parts you count, at the end of the month."), tone(t || 0)),
+        kpi("Change over 12 months", ch === null ? "–" : eurBig(ch, { plus: true }), cmp.ok ? "since the end of " + monthName(backM) + (without ? " · " + without : "") : "no figure 12 months before", tip("Change over 12 months", [["End of " + monthName(L.month) + (without ? ", " + without : ""), eur(cmp.now)], ["End of " + monthName(backM), eur(cmp.before)], ["Change", ch === null ? "–" : eur(ch, { plus: true })]], (st.real ? "Both in today's money: what is left after prices rose." : "In the money of each month.") + (without ? " Only what was counted at both ends: " + names(cmp.left) + " started later." : "") + (added.length ? " Counted since then and in the change: " + added.map((n) => "“" + n + "”").join(", ") + " (new money or moved from another account: the tracker cannot tell)." : "")), ch === null ? "" : tone(ch)),
         kpi("Runway", months(rw), rw === null ? (L.spend12 === null ? "needs 12 months of spending" : "") : years(rw), tip("Runway", [["Net worth", eur(L.total)], ["Spending a month (last 12)", eur(L.spend12)], ["Months", months(rw)]], st.real ? "Net worth ÷ the last 12 months of spending at the prices of " + monthName(L.month) + "." : "Net worth ÷ the average spending of the last 12 months."), rw === null ? "" : "pos"),
         partTiles);
     }
@@ -46343,15 +46437,17 @@ const NetWorthUI = (function () {
       const gs = v.nw.gaps;
       if (gs.length) {
         const items = gs.slice(0, 8).map((g) => listItem("warn", PART_NAME[g.part] + ": " + (g.from === g.to ? monthName(g.from) : monthName(g.from) + " to " + monthName(g.to)) + " — " + g.why));
-        out.push(banner("warn", "Some months have no total", el("span", { "data-k": "nw-gaps-text", text: "A month counts only when every part you count is known. Nothing is filled in or carried forward." }), el("ul", { class: "list", "data-k": "nw-gaps" }, items), gs.length > 8 ? el("span", { text: "and " + plural(gs.length - 8, "more stretch", "more stretches") + "." }) : null));
+        out.push(banner("warn", "Some months have no total", el("span", { "data-k": "nw-gaps-text", text: "A month has a total only when every part that has started is known. Nothing is filled in or carried forward." }), el("ul", { class: "list", "data-k": "nw-gaps" }, items), gs.length > 8 ? el("span", { text: "and " + plural(gs.length - 8, "more stretch", "more stretches") + "." }) : null));
       }
       if (v.nw.tail.length) {
         const t = v.nw.tail;
         out.push(el("p", { class: "note", "data-k": "nw-tail", text: (t.length === 1 ? monthName(t[0].month) + " is" : monthName(t[0].month) + " to " + monthName(t[t.length - 1].month) + " are") + " not in yet: " + t[t.length - 1].why.map((w) => PART_NAME[w.part] + " — " + w.why).join("; ") + "." }));
       }
       const st0 = v.nw.starts || {};
-      const later = v.use.filter((u) => st0[u] && st0[u] > (Object.values(st0).filter(Boolean).sort()[0] || ""));
-      if (v.nw.first && later.length) out.push(el("p", { class: "note", "data-k": "nw-starts", text: "Starts in " + monthName(v.nw.first) + ", the first month with every part you count (" + v.use.filter((u) => st0[u]).map((u) => PART_NAME[u] + " from " + monthName(st0[u])).join(", ") + "). Untick a part to see further back." }));
+      const anchors = v.use.filter((u) => NetWorth.LATE.indexOf(u) < 0);
+      if (v.nw.first && anchors.some((u) => st0[u] < v.nw.first)) out.push(el("p", { class: "note", "data-k": "nw-starts", text: "Starts in " + monthName(v.nw.first) + (anchors.length > 1 ? ", the first month with a total of your investments and your poker sites (" : ", the first month with a total (") + anchors.map((u) => PART_NAME[u] + " from " + monthName(st0[u])).join(", ") + ")." + (anchors.length > 1 ? " Untick one of them to see further back." : "") }));
+      const never = v.nw.first ? v.use.filter((u) => !st0[u]) : [];
+      if (never.length) out.push(el("p", { class: "note", "data-k": "nw-never", text: names(never) + ": no balance yet for a month that is over, so not counted so far." }));
       if (!v.nw.first && v.use.length && v.use.every((u) => st0[u])) out.push(banner("warn", "No month with every part", el("span", { "data-k": "nw-nocommon", text: v.use.map((u) => PART_NAME[u] + " from " + monthName(st0[u])).join(", ") + ": no month has all of them. Untick a part." })));
       if (v.use.indexOf("invest") >= 0 && v.inv.left.length) out.push(banner("warn", plural(v.inv.left.length, "security", "securities") + " left out of the investments", el("span", { "data-k": "nw-left", text: v.inv.left.slice(0, 3).map((x) => x.name + ": " + x.why).join("; ") + (v.inv.left.length > 3 ? "; …" : "") + ". The Performance tab lists them." })));
       if (!v.modelOk && v.has.invest === false) out.push(banner("info", "No investments yet", el("span", { "data-k": "nw-noinv", text: "The value of your investments comes from the Performance tab of Investments: it needs your transactions and the prices (open Performance once)." })));
@@ -46366,39 +46462,49 @@ const NetWorthUI = (function () {
       return v.nw.rows.filter((r) => totalOf(r) !== null || v.use.some((u) => r.parts[u] !== null));
     }
 
-    /** The newest stretch of months that all have a total (a line is never drawn across a month without one). */
-    function run(v) {
+    /** The months from the first to the last that has the figure; [] when fewer than two have it. A month without it in between is a break in the line. */
+    function span(v, of) {
       const rs = v.nw.rows;
-      let k = rs.length - 1;
-      while (k >= 0 && totalOf(rs[k]) === null) k--;
-      let j = k;
-      while (j - 1 >= 0 && totalOf(rs[j - 1]) !== null) j--;
-      return k < 0 ? [] : rs.slice(j, k + 1);
+      const has = rs.map((r, i) => i).filter((i) => of(rs[i]) !== null);
+      return has.length < 2 ? [] : rs.slice(has[0], has[has.length - 1] + 1);
     }
+    const gapless = (x) => (x === null || x === undefined ? NaN : x);
+    /** The months in which a part joins, as marks on a chart that starts with the first of rs; parts of one month share a mark. */
+    function flags(v, rs) {
+      const by = new Map();
+      for (const j of v.nw.joins) if (j.month > rs[0].month && j.month <= rs[rs.length - 1].month) by.set(j.month, (by.get(j.month) || []).concat([j.part]));
+      return Array.from(by.entries()).map(([m, ps]) => ({ day: m + "-01", text: names(ps) + " from " + monthName(m), month: m, parts: ps }));
+    }
+    const breaks = (rs, of) => rs.some((r) => of(r) === null);
+    const BREAK_NOTE = "A break in the line is a month without a total: one of the parts is unknown (the list above says which).";
 
     function chartCard(v) {
-      const rs = run(v);
-      if (rs.length < 2) return null;
+      const rs = span(v, totalOf);
+      if (!rs.length) return null;
       const real = st.real && v.level && v.level.ok;
-      const f = (r, x) => (real && r.total ? (x * r.realTotal) / r.total : x);
-      const series = [{ name: "Net worth", color: COLORS.total, values: rs.map((r) => totalOf(r)), texts: rs.map((r) => eur(totalOf(r))), fade: true, front: true }];
-      if (v.use.length > 1) for (const u of v.use) series.push({ name: PART_NAME[u], color: COLORS[u], values: rs.map((r) => f(r, r.parts[u])), texts: rs.map((r) => eur(f(r, r.parts[u]))) });
+      const f = (r, x) => gapless(x === null || (real && r.toReal === null) ? null : real ? x * r.toReal : x);
+      const fl = flags(v, rs);
+      const series = [{ name: "Net worth", color: COLORS.total, values: rs.map((r) => gapless(totalOf(r))), texts: rs.map((r) => eur(totalOf(r))), fade: true, front: true }];
+      if (v.use.length > 1) for (const u of v.use) if (rs.some((r) => r.parts[u] !== null)) series.push({ name: PART_NAME[u], color: COLORS[u], values: rs.map((r) => f(r, r.parts[u])), texts: rs.map((r) => eur(f(r, r.parts[u]))) });
       return fcard({ key: "nw-chart", title: "Net worth", sub: "end of each month" + (real ? " · in money of " + monthName(v.level.last) : " · in euro of each month") }, () => [
-        C.timeLines({ days: rs.map((r) => r.month + "-01"), series, key: "nw-lines", format: SpendUI.compact("EUR"), zero: true, dateText: (d) => "End of " + monthName(d.slice(0, 7)), ariaLabel: "Net worth at the end of each month", height: 260 }),
-        rs[0].month !== v.nw.first ? note("From " + monthName(rs[0].month) + ": the line starts after the newest month without a total (the table lists every month).", "nw-chart-from") : null,
+        C.timeLines({ days: rs.map((r) => r.month + "-01"), series, key: "nw-lines", flags: fl, lone: true, rows: (i) => rs[i].notYet.map((u) => [PART_NAME[u], "not yet"]).concat(rs[i].why.map((w) => [PART_NAME[w.part], "unknown"])).concat(rs[i].total === null ? [["Net worth", "no total"]] : []), format: SpendUI.compact("EUR"), zero: true, dateText: (d) => "End of " + monthName(d.slice(0, 7)), ariaLabel: "Net worth at the end of each month", height: 260 }),
+        fl.length ? note("The line rises where a part joins (" + fl.map((x) => x.text).join(", ") + "): that money was not counted before, so the rise is not a gain. The change over 12 months leaves such a part out until it has been counted for 12 months.", "nw-joins") : null,
+        breaks(rs, totalOf) ? note(BREAK_NOTE, "nw-breaks") : null,
         note(real ? "In today's money: each month's figure times the rise of your own price level since then. A part's line is shown in the same money." : "The green line is the sum of the parts you count. Investments are valued before tax."),
       ]);
     }
 
     function runwayCard(v) {
-      const rs = run(v).filter((r) => runwayOf(r) !== null);
-      if (rs.length < 2) {
+      const rs = span(v, runwayOf);
+      if (!rs.length) {
         const why = !v.sv ? "It needs your spending: import your Spendee wallets in Spending." : "It needs 12 months of spending up to a month with a total.";
         return fcard({ key: "nw-runway", title: "Runway", sub: "how many months you could live off it" }, note(why, "nw-runway-none"));
       }
-      const vals = rs.map((r) => runwayOf(r));
+      const vals = rs.map((r) => gapless(runwayOf(r)));
+      const fl = flags(v, rs);
       return fcard({ key: "nw-runway", title: "Runway", sub: "how many months you could live off it" }, () => [
-        C.timeLines({ days: rs.map((r) => r.month + "-01"), series: [{ name: "Runway", color: COLORS.runway, values: vals, texts: vals.map(months), fade: true }], format: (x) => (Math.abs(x) >= 100 ? Math.round(x) : x.toFixed(1)) + " mo", zero: true, dateText: (d) => "End of " + monthName(d.slice(0, 7)), ariaLabel: "Runway in months", height: 200 }),
+        C.timeLines({ days: rs.map((r) => r.month + "-01"), series: [{ name: "Runway", color: COLORS.runway, values: vals, texts: vals.map(months), fade: true }], flags: fl, lone: true, rows: (i) => rs[i].notYet.map((u) => [PART_NAME[u], "not yet"]).concat(runwayOf(rs[i]) === null ? [["Runway", "unknown"]] : []), format: (x) => (Math.abs(x) >= 100 ? Math.round(x) : x.toFixed(1)) + " mo", zero: true, dateText: (d) => "End of " + monthName(d.slice(0, 7)), ariaLabel: "Runway in months", height: 200 }),
+        fl.length ? note("The runway rises where a part joins (" + fl.map((x) => x.text).join(", ") + "): before, that money was not counted.", "nw-runway-joins") : null,
         note(st.real ? "Net worth ÷ the last 12 months of spending, each month re-priced to the month's price level with your own inflation." : "Net worth ÷ the average spending of the last 12 months (the categories that are not spending left out, moved labels where you moved them). It assumes you could sell everything; tax on a sale is not taken off."),
       ]);
     }
@@ -46412,13 +46518,13 @@ const NetWorthUI = (function () {
       const head = el("tr", {}, cols.map((c, i) => el("th", { scope: "col", class: i ? "r" : "", text: c })));
       const body = list.map((r) => el("tr", { "data-k": "nwt:" + r.month },
         el("th", { scope: "row", text: monthName(r.month) }),
-        v.use.map((u) => el("td", { class: "r num" + (r.parts[u] === null ? " muted" : ""), text: r.parts[u] === null ? "–" : eur(r.parts[u]) })),
+        v.use.map((u) => el("td", { class: "r num" + (r.parts[u] === null ? " muted" : ""), text: r.notYet.indexOf(u) >= 0 ? "not yet" : r.parts[u] === null ? "–" : eur(r.parts[u]) })),
         el("td", { class: "r num strong", "data-k": "nwt-total:" + r.month, text: eur(totalOf(r)) }),
         el("td", { class: "r num", text: runwayOf(r) === null ? "–" : runwayOf(r).toFixed(1) })));
       return fcard({ key: "nw-table", title: "Months", sub: plural(rs.length, "month") + " · newest first" + (st.real ? " · net worth in today's money" : "") }, () => [
         el("div", { class: "tbl-wrap", "data-k": "nw-table-wrap" }, el("table", { class: "tbl" }, el("caption", { class: "sr-only", text: "Net worth at the end of each month and its parts, with the runway in months" }), el("thead", {}, head), el("tbody", {}, body))),
         rs.length > SHOW ? el("div", { class: "btn-row" }, btn(st.all ? "Show the newest " + SHOW + " months" : "Show all " + rs.length + " months", () => { st.all = !st.all; host.render(); }, "small", "nwt-more")) : null,
-        note("The parts are in the money of each month; “–”: unknown that month (the banner above says why)."),
+        note("The parts are in the money of each month; “–”: unknown that month (the banner above says why)" + (list.some((r) => r.notYet.length) ? "; “not yet”: before the part's first balance, the total is without it." : "."), "nw-table-note"),
       ]);
     }
 
@@ -46508,8 +46614,9 @@ const NetWorthUI = (function () {
       return fcard({ key: "nw-method", title: "How it is worked out", sub: "nothing is guessed" }, () => el("ul", { class: "list" },
         listItem("info", "Investments: the value of every security at the last close of the month, at the ECB rate of the day, before tax (as on the Performance tab). Cash lying at a broker is not in it."),
         listItem("info", "Poker sites: the closing balances of the month in your balances workbook (or typed on Poker's Month tab), at the rates the Poker part uses."),
-        listItem("info", "Bank accounts: what you type here, at the ECB rate of the month's last day (or up to 7 days before). An account counts from its first balance until you close it; a month without one of its balances has no total."),
-        listItem("info", "Cash at the brokers: the cash balances you type on the Performance tab of Investments (card “Cash at the brokers”), less the broker fees charged after each balance, at the ECB rate of the month's last day. An account counts from its first balance on; its newest balance is carried forward until you type another."),
+        listItem("info", "Bank accounts: what you type here, at the ECB rate of the month's last day (or up to 7 days before). An account counts from its first balance until you close it; a month in between without one of its balances has no total. The months before the first balance of all are counted without bank accounts."),
+        listItem("info", "Cash at the brokers: the cash balances you type on the Performance tab of Investments (card “Cash at the brokers”), less the broker fees charged after each balance, at the ECB rate of the month's last day. An account counts from its first balance on; its newest balance is carried forward until you type another. The months before the first balance of all are counted without it."),
+        listItem("info", "Change over 12 months: only the parts that were counted at both ends, so a part that joined in between does not look like a gain."),
         listItem("info", "Runway: net worth ÷ the average monthly spending of the last 12 months. It assumes everything could be sold. “After tax” takes off the tax of selling every investment today (Holdings tab, “If you sold everything today”): this year's extra KESt at the last close, counting what the year has realised already."),
         listItem("info", "Today's money: your own price level, chained month by month from your spending of the year before in each price group and the official prices of those groups where you lived (Hungary before your move, Austria after), the way the HICP is linked. Its December changes equal your rate on the Inflation tab of Spending; other months differ a little.")));
     }
@@ -46622,7 +46729,10 @@ const ReviewUI = (function () {
         const start = NetWorth.rowOf(nv.nw, Y - 1 + "-12");
         let end = null;
         for (const r of nv.nw.rows) if (r.month >= from && r.month <= through && r.total !== null) end = r;
-        input.net = start || end ? { ok: true, start: start && start.total !== null ? { month: start.month, total: start.total } : null, end: end ? { month: end.month, total: end.total, runway: end.runway, spend12: end.spend12 } : null, parts: nv.use.map((u) => NetWorth.PARTS.find((p) => p.id === u).name) } : { ok: false, why: "no month of " + Y + " has every part you count (see the Net worth tab)" };
+        // the change counts only the parts that had started at both ends (65.2)
+        const cmp = NetWorth.compare(end, start, false);
+        const partName = (u) => NetWorth.PARTS.find((p) => p.id === u).name;
+        input.net = start || end ? { ok: true, compare: cmp.ok ? { before: cmp.before, change: cmp.change, left: cmp.left.map(partName) } : null, startWithout: start ? start.notYet.map(partName) : [], endWithout: end ? end.notYet.map(partName) : [], start: start && start.total !== null ? { month: start.month, total: start.total } : null, end: end ? { month: end.month, total: end.total, runway: end.runway, spend12: end.spend12 } : null, parts: nv.use.map(partName) } : { ok: false, why: "no month of " + Y + " has a total (see the Net worth tab)" };
       }
       // cash flow
       const cp = more.cashPeriod(from, through);
@@ -49779,7 +49889,7 @@ const DashUI = (function () {
     GUIDELINE: ["Guideline reading", "warn", "A reading the Ministry’s guideline (EStR Rz 6163a) leads to. The statute itself sets no such condition. A decision for your Steuerberater."],
     OPEN: ["Open question", "info", "Depends on facts on your statements (open point 8)."],
     PLAN: ["Planned, not done", "info", "An action you are thinking about."],
-    DIAGNOSTIC: ["Diagnostic only", "bad", "Not a legal option for a filing. Shown to see how big the effect would be."],
+    DIAGNOSTIC: ["Diagnostic only", "warn", "Not a legal option for a filing. Shown to see how big the effect would be."],
   };
   const TREAT_TEXT = { CARRY_OVER: "cost carried over", DEEMED_SALE: "taxable sale at market value", UNDECIDED: "undecided" };
 
