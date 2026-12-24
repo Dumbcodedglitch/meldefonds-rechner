@@ -45010,6 +45010,14 @@ const SpendUI = (function () {
       host.render();
     }
 
+    /** The bank balances are kept in this book: deleting it takes them, and he must read it (architecture 75). */
+    function balancesGo() {
+      const b = book().balances;
+      const n = b ? SpendBalances.count(b) : 0;
+      if (n) return el("strong", { "data-k": "spend-wipe-balances", text: "Your bank balances go too: " + plural(n, "month") + " typed under Cash flow, Net worth. They are kept in this book, and your net worth needs them." });
+      return b && b.accounts.length ? el("strong", { "data-k": "spend-wipe-balances", text: "The bank accounts you added under Cash flow, Net worth go too: they are kept in this book." }) : null;
+    }
+
     function backupCard() {
       const kids = [note("The Spending book is kept apart from your investments and has its own backup file. A backup of the Investments part never holds your spending, and this one never holds your investments.")];
       if (st.msg.backup) kids.push(banner(st.msg.backup.kind, st.msg.backup.kind === "ok" ? "Done" : "Not done", el("span", { text: st.msg.backup.text })));
@@ -45022,7 +45030,7 @@ const SpendUI = (function () {
           el("div", { class: "btn-row" }, btn("Yes, replace it", async () => { const b = st.restore.book; st.restore = null; const r = await host.save(b, { replace: true }); st.msg.backup = r && r.ok ? { kind: "ok", text: "The Spending book was restored from the backup." } : { kind: "bad", text: "NOT SAVED: " + ((r && r.text) || "the browser refused") }; host.render(); }, "primary", "spend-restore-yes"), btn("Cancel", () => { st.restore = null; host.render(); }, "", "spend-restore-no"))));
       }
       if (has && !isDemo()) {
-        if (st.wipe) kids.push(banner("bad", "Delete the whole Spending book from this browser?", el("span", { text: "Every wallet and entry goes. Make a backup first if you may want them back. The Investments part is not touched." }), el("div", { class: "btn-row" }, btn("Yes, delete the Spending book", async () => { st.wipe = false; const r = await host.save(SpendBook.empty()); st.msg.backup = r && r.ok ? { kind: "ok", text: "The Spending book was deleted from this browser." } : { kind: "bad", text: "NOT SAVED: " + ((r && r.text) || "the browser refused") }; host.render(); }, "danger", "spend-wipe-yes"), btn("Cancel", () => { st.wipe = false; host.render(); }, "", "spend-wipe-no"))));
+        if (st.wipe) kids.push(banner("bad", "Delete the whole Spending book from this browser?", balancesGo(), el("span", { text: "Every wallet and entry goes. Make a backup first if you may want them back. The Investments part is not touched." }), el("div", { class: "btn-row" }, btn("Yes, delete the Spending book", async () => { st.wipe = false; const r = await host.save(SpendBook.empty()); st.msg.backup = r && r.ok ? { kind: "ok", text: "The Spending book was deleted from this browser." } : { kind: "bad", text: "NOT SAVED: " + ((r && r.text) || "the browser refused") }; host.render(); }, "danger", "spend-wipe-yes"), btn("Cancel", () => { st.wipe = false; host.render(); }, "", "spend-wipe-no"))));
         else kids.push(el("div", { class: "btn-row" }, btn("Delete the Spending book…", () => { st.wipe = true; host.render(); }, "small quiet", "spend-wipe")));
       }
       if (!has) return card("Backup of the Spending book", isDemo() ? "not in the demo" : "this part only", kids);
