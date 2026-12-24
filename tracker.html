@@ -925,6 +925,9 @@ body.mv-dragging, body.mv-dragging * { cursor: grabbing !important; user-select:
 .chart-note { margin: 8px 0 0; }
 .banner { border: 1px solid var(--warn-line); background: var(--warn-bg); border-radius: 12px; padding: 12px 14px; font-size: 14px; display: grid; gap: 4px; }
 .banner strong { color: var(--warn); }
+/* a saved copy that cannot be read (architecture 73): bigger than any other box, he skips small print */
+.banner.unread { border-width: 2px; border-color: var(--warn); padding: 16px 18px; font-size: 15.5px; gap: 8px; }
+.banner.unread strong { font-size: 19px; line-height: 1.3; }
 .banner.info { border-color: var(--info-line); background: var(--info-bg); }
 .banner.info strong { color: var(--info); }
 .banner.bad { border-color: var(--bad-line); background: var(--bad-bg); }
@@ -1873,6 +1876,8 @@ main .rp { box-shadow: var(--paper-shadow); }
 .yr.fam-paper .fam-name { font-size: 15px; overflow-wrap: anywhere; }
 .yr.fam-paper .fam-kind { font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: #4a5a6e; background: var(--fam-soft); border-radius: 999px; padding: 1px 8px; }
 .yr.fam-paper .fam-sub { color: #555; font-size: 12.5px; overflow-wrap: anywhere; }
+.fam-closed { overflow-wrap: anywhere; }
+.yr.fam-paper .fam-sub.fam-closed { font-style: italic; }
 .yr.fam-paper .fam-amount { font-weight: 800; font-size: 16px; margin-top: 2px; color: #111; font-variant-numeric: tabular-nums; }
 .yr.fam-paper .fam-note { margin-top: 3px; white-space: pre-wrap; line-height: 1.4; overflow-wrap: anywhere; }
 @media (max-width: 480px) { .yr.fam-paper h1 { font-size: 28px; } .yr.fam-paper .fam-glance li { flex: 1 1 42%; } }
@@ -18086,6 +18091,35 @@ main .rp { box-shadow: var(--paper-shadow); }
   }
 
   /**
+   * The TBSZ accounts that are closed, for a list of accounts (architecture 66.2): [{ account, date, place, made }], by account. Closed is
+   *   - an account with a closing day that has happened (closuresOf), or
+   *   - an account whose holdings went into a regular account at the same broker as transfers of the file, when nothing is left in it and
+   *     nothing was bought or sold in it after the last of them (the day of that transfer is the closing day).
+   * When in doubt (units left, a quantity missing, a later trade) the account is not in the list: it counts as open.
+   */
+  function closedAccounts(conv) {
+    const accs = conv && conv.tables && Array.isArray(conv.tables.accounts) ? conv.tables.accounts : [];
+    const lines = conv && conv.tables && Array.isArray(conv.tables.ledger) ? conv.tables.ledger : [];
+    const out = closuresOf(conv).map((c) => ({ account: c.account, date: c.date, place: c.place, made: c.made }));
+    const done = new Set(out.map((c) => c.account));
+    const byName = new Map(accs.filter((a) => a && typeof a.name === "string").map((a) => [a.name, a]));
+    for (const a of byName.values()) {
+      if (a.kind !== "TBSZ" || done.has(a.name)) continue;
+      const mine = lines.filter((l) => l && l.account === a.name && (l.kind === "BUY" || l.kind === "SELL"));
+      const outs = mine.filter((l) => {
+        const to = l.kind === "SELL" && l.move === true ? byName.get(l.moveWith) : null;
+        return !!to && to.kind === "REGULAR" && to.broker === a.broker && typeof l.date === "string" && l.date !== "";
+      });
+      if (!outs.length) continue;
+      const last = outs.reduce((x, l) => (l.date > x.date ? l : x));
+      if (mine.some((l) => typeof l.date !== "string" || l.date === "" || l.date > last.date || !(Number(l.qty) > 0))) continue;
+      if (Array.from(unitsAt(mine, a.name, last.date, null).values()).some((u) => Math.abs(u) > EPS)) continue;
+      out.push({ account: a.name, date: last.date, place: last.moveWith, made: false });
+    }
+    return out.sort((x, y) => cmpStr(x.account, y.account));
+  }
+
+  /**
    * The ledger lines with the closures put in (see the head of this file). splitsOf as for unitsAt (null: no splits, enough to know what is
    * held where). The lines of the conversion are never changed: changed lines are copies. Without a closure the same array comes back.
    */
@@ -18353,7 +18387,7 @@ main .rp { box-shadow: var(--paper-shadow); }
     return { loaded: names.length > 0, currencies: names };
   }
 
-  return { VERSION, makeFx, makeRateOn, mappingOf, bondsOf, build, run, ecbInfo, eurhufOf, deflatorOf, listOf, isWhole, viewKey, placesOf, tickersAt, scopeOf, runView, closuresOf, unitsAt, placed, withCosts, costsOf };
+  return { VERSION, makeFx, makeRateOn, mappingOf, bondsOf, build, run, ecbInfo, eurhufOf, deflatorOf, listOf, isWhole, viewKey, placesOf, tickersAt, scopeOf, runView, closuresOf, closedAccounts, unitsAt, placed, withCosts, costsOf };
 });
 
 /* ---- src/app/liquidate-input.js ---- */
@@ -19559,13 +19593,24 @@ main .rp { box-shadow: var(--paper-shadow); }
 
   /**
    * The blocks of the paper. input: { book, today, address (the page's own address, read at print time), amounts (true only when ticked),
-   *   brokers: [{ key, name, accounts: [names], value: { amount, cur, day, part } | null }],
+   *   brokers: [{ key, name, accounts: [names of the open ones], closed: [{ name, date }] (closed TBSZ accounts, 66.2), value: { amount, cur, day, part } | null }],
    *   banks:   [{ key, name, cur, closed, value: { amount, cur, month } | null }],
    *   sites:   [{ key, name, value: { amount, cur, month } | null }],
    *   total:   { amount, cur, month } | null }   (the newest net worth)
    * Returns { title, made, blocks: [{ key, title, paras: [text], items: [{ key, main, sub, note, amount }] }], amounts }.
    * An item carries `amount` only when input.amounts is true; otherwise nothing of the values is in the result at all.
    */
+  /** What stands under a broker's name: its open accounts (66.2: the closed ones have a line of their own, closedLine). */
+  function brokerLine(b) {
+    return "broker" + (b.accounts && b.accounts.length ? " · accounts: " + b.accounts.join(", ") : "");
+  }
+  /** The closed accounts of a broker in one line ("" without any); dayText writes a day the way the page does. */
+  function closedLine(b, dayText) {
+    const list = b.closed || [];
+    if (!list.length) return "";
+    return (list.length === 1 ? "Closed account" : "Closed accounts") + ", no securities in " + (list.length === 1 ? "it" : "them") + " any more: " + list.map((c) => c.name + (c.date ? " (closed on " + dayText(c.date) + ")" : "")).join(", ");
+  }
+
   function paper(input) {
     const book = input.book || empty();
     const show = input.amounts === true;
@@ -19588,7 +19633,7 @@ main .rp { box-shadow: var(--paper-shadow); }
     blocks.push({ key: "start", title: "First steps", paras: STEPS.slice(), steps: STEPS.slice(), items: [] });
 
     const money = [];
-    for (const b of input.brokers || []) money.push(item(b.key, b.name, "broker" + (b.accounts && b.accounts.length ? " · accounts: " + b.accounts.join(", ") : ""), note(b.key), b.value, { kind: "broker", badge: { kind: "broker", id: b.id || b.name } }));
+    for (const b of input.brokers || []) money.push(item(b.key, b.name, brokerLine(b), note(b.key), b.value, { kind: "broker", closed: b.closed || [], badge: { kind: "broker", id: b.id || b.name } }));
     for (const b of input.banks || []) money.push(item(b.key, b.name, "bank account · " + b.cur + (b.closed ? " · closed " + b.closed : ""), note(b.key), b.value, { kind: "bank", badge: { kind: "bank", id: String(b.key).replace(/^bank:/, "") } }));
     for (const s of input.sites || []) money.push(item(s.key, s.name, "poker site", note(s.key), s.value, { kind: "site", badge: { kind: "account", id: "site:" + s.name } }));
     for (const x of book.extra) money.push(item("extra:" + x.id, x.what, "", x.where, null, { kind: "other" }));
@@ -19660,7 +19705,7 @@ main .rp { box-shadow: var(--paper-shadow); }
     return b;
   }
 
-  return { VERSION, KIND, FORMAT, TEXTS, MAX_TEXT, DUE_DAYS, empty, normalize, cleanText, setNote, setText, putExtra, putPerson, remove, movePerson, markPrinted, due, count, isEmpty, stale, paper, toBackup, fromBackup, demo };
+  return { VERSION, KIND, FORMAT, TEXTS, MAX_TEXT, DUE_DAYS, empty, normalize, cleanText, setNote, setText, putExtra, putPerson, remove, movePerson, markPrinted, due, count, isEmpty, stale, brokerLine, closedLine, paper, toBackup, fromBackup, demo };
 });
 
 /* ---- src/app/statements.js ---- */
@@ -35467,6 +35512,189 @@ const Dom = (function () {
   return { localDay, el, add, fold, $, chip, listItem, card, foldCard, halves, patchChildren, paint, bind };
 })();
 
+/* ---- src/app/ui-wipe.js ---- */
+/*
+ * Wipe: "Delete all my data" (architecture 71.2). Every store of the page is made here (keep), so that deleting everything cannot forget one.
+ * Deleting: from then on no save goes through, a save under way is waited for, every store and every name of the program in the browser's small
+ * storage is removed, and a short word of what happened is left for the page to say after it has loaded anew (said reads and removes it).
+ * Names of other pages of the same web address are not touched. What could not be removed is named, never said to be gone.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.Wipe = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const SAID_KEY = "att-deleted-v1";
+  /** The names this program uses in localStorage (persist.js, ui.js, theme.js, folds.js and the rest) all begin like this. */
+  const OURS = /^(att-|austria-tax-tracker\.)/;
+  const NAMES = { doc: "Investments", spend: "Spending", poker: "Poker", filed: "Filed tax years", costs: "Broker costs", targets: "Target mix", family: "For my family", statements: "Statement links", labels: "Names of accounts", prices: "Daily prices", inflation: "Inflation figures", "inflation-groups": "Prices by group" };
+  const SETTINGS = "Settings of this page, logos and badges";
+
+  /** make(key) gives a store of persist.js (no key: the Investments document); storage() gives localStorage and may throw. */
+  function create(o) {
+    const stores = [];
+    let gone = false;
+
+    function keep(key) {
+      const p = o.make(key);
+      let last = Promise.resolve();
+      stores.push({ key: key || "doc", clear: () => p.clear(), idle: () => last });
+      return Object.assign({}, p, {
+        save: (x) => {
+          if (gone) return Promise.resolve({ ok: false, backend: null, durable: false, savedAt: null, problems: ["Everything is being deleted, so nothing is saved."], bytes: 0 });
+          const r = p.save(x);
+          last = Promise.resolve(r).then(() => {}, () => {});
+          return r;
+        },
+      });
+    }
+
+    /** Removes the program's own names. Returns false when one is still there. */
+    function settings() {
+      let ls = null;
+      try {
+        ls = o.storage();
+      } catch (e) {
+        return true; // blocked: this browser never kept anything there
+      }
+      if (!ls) return true;
+      const names = () => {
+        const out = [];
+        for (let i = 0; i < ls.length; i++) if (OURS.test(String(ls.key(i)))) out.push(ls.key(i));
+        return out;
+      };
+      try {
+        for (const k of names()) ls.removeItem(k);
+        return names().length === 0;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    /** Deletes everything. Returns { left: [name] }: what the browser did not let go. The page must load anew right after it. */
+    async function everything() {
+      gone = true;
+      const left = [];
+      await Promise.all(stores.map(async (s) => {
+        await s.idle();
+        let ok = false;
+        try {
+          ok = (await s.clear()).ok === true;
+        } catch (e) {
+          ok = false;
+        }
+        if (!ok) left.push(NAMES[s.key] || s.key);
+      }));
+      if (!settings()) left.push(SETTINGS);
+      try {
+        o.storage().setItem(SAID_KEY, JSON.stringify({ left }));
+      } catch (e) {
+        /* then the page starts empty without a word */
+      }
+      return { left };
+    }
+
+    /** What the last deletion did, once: { left } or null. */
+    function said() {
+      try {
+        const ls = o.storage();
+        const raw = ls.getItem(SAID_KEY);
+        if (raw === null) return null;
+        ls.removeItem(SAID_KEY);
+        const x = JSON.parse(raw);
+        return { left: x && Array.isArray(x.left) ? x.left.map(String) : [] };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    return { keep, everything, said };
+  }
+
+  return { create, NAMES, SETTINGS, SAID_KEY, OURS };
+});
+
+/* ---- src/app/ui-unread.js ---- */
+/*
+ * Unread: a stored copy that is there and cannot be read is never taken for an empty book (architecture 73). guard() stands around one store of
+ * persist.js (through Wipe.keep). load() looks at what the store said; while there is trouble, save() refuses, unless the caller says that the copy
+ * is to be replaced (a restore, or starting the part empty on purpose). persist.js itself is not touched.
+ *
+ * trouble(): null, or { kind, block, text, savedAt }
+ *   "damaged"  something is stored, but it is no text of this program, or not a valid book of this part: a restore brings it back
+ *   "silent"   the browser did not hand over what it has: it may be fine, so opening the page again comes first
+ *   "older"    a copy could not be read and another one was loaded: nothing is refused, but it is said (block: false)
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.Unread = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const TEXT = {
+    damaged: "The copy saved in this browser is damaged.",
+    silent: "The browser did not hand over what it has saved.",
+    older: "The newest saved copy could not be read, so another copy was loaded.",
+  };
+  const REFUSED = "the saved copy of this part could not be read, so nothing is saved over it. Restore a backup first";
+  const DAMAGED = /the stored data could not be read and was ignored/;
+  const TWO = /^Two copies were found/;
+  const HUNG = /did not answer/;
+
+  /** What a load means. r: the answer of persist.load(); had: this browser kept data of this page before (a backup was made here). */
+  function judge(r, had) {
+    const problems = ((r && r.problems) || []).map(String);
+    const there = !!r && r.payload !== null && r.payload !== undefined;
+    const damaged = problems.some((t) => DAMAGED.test(t));
+    if (there) return damaged ? { kind: "older", block: false, text: TEXT.older, savedAt: r.savedAt || "" } : null;
+    if (damaged) return { kind: "damaged", block: true, text: TEXT.damaged, savedAt: "" };
+    const failed = problems.filter((t) => !TWO.test(t));
+    // a browser that never lets a page keep anything fails here too, and has nothing to lose: only a place that hung, or a browser that held data
+    if (failed.length && (had || failed.some((t) => HUNG.test(t)))) return { kind: "silent", block: true, text: TEXT.silent, savedAt: "" };
+    return null;
+  }
+
+  function guard(store, o) {
+    let t = null;
+    const had = () => {
+      try {
+        return !!(o && o.had && o.had());
+      } catch (e) {
+        return false;
+      }
+    };
+    return Object.assign({}, store, {
+      load: async () => {
+        let r;
+        try {
+          r = await store.load();
+        } catch (e) {
+          r = { ok: false, payload: null, problems: [e && e.message ? e.message : String(e)] };
+        }
+        t = judge(r, had());
+        return r;
+      },
+      save: async (payload, how) => {
+        if (t && t.block && !(how && how.replace === true)) return { ok: false, refused: true, backend: null, durable: false, savedAt: null, problems: [REFUSED], bytes: 0 };
+        const r = await store.save(payload);
+        if (r && r.ok) t = null;
+        return r;
+      },
+      trouble: () => t,
+      /** The copy could be read, but it is not a valid book of this part. */
+      refuse: (why) => {
+        t = { kind: "damaged", block: true, text: String(why || TEXT.damaged), savedAt: "" };
+      },
+    });
+  }
+
+  /** "A", "A and B", "A, B and C" */
+  const names = (list) => (list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + " and " + list[list.length - 1]);
+
+  return { guard, judge, names, TEXT, REFUSED };
+});
+
 /* ---- src/app/ui-cardmove.js ---- */
 /*
  * CardMove: cards of one tab that fold and move (architecture 57.3). Used on What-if and Performance. Each card has a grip (a handle in its head):
@@ -36851,9 +37079,10 @@ const DataUI = (function () {
       const s = host.saveInfo();
       const out = [];
       const where = s.backend === "indexedDB" ? "in this browser's database (IndexedDB)" : s.backend === "localStorage" ? "in this browser's small storage (localStorage)" : "in memory only";
+      const unread = host.unread(); // what is stored cannot be read: only the restore and the deleting stay (architecture 73)
       out.push(note("Your data lives in this browser, on this device, and nowhere else. A browser can lose it (clearing browsing data, a private window, little free space, or a few weeks without opening the page on some phones). A backup file is the safe copy. Keep it somewhere private, and never upload it to GitHub or send it to anyone."));
       if (!s.durable) out.push(banner("bad", "Nothing is saved on this device right now", "This browser does not allow the page to keep data. Everything you enter is lost when you close the page. Make a backup file after every session."));
-      else out.push(el("ul", { class: "list" }, [
+      else if (!unread) out.push(el("ul", { class: "list" }, [
         listItem("ok", "Saved " + where + (s.savedAt ? " · last save " + s.savedAt.slice(11, 19) + " UTC" : "") + "."),
         s.persistent === true ? listItem("ok", "The browser promised not to clear this data on its own.") : s.persistent === false ? listItem("warn", "The browser did not promise to keep this data. Make backups.") : listItem("info", "This browser does not say whether it keeps the data. Make backups."),
         s.problems && s.problems.length ? listItem("warn", s.problems.join(" ")) : null,
@@ -36862,7 +37091,7 @@ const DataUI = (function () {
       if (b.lastAt) out.push(note("Last backup file: " + b.lastAt.slice(0, 16).replace("T", " ") + " UTC" + (b.lastName ? " (" + b.lastName + ")" : "") + (b.stale ? ". Your data changed after that, so make a new one." : ". Nothing changed since.")));
       else if (b.hasData) out.push(banner("warn", "No backup file yet", "Make one now."));
       out.push(el("div", { class: "btn-row" },
-        button("Save a backup file", () => host.makeBackup(), b.hasData && (!b.lastAt || b.stale) ? "primary" : "", "backup-make"),
+        unread ? null : button("Save a backup file", () => host.makeBackup(), b.hasData && (!b.lastAt || b.stale) ? "primary" : "", "backup-make"),
         fileButton("Restore from a backup file", { accept: ".json,application/json,.txt", key: "restore-file", onFiles: async (fs) => {
           const r = await readAnyText(fs[0]);
           if (!r.ok) {
@@ -36879,11 +37108,24 @@ const DataUI = (function () {
       if (st.restore) out.push(restoreCard());
       out.push(fold({ class: "mini", "data-k": "danger" }, !!st.open.danger, (v) => setOpen("danger", v), "Delete all my data from this browser",
         el("div", { class: "body" },
-          note("This removes your files, ISINs, prices and decisions from this browser. A backup file you made earlier is not touched. Make a backup first if you may need the data again."),
-          st.confirmDelete
-            ? el("div", { class: "btn-row" }, banner("bad", "Delete everything?", "This cannot be undone."), button("Yes, delete all my data", async () => { st.confirmDelete = false; await host.deleteAll(); }, "danger", "delete-yes"), button("Cancel", () => { st.confirmDelete = false; host.refresh(); }, "", "delete-no"))
-            : el("div", { class: "btn-row" }, button("Delete all my data …", () => { st.confirmDelete = true; host.refresh(); }, "danger", "delete-ask")))));
+          note("This deletes everything this page keeps in this browser: Investments, Spending, Poker, the filed tax years, all smaller books, the prices and the settings of the page. Files you saved on your device are not touched. If the page is open in another tab, close that tab first: it would save its own copy again."),
+          st.confirmDelete ? deleteQuestion() : el("div", { class: "btn-row" }, button("Delete all my data …", () => { st.confirmDelete = "ask"; host.refresh(); }, "danger", "delete-ask")))));
       return out;
+    }
+
+    /** The second question: what is there now, and whether a backup holds it (architecture 71.2). */
+    function deleteQuestion() {
+      if (st.confirmDelete === "now") return note("Deleting … the page starts anew in a moment.");
+      const i = host.wipeInfo();
+      const no = button("Cancel", () => { st.confirmDelete = false; host.refresh(); }, "", "delete-no");
+      if (!i.ready) return el("div", { "data-k": "delete-question" }, note("The page is still reading what this browser has saved. One moment."), el("div", { class: "btn-row" }, no));
+      return el("div", { "data-k": "delete-question" },
+        banner("bad", "Delete everything?", "This cannot be undone. It takes:", el("ul", { class: "list" }, i.lines.map((t) => listItem("info", t)))),
+        el("div", { class: "btn-row" },
+          i.backup ? el("p", { class: "note", "data-k": "delete-backup", text: i.backup }) : null),
+        el("div", { class: "btn-row" },
+          i.safe || !i.backup ? null : button("Back up everything first", () => host.backupAll(), "primary", "delete-backup-first"),
+          button("Yes, delete everything", async () => { st.confirmDelete = "now"; host.refresh(); await host.deleteAll(); }, "danger", "delete-yes"), no));
     }
 
     function copyBox() {
@@ -36961,7 +37203,12 @@ const DataUI = (function () {
       root.appendChild(steps);
     }
 
-    return { render, state: st };
+    /** Only the restore of Investments: the stored copy cannot be read, so every other step would start from nothing. */
+    function renderBackup(root) {
+      root.appendChild(el("section", { class: "card", "data-k": "data-unread" }, el("div", { class: "card-head" }, el("h2", { text: "Restore Investments alone" }), el("span", { class: "sub", text: "from a backup file of this part" })), bodyBackup()));
+    }
+
+    return { render, renderBackup, state: st };
   }
 
   return { create, parts: { textField, selectField, button, note, banner, kvRow, plural, CURRENCIES } };
@@ -39888,12 +40135,12 @@ const BrokerCostsUI = (function () {
     const blankRule = (place) => ({ what: "rule", place, i: null, from: "", kind: "FIXED", amount: "", cur: "EUR", every: "Q", pct: "", min: "", minCur: "EUR" });
     const blankPay = (place) => ({ what: "payment", place, i: null, date: host.today(), amount: "", cur: "EUR", oneOff: false, note: "" });
 
-    async function save(r, done) {
+    async function save(r, done, how) {
       if (!r.ok) {
         st.msg = { kind: "bad", text: r.error };
         return host.refresh();
       }
-      const x = await host.saveCosts(r.book);
+      const x = await host.saveCosts(r.book, how);
       st.msg = x.ok ? { kind: "ok", text: done + (x.durable ? "" : " (kept in this page only: this browser did not keep it)") } : { kind: "bad", text: "NOT SAVED: " + (x.text || "the browser refused") };
       if (x.ok) st.form = null;
       host.refresh();
@@ -40008,7 +40255,7 @@ const BrokerCostsUI = (function () {
       kids.push(el("p", { class: "note", text: "The custody and account fees of your brokers. They count as money you put in that bought nothing, like a fee, so they lower the gain and both returns on this tab (the line “Broker costs” in “Where the result came from”). The tax never sees them: they are not deductible from capital income in Austria, also not under the normal tax scale (§ 20 (2) EStG)." }));
       if (!host.costsReady()) return kids.concat([el("p", { class: "note", text: "Reading what this browser saved …" })]);
       const problem = host.costsProblem();
-      if (problem) kids.push(el("div", { class: "banner bad", "data-k": "bc-problem" }, el("strong", { text: "The broker costs saved in this browser could not be read" }), el("span", { text: problem + " Restore them from a backup below." })));
+      if (problem) kids.push(el("div", { class: "banner", "data-k": "bc-problem" }, el("strong", { text: "The broker costs saved in this browser could not be read" }), el("span", { text: problem + " Restore them from a backup below." })));
       if (st.msg) kids.push(el("div", { class: "banner " + st.msg.kind, "data-k": "bc-msg", role: "status" }, el("strong", { text: st.msg.kind === "ok" ? "Done" : "Not done" }), el("span", { text: st.msg.text })));
       const b = book();
       const places = host.places();
@@ -40027,7 +40274,7 @@ const BrokerCostsUI = (function () {
       if (ps.length) {
         kids.push(el("h3", { class: "sub-head", text: "Your rules and payments" }));
         for (const n of ps) kids.push(placeBlock(n, b.places[n], ch.by.place(n), known.has(n) ? known.get(n).sub : "not in your data now"));
-      } else kids.push(el("p", { class: "note", "data-k": "bc-none", text: "Nothing recorded yet. Add a rule for each account that charges a fee (and “No fee” from the day a fee stopped), or type the payments from your statements." }));
+      } else if (!problem) kids.push(el("p", { class: "note", "data-k": "bc-none", text: "Nothing recorded yet. Add a rule for each account that charges a fee (and “No fee” from the day a fee stopped), or type the payments from your statements." }));
       if (!isDemo() && !problem) {
         if (st.form) kids.push(formNode(placeOpts));
         else if (names.length) kids.push(el("div", { class: "btn-row" },
@@ -40038,7 +40285,7 @@ const BrokerCostsUI = (function () {
       if (!isDemo()) {
         kids.push(el("h3", { class: "sub-head", text: "Backup of the broker costs" }));
         kids.push(el("p", { class: "note", text: "“Back up everything” on the Data tab already holds them. This file holds the broker costs alone." }));
-        kids.push(el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn", "data-key": "bc-download", text: "Download (.json)", onclick: async () => {
+        if (!problem) kids.push(el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn", "data-key": "bc-download", text: "Download (.json)", onclick: async () => {
           const r = await host.download("austria-tracker-broker-costs-" + host.today() + ".json", BC.toBackup(b, new Date().toISOString()));
           st.msg = r && r.ok ? { kind: "ok", text: "The backup was handed to your device." } : { kind: "bad", text: (r && r.text) || "The file was not handed over." };
           host.refresh();
@@ -40059,7 +40306,7 @@ const BrokerCostsUI = (function () {
         if (st.restore) {
           const c = BC.count(st.restore.book);
           kids.push(el("div", { class: "banner", "data-k": "bc-restore-preview" }, el("strong", { text: "Check before you restore" }), el("span", { text: plural(c.places, "account") + ", " + plural(c.rules, "rule") + ", " + plural(c.payments, "payment") + (st.restore.savedAt ? ", made " + Dom.localDay(st.restore.savedAt) : "") + ". This replaces the broker costs this browser holds now." }),
-            el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn primary", "data-key": "bc-restore", text: "Restore", onclick: () => { const r = st.restore; st.restore = null; save({ ok: true, book: r.book }, "Restored."); } }), el("button", { type: "button", class: "btn", "data-key": "bc-restore-cancel", text: "Cancel", onclick: () => { st.restore = null; host.refresh(); } }))));
+            el("div", { class: "btn-row" }, el("button", { type: "button", class: "btn primary", "data-key": "bc-restore", text: "Restore", onclick: () => { const r = st.restore; st.restore = null; save({ ok: true, book: r.book }, "Restored.", { replace: true }); } }), el("button", { type: "button", class: "btn", "data-key": "bc-restore-cancel", text: "Cancel", onclick: () => { st.restore = null; host.refresh(); } }))));
         }
       }
       return kids;
@@ -40380,7 +40627,7 @@ const BrokerCashUI = (function () {
       kids.push(el("p", { class: "note", text: "The cash in each account, from the balances you type from your statements. The broker fees charged after a balance (card “Broker costs”) are taken off it, because they come out of that cash. It is not part of the returns above (they are the securities) and it is not tax: the exchange result of foreign cash is not worked out (ask your tax adviser if you hold much)." }));
       if (!host.costsReady()) return kids.concat([el("p", { class: "note", text: "Reading what this browser saved …" })]);
       const problem = host.costsProblem();
-      if (problem) kids.push(el("div", { class: "banner bad", "data-k": "bk-problem" }, el("strong", { text: "The broker book saved in this browser could not be read" }), el("span", { text: problem + " Restore it from a backup in “Broker costs”." })));
+      if (problem) kids.push(el("div", { class: "banner", "data-k": "bk-problem" }, el("strong", { text: "The broker book saved in this browser could not be read" }), el("span", { text: problem + " Restore it from a backup in “Broker costs”." })));
       if (st.msg) kids.push(el("div", { class: "banner " + st.msg.kind, "data-k": "bk-msg", role: "status" }, el("strong", { text: st.msg.kind === "ok" ? "Done" : "Not done" }), el("span", { text: st.msg.text })));
       const xs = now();
       const k = known();
@@ -40394,7 +40641,7 @@ const BrokerCashUI = (function () {
         const ch = chart();
         if (ch) kids.push(ch);
         for (const x of xs) kids.push(accountBlock(x, k.has(x.p.name) ? k.get(x.p.name).sub : "not in your data now"));
-      } else kids.push(el("p", { class: "note", "data-k": "bk-none", text: "No cash balance typed yet. Add the cash each account held on the day of a statement." }));
+      } else if (!problem) kids.push(el("p", { class: "note", "data-k": "bk-none", text: "No cash balance typed yet. Add the cash each account held on the day of a statement." }));
       const names = Array.from(new Set(host.places().map((p) => p.name).concat(BC.cashPlacesOf(book()))));
       if (!isDemo() && !problem) {
         const opts = names.map((n) => [n, n + (k.has(n) && k.get(n).sub ? " · " + k.get(n).sub : k.has(n) ? "" : " · not in your data now")]);
@@ -41460,7 +41707,7 @@ const PerfUI = (function () {
       costs: () => (host.costs ? host.costs() : null),
       costsReady: () => (host.costsReady ? host.costsReady() : false),
       costsProblem: () => (host.costsProblem ? host.costsProblem() : null),
-      saveCosts: (b) => (host.saveCosts ? host.saveCosts(b) : Promise.resolve({ ok: false, text: "not available here" })),
+      saveCosts: (b, how) => (host.saveCosts ? host.saveCosts(b, how) : Promise.resolve({ ok: false, text: "not available here" })),
       download: (n, t) => (host.download ? host.download(n, t) : Promise.resolve({ ok: false })),
       places: () => {
         const out = [];
@@ -41498,7 +41745,7 @@ const PerfUI = (function () {
       costs: () => (host.costs ? host.costs() : null),
       costsReady: () => (host.costsReady ? host.costsReady() : false),
       costsProblem: () => (host.costsProblem ? host.costsProblem() : null),
-      saveCosts: (b) => (host.saveCosts ? host.saveCosts(b) : Promise.resolve({ ok: false, text: "not available here" })),
+      saveCosts: (b, how) => (host.saveCosts ? host.saveCosts(b, how) : Promise.resolve({ ok: false, text: "not available here" })),
       places: accountsOfView,
       chargesOf: (name) => {
         const m = st.loaded && cv() ? nominalModel() : null;
@@ -42648,7 +42895,7 @@ const RebalanceUI = (function () {
     function body() {
       const out = [];
       if (!host.ready()) return [el("p", { class: "note", text: "Reading your groups …" })];
-      if (host.problem()) out.push(el("div", { class: "banner warn", "data-k": "rb-problem" }, el("strong", { text: "Your groups could not be read" }), el("span", { text: host.problem() })));
+      if (host.problem()) return [el("div", { class: "banner warn", "data-k": "rb-problem" }, el("strong", { text: "Your groups could not be read" }), el("span", { text: host.problem() + " Nothing was changed. Restore a backup first." }))];
       if (st.msg) out.push(el("p", { class: st.msg.kind === "ok" ? "note ok-text" : "note warn-text", "data-k": "rb-msg", role: "status", text: st.msg.text }));
       const liq = host.liq();
       if (!liq) {
@@ -44767,12 +45014,12 @@ const SpendUI = (function () {
       const kids = [note("The Spending book is kept apart from your investments and has its own backup file. A backup of the Investments part never holds your spending, and this one never holds your investments.")];
       if (st.msg.backup) kids.push(banner(st.msg.backup.kind, st.msg.backup.kind === "ok" ? "Done" : "Not done", el("span", { text: st.msg.backup.text })));
       const has = SpendBook.count(book()) > 0;
-      kids.push(el("div", { class: "btn-row" }, isDemo() ? null : btn("Save a backup of the Spending book", saveBackup, has ? "primary" : "", "spend-backup")));
+      kids.push(el("div", { class: "btn-row" }, isDemo() || host.problem() ? null : btn("Save a backup of the Spending book", saveBackup, has ? "primary" : "", "spend-backup")));
       if (!isDemo()) kids.push(el("div", { class: "field" }, el("label", { for: "spend-restore", text: "Restore the Spending book from a backup file" }), el("input", { id: "spend-restore", type: "file", accept: ".json,application/json", "data-key": "spend-restore", onchange: (e) => { const fs = Array.from(e.target.files || []); e.target.value = ""; chooseRestore(fs); } })));
       if (st.restore) {
         const ws = SpendBook.wallets(st.restore.book);
         kids.push(banner("info", "Replace the Spending book with this backup?", el("span", { text: st.restore.name + (st.restore.savedAt ? " (saved " + st.restore.savedAt.slice(0, 16).replace("T", " ") + " UTC)" : "") + ": " + plural(ws.length, "wallet") + ", " + plural(SpendBook.count(st.restore.book), "entry", "entries") + ". What is stored now is replaced; the Investments part is not touched." }),
-          el("div", { class: "btn-row" }, btn("Yes, replace it", async () => { const b = st.restore.book; st.restore = null; const r = await host.save(b); st.msg.backup = r && r.ok ? { kind: "ok", text: "The Spending book was restored from the backup." } : { kind: "bad", text: "NOT SAVED: " + ((r && r.text) || "the browser refused") }; host.render(); }, "primary", "spend-restore-yes"), btn("Cancel", () => { st.restore = null; host.render(); }, "", "spend-restore-no"))));
+          el("div", { class: "btn-row" }, btn("Yes, replace it", async () => { const b = st.restore.book; st.restore = null; const r = await host.save(b, { replace: true }); st.msg.backup = r && r.ok ? { kind: "ok", text: "The Spending book was restored from the backup." } : { kind: "bad", text: "NOT SAVED: " + ((r && r.text) || "the browser refused") }; host.render(); }, "primary", "spend-restore-yes"), btn("Cancel", () => { st.restore = null; host.render(); }, "", "spend-restore-no"))));
       }
       if (has && !isDemo()) {
         if (st.wipe) kids.push(banner("bad", "Delete the whole Spending book from this browser?", el("span", { text: "Every wallet and entry goes. Make a backup first if you may want them back. The Investments part is not touched." }), el("div", { class: "btn-row" }, btn("Yes, delete the Spending book", async () => { st.wipe = false; const r = await host.save(SpendBook.empty()); st.msg.backup = r && r.ok ? { kind: "ok", text: "The Spending book was deleted from this browser." } : { kind: "bad", text: "NOT SAVED: " + ((r && r.text) || "the browser refused") }; host.render(); }, "danger", "spend-wipe-yes"), btn("Cancel", () => { st.wipe = false; host.render(); }, "", "spend-wipe-no"))));
@@ -44785,6 +45032,7 @@ const SpendUI = (function () {
     // ---------------------------------------------------------------- draw
 
     function render(root) {
+      if (host.problem()) return root.appendChild(backupCard()); // the stored book cannot be read: only its restore (architecture 73)
       const b = book();
       const has = SpendBook.count(b) > 0;
       root.appendChild(tabBar());
@@ -46000,12 +46248,12 @@ const PokerUI = (function () {
       const kids = [note("The Poker book is kept apart from your investments and your spending and has its own backup file.")];
       if (st.msg.backup) kids.push(banner(st.msg.backup.kind, st.msg.backup.kind === "ok" ? "Done" : "Not done", el("span", { text: st.msg.backup.text })));
       const has = PokerBook.count(book()).months > 0;
-      kids.push(el("div", { class: "btn-row" }, isDemo() ? null : btn("Save a backup of the Poker book", saveBackup, has ? "primary" : "", "poker-backup")));
+      kids.push(el("div", { class: "btn-row" }, isDemo() || host.problem() ? null : btn("Save a backup of the Poker book", saveBackup, has ? "primary" : "", "poker-backup")));
       if (!isDemo()) kids.push(el("div", { class: "field" }, el("label", { for: "poker-restore", text: "Restore the Poker book from a backup file" }), el("input", { id: "poker-restore", type: "file", accept: ".json,application/json", "data-key": "poker-restore", onchange: (e) => { const fs = Array.from(e.target.files || []); e.target.value = ""; chooseRestore(fs); } })));
       if (st.restore) {
         const n = PokerBook.count(st.restore.book);
         kids.push(banner("info", "Replace the Poker book with this backup?", el("span", { text: st.restore.name + (st.restore.savedAt ? " (saved " + st.restore.savedAt.slice(0, 16).replace("T", " ") + " UTC)" : "") + ": " + plural(n.months, "month") + ". What is stored now is replaced; the other parts are not touched." }),
-          el("div", { class: "btn-row" }, btn("Yes, replace it", async () => { const b = st.restore.book; st.restore = null; const r = await host.save(b); st.msg.backup = r && r.ok ? { kind: "ok", text: "The Poker book was restored from the backup." } : { kind: "bad", text: "NOT SAVED: " + ((r && r.text) || "the browser refused") }; host.render(); }, "primary", "poker-restore-yes"), btn("Cancel", () => { st.restore = null; host.render(); }, "", "poker-restore-no"))));
+          el("div", { class: "btn-row" }, btn("Yes, replace it", async () => { const b = st.restore.book; st.restore = null; const r = await host.save(b, { replace: true }); st.msg.backup = r && r.ok ? { kind: "ok", text: "The Poker book was restored from the backup." } : { kind: "bad", text: "NOT SAVED: " + ((r && r.text) || "the browser refused") }; host.render(); }, "primary", "poker-restore-yes"), btn("Cancel", () => { st.restore = null; host.render(); }, "", "poker-restore-no"))));
       }
       if (has && !isDemo()) {
         if (st.wipe) kids.push(banner("bad", "Delete the whole Poker book from this browser?", el("span", { text: "Every month goes. Make a backup first if you may want it back. The other parts are not touched." }), el("div", { class: "btn-row" }, btn("Yes, delete the Poker book", async () => { st.wipe = false; const r = await host.save(PokerBook.empty()); st.msg.backup = r && r.ok ? { kind: "ok", text: "The Poker book was deleted from this browser." } : { kind: "bad", text: "NOT SAVED: " + ((r && r.text) || "the browser refused") }; host.render(); }, "danger", "poker-wipe-yes"), btn("Cancel", () => { st.wipe = false; host.render(); }, "", "poker-wipe-no"))));
@@ -46224,6 +46472,7 @@ const PokerUI = (function () {
     const pair = (key, a, b) => (a && b ? el("div", { class: "grid2", "data-k": key }, a, b) : a || b || null);
 
     function render(root) {
+      if (host.problem()) return root.appendChild(backupCard()); // the stored book cannot be read: only its restore (architecture 73)
       const has = PokerBook.count(book()).months > 0;
       root.appendChild(tabBar());
       if (st.tab === "data") {
@@ -46974,10 +47223,11 @@ const FamilyUI = (function () {
 
     function placesForm(b, p) {
       const rows = [];
-      const row = (key, name, sub) => el("li", { class: "fam-place", "data-k": "fam-place:" + key },
+      const row = (key, name, sub, closed) => el("li", { class: "fam-place", "data-k": "fam-place:" + key },
         el("div", { class: "fam-place-head" }, el("strong", { text: name }), el("span", { class: "sub", text: sub })),
+        closed ? el("div", { class: "note fam-closed", "data-k": "fam-place-closed:" + key, text: closed }) : null,
         el("textarea", { "data-key": "fam-note:" + key, "aria-label": "Note for " + name, rows: "2", maxlength: String(Family.MAX_TEXT), placeholder: "Where the statements are, how to reach them, what to do with it", onchange: (e) => save(Family.setNote(book(), key, e.target.value)) }, b.notes[key] || ""));
-      for (const x of p.brokers) rows.push(row(x.key, x.name, "broker" + (x.accounts.length ? " · " + x.accounts.join(", ") : "")));
+      for (const x of p.brokers) rows.push(row(x.key, x.name, Family.brokerLine(x), Family.closedLine(x, dayLong)));
       for (const x of p.banks) rows.push(row(x.key, x.name, "bank account · " + x.cur));
       for (const x of p.sites) rows.push(row(x.key, x.name, "poker site"));
       const keys = p.brokers.concat(p.banks, p.sites).map((x) => x.key);
@@ -47039,6 +47289,7 @@ const FamilyUI = (function () {
         el("div", { class: "fam-card-main" },
           el("div", { class: "fam-item-top" }, el("strong", { class: "fam-name", text: x.main }), x.kind && KIND_TEXT[x.kind] ? el("span", { class: "fam-kind", text: KIND_TEXT[x.kind] }) : null),
           x.sub ? el("div", { class: "fam-sub", text: x.sub }) : null,
+          x.closed && x.closed.length ? el("div", { class: "fam-sub fam-closed", "data-k": "fam-closed:" + x.key, text: Family.closedLine(x, dayLong) }) : null,
           x.amount ? el("div", { class: "fam-amount", "data-k": "fam-amount:" + x.key, text: x.amount.text }) : null,
           x.note ? el("div", { class: "fam-note", text: x.note }) : null));
     }
@@ -47103,6 +47354,8 @@ const FamilyUI = (function () {
     }
 
     function render(root) {
+      // the stored book cannot be read: nothing to type over it, and no half-empty page to print (architecture 73)
+      if (host.family.problem()) return root.appendChild(el("section", { class: "card", "data-k": "fam-top" }, el("div", { class: "card-head" }, el("h2", { text: "For my family" })), el("div", { class: "banner", "data-k": "fam-problem" }, el("strong", { text: "The family book could not be read" }), el("span", { text: host.family.problem() + " Nothing was changed. The box at the top says how to restore it." }))));
       if (typeof document !== "undefined" && !document.getElementById("yr-style") && typeof Review !== "undefined") {
         const s = document.createElement("style");
         s.id = "yr-style";
@@ -47116,7 +47369,6 @@ const FamilyUI = (function () {
         el("div", { class: "card-head" }, el("h2", { text: "For my family" }), el("span", { class: "sub", text: isDemo() ? "invented demo data" : "kept in this browser and in “Back up everything”" })),
         note("A page to print and hand to your family once a year: where everything is and whom to call. It never holds a password. Amounts are on it only when you tick “Include amounts” before printing."),
         el("div", { "data-k": "fam-due" }, Dom.chip(dl.text, dl.kind)),
-        host.family.problem() ? el("div", { class: "banner bad" }, el("strong", { text: "The family book could not be read" }), el("span", { text: host.family.problem() + " Nothing was changed. Restore it with “Back up everything”." })) : null,
         st.msg ? el("div", { class: "banner " + st.msg.kind, "data-k": "fam-msg", role: "status" }, el("span", { text: st.msg.text })) : null,
         fold("fam-f-start", "Your own words at the top", !b.text.start, area("fam-t-start", "A few words of your own", b.text.start, (v) => save(Family.setText(book(), "start", v)), "Shown under “First steps”.", 3)),
         fold("fam-f-money", "Where the money is", false, placesForm(b, p)),
@@ -47970,6 +48222,7 @@ const StatementsUI = (function () {
     function control(key, o) {
       if (!key) return null;
       const t = tag(key);
+      if (host.problem && host.problem()) return el("div", { class: "stmt", "data-k": "stmt:" + t }, el("span", { class: "stmt-h", text: "Statement link" }), el("span", { class: "sub", text: "The saved links could not be read." }));
       const url = Statements.urlOf(book(), key);
       const label = (o && o.label) || "this row";
       const msg = st.msg[key];
@@ -48362,12 +48615,12 @@ const PackUI = (function () {
       const kids = [note("The filed tax years are a book of their own, apart from your investments, with a backup file of their own. Keep that file with your tax papers.")];
       if (st.msg.backup) kids.push(banner(st.msg.backup.kind, st.msg.backup.kind === "ok" ? "Done" : "Not done", el("span", { text: st.msg.backup.text })));
       if (!isDemo()) {
-        kids.push(el("div", { class: "btn-row" }, btn("Save a backup of the filed tax years", async () => { const r = await host.download("austria-tracker-filed-" + host.today() + ".json", Filed.toBackup(book, host.now()), "application/json"); st.msg.backup = { kind: r.ok ? "ok" : "bad", text: r.ok ? "The backup of " + plural(n, "filed copy", "filed copies") + " was handed to your device." : r.text || "Not saved." }; host.render(); }, n ? "primary" : "", "pk-backup")));
+        if (!host.filed.problem()) kids.push(el("div", { class: "btn-row" }, btn("Save a backup of the filed tax years", async () => { const r = await host.download("austria-tracker-filed-" + host.today() + ".json", Filed.toBackup(book, host.now()), "application/json"); st.msg.backup = { kind: r.ok ? "ok" : "bad", text: r.ok ? "The backup of " + plural(n, "filed copy", "filed copies") + " was handed to your device." : r.text || "Not saved." }; host.render(); }, n ? "primary" : "", "pk-backup")));
         kids.push(el("div", { class: "field" }, el("label", { for: "pk-restore", text: "Restore the filed tax years from a backup file" }), el("input", { id: "pk-restore", type: "file", accept: ".json,application/json", "data-key": "pk-restore", onchange: (e) => { const fs = Array.from(e.target.files || []); e.target.value = ""; chooseRestore(fs); } })));
       } else kids.push(note("In the demo the filed copies live in this page only; there is no backup."));
       if (st.restore) {
         kids.push(banner("info", "Replace the filed tax years with this backup?", el("span", { text: st.restore.name + ": " + plural(Filed.count(st.restore.book), "copy", "copies") + ". The copies in this browser now are replaced." }),
-          el("div", { class: "btn-row" }, btn("Yes, replace them", async () => { const b = st.restore.book; st.restore = null; const r = await host.filed.save(b); st.msg.backup = { kind: r.ok ? "ok" : "bad", text: r.ok ? "The filed tax years were restored from the backup." : "NOT SAVED: " + (r.text || "the browser refused") + "." }; host.render(); }, "primary", "pk-restore-yes"), btn("Cancel", () => { st.restore = null; host.render(); }, "quiet", "pk-restore-no"))));
+          el("div", { class: "btn-row" }, btn("Yes, replace them", async () => { const b = st.restore.book; st.restore = null; const r = await host.filed.save(b, { replace: true }); st.msg.backup = { kind: r.ok ? "ok" : "bad", text: r.ok ? "The filed tax years were restored from the backup." : "NOT SAVED: " + (r.text || "the browser refused") + "." }; host.render(); }, "primary", "pk-restore-yes"), btn("Cancel", () => { st.restore = null; host.render(); }, "quiet", "pk-restore-no"))));
       }
       if (n && !isDemo()) {
         if (st.wipe) kids.push(banner("bad", "Delete every filed copy from this browser?", el("span", { text: "All years go. Make a backup first if you may want them back. The Investments part is not touched." }), el("div", { class: "btn-row" }, btn("Yes, delete them", async () => { st.wipe = false; const r = await host.filed.save(Filed.empty()); st.msg.backup = { kind: r.ok ? "ok" : "bad", text: r.ok ? "The filed tax years were deleted from this browser." : "NOT SAVED: " + (r.text || "the browser refused") + "." }; host.render(); }, "danger", "pk-wipe-yes"), btn("Cancel", () => { st.wipe = false; host.render(); }, "quiet", "pk-wipe-no"))));
@@ -48417,14 +48670,14 @@ const PackUI = (function () {
       kids.push(el("div", { class: "btn-row" },
         btn("Download the workbook with formulas (.xlsx)", () => downloadXlsx(pack), "primary", "pk-xlsx"),
         btn("Show the report", () => openReport(year, null), "", "pk-report"),
-        pack.yearOver && st.confirm !== year ? btn("Mark " + year + " as filed…", () => { st.confirm = year; st.msg.filed = null; host.render(); }, "", "pk-mark") : null));
+        pack.yearOver && st.confirm !== year && !host.filed.problem() ? btn("Mark " + year + " as filed…", () => { st.confirm = year; st.msg.filed = null; host.render(); }, "", "pk-mark") : null));
       if (!pack.yearOver) kids.push(note(year + " is not over yet: it can be marked as filed from 1 January " + (Number(year) + 1) + ".", "pk-not-over"));
-      if (st.confirm === year)
+      if (st.confirm === year && !host.filed.problem())
         kids.push(banner(pack.status.complete && !pack.status.provisional ? "info" : "warn", "Keep a frozen copy of " + year + "?",
           el("span", { text: "This keeps the figures of " + year + " as they are now, with the workbook and the report and their checksums, in the book of filed tax years. A copy is never changed afterwards; later the page tells you whether today's figures still match it." + (pack.status.complete && !pack.status.provisional ? "" : " The year is not complete: the copy keeps that too.") + " Do it when the return has been filed with these figures." }),
           el("div", { class: "btn-row" }, btn("Keep the copy", () => keepCopy(pack), "primary", "pk-mark-yes"), btn("Cancel", () => { st.confirm = null; host.render(); }, "quiet", "pk-mark-no"))));
       if (st.msg.filed) kids.push(banner(st.msg.filed.kind, st.msg.filed.kind === "ok" ? "Done" : "Not done", el("span", { text: st.msg.filed.text })));
-      if (host.filed.problem()) kids.push(banner("bad", "The book of filed tax years could not be read", el("span", { text: host.filed.problem() + " Nothing was changed. Restore it from a backup below." })));
+      if (host.filed.problem()) kids.push(banner("warn", "The book of filed tax years could not be read", el("span", { text: host.filed.problem() + " Nothing was changed. Restore it from a backup below." })));
       const copies = Filed.ofYear(host.filed.book(), year);
       if (copies.length) {
         const filedView = host.R() ? host.R().filed : null;
@@ -48760,7 +49013,7 @@ const DashUI = (function () {
   const TABS = [["overview", "Overview"], ["tax", "Tax"], ["whatif", "What-if"], ["holdings", "Holdings"], ["performance", "Performance"], ["transactions", "Transactions"], ["data", "Data"]];
   const PREF_KEY = "austria-tax-tracker.ui.v1";
   const BACKUP_KEY = "austria-tax-tracker.backup.v1";
-  const ui = { tab: "overview", year: null, source: "selection", table: {}, mode: "mine", provisional: false, notOpen: false, diagOpen: null, loaded: false, fresh: false, dirty: false, saving: false, lastSave: null, loadProblems: [], lastKey: "", fatal: "" };
+  const ui = { tab: "overview", year: null, source: "selection", table: {}, mode: "mine", provisional: false, notOpen: false, diagOpen: null, loaded: false, fresh: false, dirty: false, saving: false, lastSave: null, loadProblems: [], lastKey: "", fatal: "", replace: false, unreadAsk: false };
   ui.area = "dash"; // the part of the page that is open: the Dashboard it always starts on (54.5), Investments (the tabs below), Spending, Poker or Cash flow (38.2)
 
   let doc = Store.emptyDoc();
@@ -48780,13 +49033,17 @@ const DashUI = (function () {
   let regularUI = null;
   let packUI = null;
 
-  const persist = Persist.create({ env: window, navigator: window.navigator });
+  // Every store is made through Wipe.keep, so that "Delete all my data" reaches all of them (architecture 71.2).
+  const wipe = Wipe.create({ make: (key) => Persist.create(Object.assign({ env: window, navigator: window.navigator }, key ? { key } : {})), storage: () => window.localStorage });
+  // Around the store of each book: a stored copy that cannot be read is said, never taken for an empty book, never saved over (architecture 73).
+  const keepBook = (key) => Unread.guard(wipe.keep(key), { had: () => !!(readAllRec() || readBackupRecord()) });
+  const persist = keepBook();
   // The daily prices are kept apart from the tax document: a price update must not touch the tax data or make the backup out of date.
-  const pricePersist = Persist.create({ env: window, navigator: window.navigator, key: "prices" });
+  const pricePersist = wipe.keep("prices");
   // The last good inflation file (for the real returns) is kept apart as well (architecture 35.7): it is not part of the tax document.
-  const inflationPersist = Persist.create({ env: window, navigator: window.navigator, key: "inflation" });
+  const inflationPersist = wipe.keep("inflation");
   // The last good file of the prices by group (architecture 46.2), for his own inflation on the Spending area's Inflation tab: public figures, kept apart too.
-  const groupsPersist = Persist.create({ env: window, navigator: window.navigator, key: "inflation-groups" });
+  const groupsPersist = wipe.keep("inflation-groups");
   const groups = { loaded: false, loading: false, stored: InflGroupsUpdate.empty(), problems: [], status: null, busy: false, tried: false, demo: null, version: 0 };
   /** The saved file is read once; then, once a visit, the newest file next to the page (or in the repository) is looked at. */
   async function groupsEnsure() {
@@ -48836,27 +49093,35 @@ const DashUI = (function () {
   }
   // The Spending book (architecture 38): a book of its own, with its own key and its own backup file. The tax engine and the performance module never see it;
   // it only reads the ECB rate files of this document, and never writes into it.
-  const spendPersist = Persist.create({ env: window, navigator: window.navigator, key: "spend" });
+  const spendPersist = keepBook("spend");
   const AREAS = [["dash", "Dashboard"], ["invest", "Investments"], ["spend", "Spending"], ["poker", "Poker"], ["cash", "Cash flow"]];
   const spend = { book: SpendBook.empty(), loaded: false, problem: null, lastSave: null, demoBook: null, fx: null, fxLf: null, fxDemo: null, lf: null, lfFiles: null };
-  const pokerPersist = Persist.create({ env: window, navigator: window.navigator, key: "poker" }); // the Poker book (architecture 40.4), apart from every other book
+  const pokerPersist = keepBook("poker"); // the Poker book (architecture 40.4), apart from every other book
   const poker = { book: PokerBook.empty(), loaded: false, problem: null, lastSave: null, demoBook: null, rateChoice: null };
   // The filed tax years (architecture 39.6): the frozen copies of the tax adviser pack, a book of their own with their own key and backup file. The tax engine never
   // reads it; the pack only reads the tax figures.
-  const filedPersist = Persist.create({ env: window, navigator: window.navigator, key: "filed" });
+  const filedPersist = keepBook("filed");
   const filed = { book: Filed.empty(), loaded: false, problem: "", demoBook: null };
   // The broker costs (architecture 48.4): a book of its own (key "costs"), read by the performance only; the tax never sees it.
-  const costsPersist = Persist.create({ env: window, navigator: window.navigator, key: "costs" });
+  const costsPersist = keepBook("costs");
   const costs = { book: BrokerCosts.empty(), loaded: false, problem: null, lastSave: null, demoBook: null };
   const costsBook = () => (ui.mode === "demo" ? costs.demoBook || BrokerCosts.empty() : costs.book); // the demo has no Performance tab of its own
-  async function costsSave(book) {
+  /** The book in what a store handed over, or { ok: false, error } when there is something that cannot be read. */
+  function readIn(store, r, normalize) {
+    const t = store.trouble();
+    if (t && t.block) return { ok: false, error: t.text };
+    const n = normalize(r && r.payload);
+    if (!n.ok) store.refuse(n.error);
+    return n;
+  }
+  async function costsSave(book, how) {
     if (ui.mode === "demo") {
       costs.demoBook = book;
       return { ok: true, durable: false };
     }
     let r = null;
     try {
-      r = await costsPersist.save(book);
+      r = await costsPersist.save(book, how);
     } catch (e) {
       r = { ok: false, problems: [e && e.message ? e.message : String(e)] };
     }
@@ -48874,7 +49139,7 @@ const DashUI = (function () {
     } catch (e) {
       r = { payload: null, problems: [e && e.message ? e.message : String(e)] };
     }
-    const n = BrokerCosts.normalize(r && r.payload);
+    const n = readIn(costsPersist, r, BrokerCosts.normalize);
     if (n.ok) costs.book = n.book;
     else costs.problem = n.error;
     costs.loaded = true;
@@ -48883,16 +49148,16 @@ const DashUI = (function () {
 
   // The target mix of "Buy without selling" (architecture 55.3): a book of its own (key "targets"); the tax never reads it. The demo keeps made-up
   // groups in memory.
-  const targetsPersist = Persist.create({ env: window, navigator: window.navigator, key: "targets" });
+  const targetsPersist = keepBook("targets");
   const targets = { book: Targets.empty(), loaded: false, problem: null, lastSave: null, demoBook: null };
-  async function targetsSave(book) {
+  async function targetsSave(book, how) {
     if (ui.mode === "demo") {
       targets.demoBook = book;
       return { ok: true, durable: false };
     }
     let r = null;
     try {
-      r = await targetsPersist.save(book);
+      r = await targetsPersist.save(book, how);
     } catch (e) {
       r = { ok: false, problems: [e && e.message ? e.message : String(e)] };
     }
@@ -48910,7 +49175,7 @@ const DashUI = (function () {
     } catch (e) {
       r = { payload: null, problems: [e && e.message ? e.message : String(e)] };
     }
-    const n = Targets.normalize(r && r.payload);
+    const n = readIn(targetsPersist, r, Targets.normalize);
     if (n.ok) targets.book = n.book;
     else targets.problem = n.error;
     targets.loaded = true;
@@ -48920,16 +49185,16 @@ const DashUI = (function () {
   // Two small books of batch 56 (architecture 56.4, 56.5): the page for the family and the statement links. Each a book of its own with its own
   // backup text in "Back up everything"; the tax never reads them. The demo keeps made-up ones in memory.
   function smallBook(key, book0) {
-    const persist = Persist.create({ env: window, navigator: window.navigator, key });
-    const b = { book: book0.empty(), loaded: false, problem: null, lastSave: null, demoBook: null };
-    b.save = async (book) => {
+    const persist = keepBook(key);
+    const b = { book: book0.empty(), loaded: false, problem: null, lastSave: null, demoBook: null, store: persist };
+    b.save = async (book, how) => {
       if (ui.mode === "demo") {
         b.demoBook = book;
         return { ok: true, durable: false };
       }
       let r = null;
       try {
-        r = await persist.save(book);
+        r = await persist.save(book, how);
       } catch (e) {
         r = { ok: false, problems: [e && e.message ? e.message : String(e)] };
       }
@@ -48947,7 +49212,7 @@ const DashUI = (function () {
       } catch (e) {
         r = { payload: null, problems: [e && e.message ? e.message : String(e)] };
       }
-      const n = book0.normalize(r && r.payload);
+      const n = readIn(persist, r, book0.normalize);
       if (n.ok) b.book = n.book;
       else b.problem = n.error;
       b.loaded = true;
@@ -48959,6 +49224,13 @@ const DashUI = (function () {
   const statements = smallBook("statements", Statements);
   // the full names of brokers and accounts (57.3): a label only; the page asks for one through Labels.show()
   const labels = smallBook("labels", Labels);
+  /** What cannot be read, by book: troubleOf(b) is null or { kind, block, text, savedAt } (src/app/ui-unread.js). The demo has no stored copy. */
+  const STORES = { invest: persist, spend: spendPersist, poker: pokerPersist, filed: filedPersist, costs: costsPersist, targets: targetsPersist, family: family.store, statements: statements.store, labels: labels.store };
+  const troubleOf = (b) => (ui.mode !== "demo" && STORES[b] ? STORES[b].trouble() : null);
+  /** Which of these books (all of them when left out) are there but cannot be read. */
+  const unreadOf = (list) => (list || Object.keys(STORES)).filter((b) => { const t = troubleOf(b); return !!t && t.block; });
+  const investBlocked = () => !!persist.trouble() && persist.trouble().block; // also while the demo is shown
+  const namesOf = (list) => Unread.names(list.map((b) => AllBackup.NAMES[b]));
   const labelBook = () => (ui.mode === "demo" ? labels.demoBook || Labels.empty() : labels.book);
   const setLabel = async (kind, id, text) => {
     const r = Labels.set(labelBook(), kind, id, text);
@@ -49080,6 +49352,7 @@ const DashUI = (function () {
 
   /** A change to the owner's files or choices. fn edits a copy; the result is checked, converted, drawn and saved. */
   function commit(fn, opts) {
+    if (investBlocked()) return render(); // nothing is typed over a copy that could not be read
     const draft = clone(doc);
     fn(draft);
     doc = Store.normalizeDoc(draft).doc;
@@ -49096,6 +49369,7 @@ const DashUI = (function () {
    * checked document is kept, saved and drawn.
    */
   function commitLight(fn) {
+    if (investBlocked()) return render();
     const draft = clone(doc);
     fn(draft);
     doc = Store.normalizeDoc(draft).doc;
@@ -49139,16 +49413,21 @@ const DashUI = (function () {
       if (!ui.dirty || !ui.loaded) return;
       ui.dirty = false;
       ui.saving = true;
+      const how = { replace: ui.replace };
+      ui.replace = false;
       paintHeader();
       let r;
       try {
-        r = await persist.save(doc);
+        r = await persist.save(doc, how);
       } catch (e) {
         r = { ok: false, problems: [String(e && e.message ? e.message : e)] };
       }
       ui.saving = false;
       ui.lastSave = r;
-      if (!r.ok) ui.dirty = true; // try again at the next change
+      if (!r.ok) {
+        ui.dirty = true; // try again at the next change
+        ui.replace = ui.replace || how.replace;
+      }
       paintHeader();
       if (ui.tab === "data") render();
     });
@@ -49161,7 +49440,8 @@ const DashUI = (function () {
     if (document.visibilityState === "hidden" && ui.dirty) flushSave();
   });
 
-  const hasData = () => !!(doc.files.ps || doc.manual.length || Object.keys(doc.securities).length || Object.keys(doc.accounts).length || Object.keys(doc.files.ecb).length || doc.files.oekb.length || Object.keys(doc.stepUp.prices).length);
+  const docHas = (d) => !!(d.files.ps || d.manual.length || Object.keys(d.securities).length || Object.keys(d.accounts).length || Object.keys(d.files.ecb).length || d.files.oekb.length || Object.keys(d.stepUp.prices).length);
+  const hasData = () => docHas(doc);
   let fpCache = { doc: null, fp: "" };
   function fpOf(d) {
     if (fpCache.doc !== d) fpCache = { doc: d, fp: Store.fingerprint(Object.assign({}, d, { whatIf: null })) };
@@ -49262,6 +49542,10 @@ const DashUI = (function () {
 
   async function makeBackup() {
     const st = dataUI.state;
+    if (unreadOf(["invest"]).length) {
+      st.msg.backup = { kind: "warn", text: "No backup was made: what this browser saved of Investments could not be read, so the file would be empty. Restore a backup first." };
+      return render();
+    }
     const text = Store.toBackup(doc, new Date().toISOString());
     const name = "austria-tax-tracker-backup-" + todayIso() + ".json";
     const dl = await getDownloads();
@@ -49316,25 +49600,40 @@ const DashUI = (function () {
 
   async function restoreDoc(newDoc, info) {
     doc = newDoc;
+    ui.loadProblems = []; // they spoke of the copy that is replaced now
     ui.mode = "mine";
     ui.provisional = false;
     rebuild();
     ui.dirty = true;
+    ui.replace = true; // a restore may take the place of a copy that could not be read
     await flushSave();
     writeBackupRecord({ at: (info && info.savedAt) || new Date().toISOString(), fp: fpOf(doc), name: (info && info.name) || "" });
     dataUI.state.msg.backup = { kind: ui.lastSave && ui.lastSave.ok ? "ok" : "bad", text: ui.lastSave && ui.lastSave.ok ? "Your data was restored from the backup and saved in this browser." : "The backup was restored on screen, but this browser did not save it. Make a new backup file." };
     render();
   }
 
+  /** "Delete all my data": every book, the prices, the inflation figures and the settings; then the page starts anew, empty (architecture 71.2). */
   async function deleteAll() {
-    await persist.clear();
-    doc = Store.emptyDoc();
+    clearTimeout(saveTimer);
     ui.dirty = false;
-    ui.lastSave = null;
-    ui.provisional = false;
-    rebuild();
-    dataUI.state.msg.backup = { kind: "ok", text: "All data was removed from this browser." };
-    render();
+    await wipe.everything();
+    window.location.reload();
+  }
+  /** What is there to delete, for the question before it. */
+  function wipeInfo() {
+    if (!allReady()) return { ready: false };
+    const books = { spend, poker, filed, costs, targets, family, statements, labels };
+    const s = allStatus();
+    return {
+      ready: true,
+      lines: AllBackup.BOOKS.map((b) => {
+        const kept = books[b];
+        if ((kept && kept.problem) || unreadOf([b]).length) return AllBackup.NAMES[b] + ": its saved data cannot be read; it goes too";
+        return AllBackup.NAMES[b] + ": " + allSummary(b, b === "invest" ? { doc } : { book: b === "badges" ? Badges.read() : kept.book });
+      }).concat(["The daily prices, the inflation figures, the settings of this page (colours, order of cards, open tabs) and the date of your last backup"]),
+      safe: s.kind === "same" && !unreadOf().length,
+      backup: s.kind === "none" ? "" : s.kind === "never" ? "No full backup was made in this browser." : s.kind === "changed" ? s.title + ". " + s.text : s.text + ".",
+    };
   }
 
   function report() {
@@ -49515,7 +49814,7 @@ const DashUI = (function () {
 
   function startCard() {
     const rec = readBackupRecord();
-    const lost = ui.fresh && rec;
+    const lost = ui.fresh && rec && !unreadOf(["invest"]).length;
     return el("div", { class: "stack" },
       lost ? el("div", { class: "banner" }, el("strong", { text: "This browser has no saved data" }), el("span", { text: "A backup file was made on " + Dom.localDay(rec.at) + ", but this browser holds nothing now. It may have cleared its data. Restore the backup file on the Data tab." }), el("div", {}, btn("Restore from a backup", () => goTab("data"), "primary", "restore-shortcut"))) : null,
       card("No data yet", null,
@@ -49731,6 +50030,7 @@ const DashUI = (function () {
   const stmtUI = StatementsUI.create({
     book: () => stmtBook(),
     save: (b) => statements.save(b),
+    problem: () => (unreadOf(["statements"]).length ? statements.problem : null),
     render: () => render(),
     now: () => new Date().toISOString(),
     describeRow: (key) => {
@@ -49791,15 +50091,22 @@ const DashUI = (function () {
   /**
    * Sales dated after the last safe trading day of the year (architecture 51.4): their money may have been credited in January, and a sale counts
    * in the year its money is credited (§ 19 EStG). The engine counts the day of the row, so the owner is asked to look at the value date. Nothing
-   * when there is no such sale.
+   * when there is no such sale. The late sales of LATE_AS_FILED stay in their year, as in the filed return (his decision, architecture 58.9
+   * and 66.1): the note then says that there is nothing to do.
    */
+  const LATE_AS_FILED = ["2025"];
   function lateSalesNote(v, y) {
     const late = YearEnd.lateSales(v.engine ? v.engine.realizations : null, y);
     if (!late.sales.length) return null;
     const n = late.sales.length;
+    const one = n === 1;
+    const asFiled = LATE_AS_FILED.indexOf(String(y)) >= 0;
+    const dated = (one ? "This sale is" : "These sales are") + " dated after " + fd(late.safeDay) + ", the last trading day whose money was surely credited in " + y + ". ";
     return el("div", { class: "banner info", "data-k": "late-sales:" + y },
-      el("strong", { text: "Check the value date of " + plural(n, "sale") }),
-      el("span", { text: (n === 1 ? "This sale is" : "These sales are") + " dated after " + fd(late.safeDay) + ", the last trading day whose money was surely credited in " + y + ". A sale counts in the year its money is credited: the value date on the statement (§ 19 EStG). If that is in January, change the day of the row to the value date (in PortfolioSlicer, or on the Transactions tab: the row's Change button). If the day shown is already the value date, nothing to do. Some brokers show the value date only in the trade confirmation." }),
+      el("strong", { text: asFiled ? plural(n, "sale") + " at the end of " + y + (one ? " stays" : " stay") + " as filed" : "Check the value date of " + plural(n, "sale") }),
+      el("span", { text: asFiled
+        ? dated + (one ? "It counts" : "They count") + " in " + y + ", as in the return that was filed. Nothing to do: leave the day of the " + (one ? "row" : "rows") + " as it is."
+        : dated + "A sale counts in the year its money is credited: the value date on the statement (§ 19 EStG). If the day shown is already the value date, nothing to do. If the value date is in January, ask your Steuerberater in which year the sale belongs before you change the day of the row. Some brokers show the value date only in the trade confirmation." }),
       el("ul", { class: "list" }, late.sales.map((x) => {
         const li = listItem("info", secShort(x.isin) + " · " + fd(x.date) + " · " + depotLabel(x.depot) + " · " + fq(x.qty) + " units");
         li.setAttribute("data-k", "late-sale:" + x.id);
@@ -50253,7 +50560,7 @@ const DashUI = (function () {
       items.push({ kind: "broker", id: br.broker, label: br.broker, sub: "broker · " + br.accounts.length + (br.accounts.length === 1 ? " account" : " accounts") });
       for (const a of br.accounts) if (br.accounts.length > 1 || a.name.toUpperCase() !== br.broker) items.push({ kind: "account", id: a.name, label: a.name, sub: "account at " + br.broker });
     }
-    const editor = BadgesUI.editor({ key: "data-badges-fold", summary: "Full names and logos of your brokers and accounts", items, render: () => render(), names: { get: (k, id) => Labels.nameOf(labelBook(), k, id), set: setLabel } });
+    const editor = BadgesUI.editor({ key: "data-badges-fold", summary: "Full names and logos of your brokers and accounts", items, render: () => render(), names: unreadOf(["labels"]).length ? null : { get: (k, id) => Labels.nameOf(labelBook(), k, id), set: setLabel } });
     if (!editor) return null;
     return el("section", { class: "card", "data-k": "data-badges" }, el("div", { class: "card-head" }, el("h2", { text: "Names and logos" }), el("span", { class: "sub", text: "shown in the lists, the family page and the backup" })), editor);
   }
@@ -50263,10 +50570,12 @@ const DashUI = (function () {
       add(root, demoBanner());
       root.appendChild(card("Your own data", null, el("p", { class: "note", text: "You are looking at the demo. Your own transactions, ISINs, rates and prices are loaded, checked and backed up on this tab when you are on “My data”." }), el("div", { class: "btn-row" }, btn("Go to my data", () => { ui.mode = "mine"; rebuild(); render(true); }, "primary", "go-mine"))));
     } else {
-      if (ui.loadProblems && ui.loadProblems.length) root.appendChild(el("div", { class: "banner" }, el("strong", { text: "Something in the saved data was not usable" }), el("ul", { class: "list" }, ui.loadProblems.map((t) => listItem("warn", t)))));
+      const unread = unreadOf(["invest"]).length > 0;
+      if (!unread && ui.loadProblems && ui.loadProblems.length) root.appendChild(el("div", { class: "banner" }, el("strong", { text: "Something in the saved data was not usable" }), el("ul", { class: "list" }, ui.loadProblems.map((t) => listItem("warn", t)))));
       root.appendChild(allCard());
-      if (conv) dataUI.render(root);
-      add(root, brokerBadgesCard());
+      if (unread) dataUI.renderBackup(root);
+      else if (conv) dataUI.render(root);
+      if (!unread) add(root, brokerBadgesCard());
     }
     aboutCards(root);
   }
@@ -50320,19 +50629,22 @@ const DashUI = (function () {
     return spend.fx;
   }
 
-  async function spendSave(book) {
+  async function spendSave(book, how) {
     if (ui.mode === "demo") {
       spend.demoBook = book;
       return { ok: true, durable: false };
     }
     let r = null;
     try {
-      r = await spendPersist.save(book);
+      r = await spendPersist.save(book, how);
     } catch (e) {
       r = { ok: false, problems: [e && e.message ? e.message : String(e)] };
     }
     spend.lastSave = r;
-    if (r.ok) spend.book = book;
+    if (r.ok) {
+      spend.book = book;
+      spend.problem = null;
+    }
     paintHeader();
     return { ok: !!r.ok, durable: !!r.durable, text: r.ok ? "" : (r.problems || []).join("; ").slice(0, 300) || "the browser refused" };
   }
@@ -50355,6 +50667,7 @@ const DashUI = (function () {
     today: todayIso,
     now: () => new Date().toISOString(),
     save: spendSave,
+    problem: () => (unreadOf(["spend"]).length ? spend.problem : null),
     download: spendDownload,
     render: () => render(),
     goInvestData: () => goTab("data"),
@@ -50373,7 +50686,7 @@ const DashUI = (function () {
   function spendSaveText() {
     if (ui.mode === "demo") return { kind: "neutral", text: "Demo: nothing is saved" };
     if (!spend.loaded) return { kind: "neutral", text: "Loading …" };
-    if (spend.problem) return { kind: "bad", text: "The Spending book could not be read" };
+    if (spend.problem) return { kind: "warn", text: "The Spending book could not be read" };
     const r = spend.lastSave;
     if (r && !r.ok) return { kind: "bad", text: "NOT SAVED: this browser refused. Make a backup" };
     if (r && !r.durable) return { kind: "bad", text: "NOT SAVED on this device (memory only). Make a backup" };
@@ -50421,14 +50734,14 @@ const DashUI = (function () {
     return pokerRatesMemo.out;
   }
 
-  async function pokerSave(book) {
+  async function pokerSave(book, how) {
     if (ui.mode === "demo") {
       poker.demoBook = book;
       return { ok: true, durable: false };
     }
     let r = null;
     try {
-      r = await pokerPersist.save(book);
+      r = await pokerPersist.save(book, how);
     } catch (e) {
       r = { ok: false, problems: [e && e.message ? e.message : String(e)] };
     }
@@ -50450,6 +50763,7 @@ const DashUI = (function () {
     today: todayIso,
     now: () => new Date().toISOString(),
     save: pokerSave,
+    problem: () => (unreadOf(["poker"]).length ? poker.problem : null),
     download: spendDownload,
     render: () => render(),
     // the open tab of the Poker part (architecture 44.2): a setting of this browser, like the open cards, in no backup
@@ -50460,7 +50774,7 @@ const DashUI = (function () {
   function pokerSaveText() {
     if (ui.mode === "demo") return { kind: "neutral", text: "Demo: nothing is saved" };
     if (!poker.loaded) return { kind: "neutral", text: "Loading …" };
-    if (poker.problem) return { kind: "bad", text: "The Poker book could not be read" };
+    if (poker.problem) return { kind: "warn", text: "The Poker book could not be read" };
     const r = poker.lastSave;
     if (r && !r.ok) return { kind: "bad", text: "NOT SAVED: this browser refused. Make a backup" };
     if (r && !r.durable) return { kind: "bad", text: "NOT SAVED on this device (memory only). Make a backup" };
@@ -50475,7 +50789,7 @@ const DashUI = (function () {
     } catch (e) {
       r = { payload: null, problems: [e && e.message ? e.message : String(e)] };
     }
-    const n = PokerBook.normalize(r && r.payload);
+    const n = readIn(pokerPersist, r, PokerBook.normalize);
     if (n.ok) poker.book = n.book;
     else poker.problem = n.error;
     poker.loaded = true;
@@ -50499,8 +50813,20 @@ const DashUI = (function () {
       if (!byBroker.has(broker)) byBroker.set(broker, new Set());
       if (acc) byBroker.get(broker).add(acc);
     };
-    if (ui.mode !== "demo" && conv && conv.tables && Array.isArray(conv.tables.accounts)) for (const a of conv.tables.accounts) add(a && a.broker ? String(a.broker) : "", a && a.name ? String(a.name) : "");
-    else for (const d of Object.keys((meta && meta.depots) || {})) add(meta.depots[d].broker || "", meta.depots[d].label || d);
+    // closed TBSZ accounts are not listed with the open ones (architecture 66.2): account -> the day it was closed
+    const closedOn = new Map();
+    if (ui.mode !== "demo" && conv && conv.tables && Array.isArray(conv.tables.accounts)) {
+      for (const a of conv.tables.accounts) add(a && a.broker ? String(a.broker) : "", a && a.name ? String(a.name) : "");
+      for (const c of PerfInput.closedAccounts(conv)) {
+        closedOn.set(c.account, c.date);
+        const a = conv.tables.accounts.find((x) => x.name === c.account);
+        if (c.made && a && a.broker) add(String(a.broker), c.place); // the depot its holdings went into, when no account of the file has it
+      }
+    } else {
+      const label = (d) => meta.depots[d].label || d;
+      for (const d of Object.keys((meta && meta.depots) || {})) add(meta.depots[d].broker || "", label(d));
+      for (const c of M.closureList(base)) if (meta.depots[c.fromDepot]) closedOn.set(label(c.fromDepot), c.date);
+    }
     let res = null;
     if (withValues && R && R.filed && R.filed.ok) {
       try {
@@ -50511,7 +50837,10 @@ const DashUI = (function () {
       }
     }
     for (const broker of Array.from(byBroker.keys()).sort()) {
-      const b = { key: "acct:" + broker, name: Labels.show("broker", broker), id: broker, accounts: Array.from(byBroker.get(broker)).sort().map((x) => Labels.show("account", x)), accountIds: Array.from(byBroker.get(broker)).sort(), value: null };
+      const all = Array.from(byBroker.get(broker)).sort();
+      const open = all.filter((x) => !closedOn.has(x));
+      const closed = all.filter((x) => closedOn.has(x)).map((x) => ({ name: Labels.show("account", x), date: closedOn.get(x) }));
+      const b = { key: "acct:" + broker, name: Labels.show("broker", broker), id: broker, accounts: open.map((x) => Labels.show("account", x)), closed, value: null };
       if (res && Array.isArray(res.positions)) {
         let sum = Dec.parse("0");
         let n = 0;
@@ -50645,11 +50974,23 @@ const DashUI = (function () {
       notIncludedStrip(),
     ];
   }
+  /** Blocks of the Dashboard that would look empty, or be wrong, without a book that cannot be read say so instead. */
+  const BLOCK_NEEDS = { invest: ["invest", "costs"], value: ["invest", "costs"], tax: ["invest"], networth: ["invest", "spend", "poker", "costs"], flow: ["invest", "spend", "poker"], spendMonths: ["spend"], spendCats: ["spend"], poker: ["poker"], mix: ["invest", "targets"], family: ["invest", "spend", "poker", "family"] };
+  const sayUnread = (blocks) => {
+    for (const k of Object.keys(blocks)) {
+      const build = blocks[k].build;
+      blocks[k].build = () => {
+        const u = unreadOf(BLOCK_NEEDS[k]);
+        return u.length ? "Not shown: the saved data of " + namesOf(u) + " could not be read." : build();
+      };
+    }
+    return blocks;
+  };
   const dashUI = DashUI.create({
     mode: () => ui.mode,
     store: { get: () => (foldStorage && foldStorage.getItem("att-dash-v1")) || "", set: (t) => { if (foldStorage) foldStorage.setItem("att-dash-v1", String(t)); } },
     render: () => render(),
-    blocks: {
+    blocks: sayUnread({
       invest: { title: "Investments", from: "Performance", build: () => dashPerf("figures"), open: () => goTab("performance") },
       value: { title: "Value and money put in", from: "Performance", build: () => dashPerf("chart"), open: () => goTab("performance") },
       tax: { title: "Tax this year", from: "Tax", build: () => dashTax(), open: () => { ui.year = thisYear(); goTab("tax"); } },
@@ -50660,7 +51001,7 @@ const DashUI = (function () {
       poker: { title: "Poker running total", from: "Poker", build: () => pokerUI.dash(), open: () => { pokerUI.goTab("overview"); goArea("poker"); } },
       mix: { title: "Target mix", from: "What-if", build: () => rebalUI.dash(), open: () => goTab("whatif") },
       family: { title: "For my family", from: "Cash flow", build: () => cashUI.dashFamily(), open: () => { cashUI.goTab("family"); goArea("cash"); } },
-    },
+    }),
   });
 
   /** A part that has no screen of its own yet (none since Cash flow was built, architecture 41). */
@@ -50731,7 +51072,7 @@ const DashUI = (function () {
     window.scrollTo(0, 0);
   }
 
-  async function filedSave(book) {
+  async function filedSave(book, how) {
     if (ui.mode === "demo") {
       filed.demoBook = book;
       render();
@@ -50739,7 +51080,7 @@ const DashUI = (function () {
     }
     let r = null;
     try {
-      r = await filedPersist.save(book);
+      r = await filedPersist.save(book, how);
     } catch (e) {
       r = { ok: false, problems: [e && e.message ? e.message : String(e)] };
     }
@@ -50758,7 +51099,7 @@ const DashUI = (function () {
     } catch (e) {
       r = { payload: null, problems: [e && e.message ? e.message : String(e)] };
     }
-    const n = Filed.normalize(r && r.payload);
+    const n = readIn(filedPersist, r, Filed.normalize);
     if (n.ok) filed.book = n.book;
     else filed.problem = n.error;
     filed.loaded = true;
@@ -50772,7 +51113,7 @@ const DashUI = (function () {
     } catch (e) {
       r = { payload: null, problems: [e && e.message ? e.message : String(e)] };
     }
-    const n = SpendBook.normalize(r && r.payload);
+    const n = readIn(spendPersist, r, SpendBook.normalize);
     if (n.ok) spend.book = n.book;
     else spend.problem = n.error;
     spend.loaded = true;
@@ -50832,7 +51173,27 @@ const DashUI = (function () {
     const c = Targets.count(targets.book);
     return c.groups || c.members ? bookFp(targets.book) : "";
   };
-  const allHasData = () => hasData() || SpendBook.count(spend.book) > 0 || SpendBalances.count((spend.book && spend.book.balances) || SpendBalances.empty()) > 0 || PokerBook.count(poker.book).months > 0 || BrokerCosts.count(costs.book).places > 0 || Targets.count(targets.book).groups > 0 || !Family.isEmpty(family.book) || Statements.count(statements.book) > 0 || Labels.count(labels.book) > 0 || Badges.count(Badges.read()) > 0 || Filed.count(filed.book) > 0;
+  /** Whether a book holds anything. b: its name, k: the book (Investments: the document). */
+  const HOLDS = {
+    invest: (k) => docHas(k),
+    spend: (k) => SpendBook.count(k) > 0 || SpendBalances.count((k && k.balances) || SpendBalances.empty()) > 0,
+    poker: (k) => PokerBook.count(k).months > 0,
+    filed: (k) => Filed.count(k) > 0,
+    costs: (k) => BrokerCosts.count(k).places > 0,
+    targets: (k) => Targets.count(k).groups > 0,
+    family: (k) => !Family.isEmpty(k),
+    statements: (k) => Statements.count(k) > 0,
+    labels: (k) => Labels.count(k) > 0,
+    badges: (k) => Badges.count(k) > 0,
+  };
+  const ownBook = (b) => (b === "invest" ? doc : b === "badges" ? Badges.read() : { spend, poker, filed, costs, targets, family, statements, labels }[b].book);
+  const allHasData = () => AllBackup.BOOKS.some((b) => HOLDS[b](ownBook(b)));
+  /** The words of the preview for a book that is empty in the file but not here, or "" (architecture 73.3 f). x: the book as it was read from the file. */
+  function emptyInFile(b, x) {
+    if (HOLDS[b](b === "invest" ? x.doc : x.book)) return "";
+    if (unreadOf([b]).length) return "EMPTY in this file. If you used this part, choose an older file.";
+    return HOLDS[b](ownBook(b)) ? "EMPTY in this file, but not in this browser: restoring would empty it. Choose an older file if you are not sure." : "";
+  }
   const allStatus = () => AllBackup.status({ now: new Date().toISOString(), rec: readAllRec(), fps: allFps(), hasData: allHasData() });
 
   async function makeAll() {
@@ -50845,7 +51206,7 @@ const DashUI = (function () {
     allb.preview = null;
     const now = new Date().toISOString();
     const made = AllBackup.make({
-      invest: Store.toBackup(doc, now),
+      invest: unreadOf(["invest"]).length ? null : Store.toBackup(doc, now),
       spend: spend.problem ? null : SpendBook.toBackup(spend.book, now),
       poker: poker.problem ? null : PokerBook.toBackup(poker.book, now),
       filed: filed.problem ? null : Filed.toBackup(filed.book, now),
@@ -50861,7 +51222,8 @@ const DashUI = (function () {
       allb.msg = { kind: "bad", text: made.error };
       return render();
     }
-    const name = AllBackup.fileName(todayIso());
+    const lacks = made.missing.length > 0; // a file that lacks a book is named so, and it is no full backup
+    const name = lacks ? AllBackup.fileName(todayIso()).replace(/\.json$/, "-not-complete.json") : AllBackup.fileName(todayIso());
     const left = made.missing.map((b) => AllBackup.NAMES[b]).join(", ");
     const dl = await getDownloads();
     if (!dl) {
@@ -50871,8 +51233,8 @@ const DashUI = (function () {
     }
     try {
       await dl.save({ filename: name, data: made.text, type: "application/json" });
-      writeAllRec({ at: now, name, fps: allFps() });
-      allb.msg = { kind: made.missing.length ? "bad" : "ok", text: "The file " + name + " with " + (made.missing.length ? "every book except " + left + " (its saved data could not be read here)" : "every book") + " was handed to your device. Keep it somewhere private, never on GitHub. To be sure it works, choose it under “Restore everything”: you see a preview first, nothing changes until you confirm." };
+      if (!lacks) writeAllRec({ at: now, name, fps: allFps() });
+      allb.msg = { kind: lacks ? "warn" : "ok", text: "The file " + name + " with every book" + (lacks ? " except " + left : "") + " was handed to your device." + (lacks ? " It does not count as a full backup: what this browser saved of " + left + " could not be read." : "") + " Keep it somewhere private, never on GitHub. To be sure it works, choose it under “Restore everything”: you see a preview first, nothing changes until you confirm." };
     } catch (e) {
       allb.msg = { kind: "bad", text: e && e.code === "declined" ? "The file was not saved because you declined. Nothing was changed." : "The file could not be saved (" + (e && e.code ? e.code : "unknown reason") + ")." };
     }
@@ -50939,35 +51301,35 @@ const DashUI = (function () {
     allb.busy = true;
     const bad = [];
     if (pv.read.spend) {
-      const x = await spendSave(pv.read.spend.book);
+      const x = await spendSave(pv.read.spend.book, { replace: true });
       if (!x.ok) bad.push("Spending (" + x.text + ")");
     }
     if (pv.read.poker) {
-      const x = await pokerSave(pv.read.poker.book);
+      const x = await pokerSave(pv.read.poker.book, { replace: true });
       if (!x.ok) bad.push("Poker (" + x.text + ")");
     }
     if (pv.read.filed) {
-      const x = await filedSave(pv.read.filed.book);
+      const x = await filedSave(pv.read.filed.book, { replace: true });
       if (!x.ok) bad.push("Filed tax years (" + x.text + ")");
     }
     if (pv.read.costs) {
-      const x = await costsSave(pv.read.costs.book);
+      const x = await costsSave(pv.read.costs.book, { replace: true });
       if (!x.ok) bad.push("Broker costs (" + x.text + ")");
     }
     if (pv.read.targets) {
-      const x = await targetsSave(pv.read.targets.book);
+      const x = await targetsSave(pv.read.targets.book, { replace: true });
       if (!x.ok) bad.push("Target mix (" + x.text + ")");
     }
     if (pv.read.family) {
-      const x = await family.save(pv.read.family.book);
+      const x = await family.save(pv.read.family.book, { replace: true });
       if (!x.ok) bad.push("For my family (" + x.text + ")");
     }
     if (pv.read.statements) {
-      const x = await statements.save(pv.read.statements.book);
+      const x = await statements.save(pv.read.statements.book, { replace: true });
       if (!x.ok) bad.push("Statement links (" + x.text + ")");
     }
     if (pv.read.labels) {
-      const x = await labels.save(pv.read.labels.book);
+      const x = await labels.save(pv.read.labels.book, { replace: true });
       if (!x.ok) bad.push("Names of accounts (" + x.text + ")");
     }
     if (pv.read.badges) {
@@ -50979,7 +51341,7 @@ const DashUI = (function () {
     }
     allb.busy = false;
     allb.preview = null;
-    if (!bad.length) writeAllRec({ at: pv.savedAt && Number.isFinite(Date.parse(pv.savedAt)) ? pv.savedAt : new Date().toISOString(), name: pv.name, fps: allFps() });
+    if (!bad.length && !unreadOf().length) writeAllRec({ at: pv.savedAt && Number.isFinite(Date.parse(pv.savedAt)) ? pv.savedAt : new Date().toISOString(), name: pv.name, fps: allFps() });
     const kept = pv.missing.map((b) => AllBackup.NAMES[b]).join(", ");
     allb.msg = bad.length
       ? { kind: "bad", text: "This browser did not save: " + bad.join("; ") + ". What is on screen came from the file; make a new backup before you close the page." }
@@ -50987,15 +51349,81 @@ const DashUI = (function () {
     render(true);
   }
 
+  /** The way to the restore of a full backup. */
+  const goRestore = () => goTab("data");
+  /** The day of the last backup this browser knows of, for the banner. */
+  function lastBackupText(list) {
+    const rec = readAllRec();
+    if (rec) return "Your last full backup is from " + fd(Dom.localDay(rec.at)) + (rec.name ? ": " + rec.name : "") + ".";
+    const own = list.indexOf("invest") >= 0 ? readBackupRecord() : null;
+    if (own) return "Your last backup of Investments is from " + fd(Dom.localDay(own.at)) + (own.name ? ": " + own.name : "") + ".";
+    return "This browser knows of no full backup. Look for a file that begins with austria-tracker-everything.";
+  }
+  /** At the top of every part of the page: what this browser saved and cannot be read (architecture 73). Orange, and it stays until it is settled. */
+  function unreadBanner(root) {
+    const bad = unreadOf();
+    const older = Object.keys(STORES).filter((b) => { const t = troubleOf(b); return !!t && !t.block; });
+    if (bad.length) {
+      const broken = bad.filter((b) => troubleOf(b).kind !== "silent");
+      const silent = bad.filter((b) => troubleOf(b).kind === "silent");
+      const kids = [el("strong", { text: namesOf(bad) + ": the saved data could not be read" })];
+      if (broken.length) kids.push(el("ul", { class: "list" }, broken.map((b) => listItem("warn", AllBackup.NAMES[b] + ": " + troubleOf(b).text))));
+      if (silent.length) kids.push(el("span", { "data-k": "unread-silent", text: (broken.length ? namesOf(silent) + ": the" : "The") + " browser did not hand over what it has saved. It may be fine: close every tab of this page and open it again before you restore anything." }));
+      kids.push(el("span", { text: "Nothing was changed, and nothing can be typed or saved over it. Figures that need " + (bad.length > 1 ? "these parts" : "this part") + " are not shown or not complete." }));
+      if (broken.length) kids.push(el("span", { "data-k": "unread-last", text: "Restore " + (broken.length > 1 ? "them" : "it") + " from a backup. " + lastBackupText(broken) }));
+      if (ui.unreadAsk && broken.length) kids.push(el("div", { "data-k": "unread-ask" },
+        el("span", { text: "Only when you have no backup: this deletes the damaged copy for good and starts the part empty." }),
+        el("div", { class: "btn-row" }, broken.map((b) => btn("Yes, start “" + AllBackup.NAMES[b] + "” empty", () => startEmpty(b), "small", "unread-empty:" + b)), btn("Cancel", () => { ui.unreadAsk = false; render(); }, "small quiet", "unread-no"))));
+      else kids.push(el("div", { class: "btn-row" },
+        silent.length ? btn("Open the page again", () => window.location.reload(), broken.length ? "" : "primary", "unread-reload") : null,
+        broken.length ? btn("Restore a backup", () => goRestore(), "primary", "unread-restore") : null,
+        broken.length ? btn("I have no backup …", () => { ui.unreadAsk = true; render(); }, "quiet", "unread-none") : null));
+      root.appendChild(el("div", { class: "banner unread", "data-k": "unread", role: "alert" }, kids));
+    }
+    for (const b of older) {
+      const t = troubleOf(b);
+      root.appendChild(el("div", { class: "banner unread", "data-k": "unread-older:" + b, role: "alert" },
+        el("strong", { text: AllBackup.NAMES[b] + ": another saved copy was loaded" }),
+        el("span", { text: "One saved copy could not be read, so the page took another one" + (t.savedAt ? ", saved on " + fd(Dom.localDay(t.savedAt)) : "") + ". Something newer may be missing in it. Look whether your last entries are there; if not, restore a backup." }),
+        el("div", { class: "btn-row" }, btn("Restore a backup", () => goRestore(), "primary", "unread-restore:" + b), btn("Nothing is missing", () => saveBook(b, ownBook(b)), "", "unread-keep:" + b))));
+    }
+  }
+  /** Saves a book in place of what is stored, whatever that is. */
+  async function saveBook(b, book) {
+    if (b === "invest") {
+      doc = book;
+      ui.loadProblems = [];
+      rebuild();
+      ui.dirty = true;
+      ui.replace = true;
+      await flushSave();
+    } else await { spend: spendSave, poker: pokerSave, filed: filedSave, costs: costsSave, targets: targetsSave, family: family.save, statements: statements.save, labels: labels.save }[b](book, { replace: true });
+    render(true);
+  }
+  function startEmpty(b) {
+    ui.unreadAsk = false;
+    const make = { invest: Store.emptyDoc, spend: SpendBook.empty, poker: PokerBook.empty, filed: Filed.empty, costs: BrokerCosts.empty, targets: Targets.empty, family: Family.empty, statements: Statements.empty, labels: Labels.empty };
+    return saveBook(b, make[b]());
+  }
+  /** In place of screens that would be wrong without these books, or null. what: what is not shown. */
+  function unreadCard(list, what) {
+    const u = unreadOf(list);
+    if (!u.length) return null;
+    const c = card(what + " cannot be shown", null, el("p", { class: "note", text: "The saved data of " + namesOf(u) + " could not be read. The box at the top says what to do. Nothing is shown here, because it would look empty or be wrong." }));
+    c.setAttribute("data-k", "unread-card");
+    return c;
+  }
+
   /** The message of the last action, or the warning when a backup is due, at the top of every part. */
   function allBanner(root) {
+    unreadBanner(root);
     if (ui.mode !== "mine" || !allReady()) return;
     if (allb.msg) {
       root.appendChild(el("div", { class: "banner " + allb.msg.kind, "data-k": "allb-msg", role: "status" }, el("strong", { text: allb.msg.kind === "ok" ? "Done" : "Please note" }), el("span", { text: allb.msg.text }), el("div", { class: "btn-row" }, btn("OK", () => { allb.msg = null; render(); }, "small quiet", "allb-msg-ok"))));
       return;
     }
     const s = allStatus();
-    if (!s.due) return;
+    if (!s.due || unreadOf().length) return; // first the restore, then a backup
     root.appendChild(el("div", { class: "banner info", "data-k": "allb-due" }, el("strong", { text: s.title }), el("span", { text: s.text }), el("div", { class: "btn-row" }, btn("Back up everything", () => makeAll(), "primary", "allb-make-banner"))));
   }
 
@@ -51012,7 +51440,7 @@ const DashUI = (function () {
     if (pv) {
       kids.push(el("div", { class: "banner", "data-k": "allb-preview" },
         el("strong", { text: "Check before you restore: " + (pv.name || "the file") + (pv.savedAt ? ", made " + Dom.localDay(pv.savedAt) : "") }),
-        el("ul", { class: "list" }, AllBackup.BOOKS.map((b) => listItem(pv.read[b] ? "info" : "warn", AllBackup.NAMES[b] + ": " + (pv.read[b] ? allSummary(b, pv.read[b]) : "not in the file, kept as it is")))),
+        el("ul", { class: "list" }, AllBackup.BOOKS.map((b) => { const no = pv.read[b] ? emptyInFile(b, pv.read[b]) : ""; return listItem(pv.read[b] && !no ? "info" : "warn", AllBackup.NAMES[b] + ": " + (no || (pv.read[b] ? allSummary(b, pv.read[b]) : "not in the file, kept as it is"))); })),
         el("span", { text: "This replaces what this browser holds now in every book listed. If you are not sure, press “Back up everything” first." }),
         el("div", { class: "btn-row" }, btn("Restore everything", () => restoreAll(), "primary", "allb-restore"), btn("Cancel", () => { allb.preview = null; render(); }, "", "allb-cancel"))));
     }
@@ -51038,6 +51466,7 @@ const DashUI = (function () {
   function saveText() {
     if (ui.mode === "demo") return { kind: "neutral", text: "Demo: nothing is saved" };
     if (!ui.loaded) return { kind: "neutral", text: "Loading …" };
+    if (unreadOf(["invest"]).length) return { kind: "warn", text: "Investments could not be read" };
     if (ui.saving || ui.dirty) return { kind: "info", text: "Saving …" };
     if (ui.lastSave && !ui.lastSave.ok) return { kind: "bad", text: "NOT SAVED: this browser refused. Make a backup" };
     if (ui.lastSave && !ui.lastSave.durable) return { kind: "bad", text: "NOT SAVED on this device (memory only). Make a backup" };
@@ -51085,16 +51514,18 @@ const DashUI = (function () {
     }
     if (ui.area === "spend") {
       if (ui.mode === "mine" && !spend.loaded) return root.appendChild(card("Loading your spending …", null, el("p", { class: "note", text: "Reading what this browser has saved." })));
-      if (ui.mode === "mine" && spend.problem) root.appendChild(card("The Spending book could not be read", null, el("ul", { class: "list" }, listItem("bad", spend.problem)), el("p", { class: "note", text: "Nothing was changed. Restore the Spending book from its backup file below, or delete it there and import your Spendee files again." })));
+      add(root, unreadCard(["spend"], "Your spending"));
       return spendUI.render(root);
     }
     if (ui.area === "poker") {
       if (ui.mode === "mine" && !poker.loaded) return root.appendChild(card("Loading your poker results …", null, el("p", { class: "note", text: "Reading what this browser has saved." })));
-      if (ui.mode === "mine" && poker.problem) root.appendChild(card("The Poker book could not be read", null, el("ul", { class: "list" }, listItem("bad", poker.problem)), el("p", { class: "note", text: "Nothing was changed. Restore the Poker book from its backup file below, or delete it there and import your workbooks again." })));
+      add(root, unreadCard(["poker"], "Your poker results"));
       return pokerUI.render(root);
     }
     if (ui.area === "cash") {
       if (ui.mode === "mine" && (!spend.loaded || !poker.loaded || !ui.loaded)) return root.appendChild(card("Loading your cash flow …", null, el("p", { class: "note", text: "Reading what this browser has saved." })));
+      const no = unreadCard(["invest", "spend", "poker", "costs"], "Cash flow and net worth");
+      if (no) return root.appendChild(no);
       return cashUI.render(root);
     }
     if (ui.area !== "invest") return renderLater(root);
@@ -51108,6 +51539,8 @@ const DashUI = (function () {
       return;
     }
     if (ui.tab === "data") return renderData(root);
+    const noInvest = unreadCard(["invest"], "Your investments and your tax figures");
+    if (noInvest) return root.appendChild(noInvest);
     if (ui.tab === "transactions") return renderTransactions(root);
     if (ui.tab === "performance") return renderPerformance(root);
     if (ui.mode === "mine") {
@@ -51169,6 +51602,7 @@ const DashUI = (function () {
   // ---------------------------------------------------------------- start
 
   dataUI = DataUI.create({
+    unread: () => unreadOf(["invest"]).length > 0,
     doc: () => doc,
     conv: () => conv,
     today: todayIso,
@@ -51189,6 +51623,8 @@ const DashUI = (function () {
     },
     restoreDoc: (d, info) => restoreDoc(d, info || {}),
     deleteAll,
+    wipeInfo,
+    backupAll: () => makeAll(),
     copyText,
     copyReport: () => copyText(report()),
     autoCard: () => autoUI.renderCard(),
@@ -51475,6 +51911,10 @@ const DashUI = (function () {
   const closureUI = ClosureUI.create({ mode: () => ui.mode, conv: () => conv, doc: () => doc, commit, fd, book: () => (perfUI && perfUI.book ? perfUI.book() : null) });
 
   async function init() {
+    const deleted = wipe.said();
+    if (deleted) allb.msg = deleted.left.length
+      ? { kind: "bad", text: "This browser did not delete: " + deleted.left.join(", ") + ". Everything else is gone. Try again, or remove the data of this website in the settings of your browser." }
+      : { kind: "ok", text: "Everything was deleted from this browser: every book, the prices and the settings of this page. Files you saved on your device are still there." };
     loadPrefs();
     Tip.install(document);
     render(true);
@@ -51484,7 +51924,10 @@ const DashUI = (function () {
     } catch (e) {
       r = { payload: null, problems: ["The saved data could not be read: " + (e && e.message ? e.message : String(e))] };
     }
-    if (r.payload) {
+    if (r.payload && (typeof r.payload !== "object" || Array.isArray(r.payload))) persist.refuse("The copy saved in this browser is not a document of this tracker.");
+    if (unreadOf(["invest"]).length) {
+      ui.loadProblems = r.problems || [];
+    } else if (r.payload) {
       const n = Store.normalizeDoc(r.payload);
       doc = n.doc;
       ui.loadProblems = n.problems.concat(r.problems || []);
