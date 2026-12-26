@@ -2148,6 +2148,20 @@ html { scroll-padding-bottom: 24px; }
 .ol-bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
 .ol-bar i { display: block; height: 100%; border-radius: 4px; background: var(--c-gain); }
 .ol-bar i.less { background: var(--warn); }
+.ol-ways { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ol-way { display: grid; grid-row: span 10; grid-template-rows: subgrid; gap: 6px; align-content: start; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.ol-way h3, .ol-way p { margin: 0; }
+.ol-way h3 { font-size: 15px; }
+.ol-way-b { display: grid; gap: 2px; padding-top: 8px; border-top: 1px solid var(--line); align-content: start; }
+.ol-way-b .ol-value.ol-low { color: var(--warn); }
+.ol-way-b .ol-value.ol-most { color: var(--accent); }
+.ol-way-b .ol-value.ol-none { color: var(--muted); }
+.ol-way-l { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 8px; font-variant-numeric: tabular-nums; }
+.ol-way-w { grid-row: span 3; }
+@media (max-width: 699px) { .ol-way-l { display: grid; } }
+@media (min-width: 1000px) { .ol-ways { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.ol-asks .ol-value.ol-low { color: var(--warn); }
+.ol-plain { margin: 0; font-size: 14px; }
 .ol-tax { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; margin: 0; font-size: 13.5px; color: var(--muted); }
 .ol-year { white-space: nowrap; }
 .ol-tax strong { color: var(--fg); }
@@ -21789,7 +21803,7 @@ html { scroll-padding-bottom: 24px; }
       }
       return out.map((dn) => ({ day: isoOfDay(dn), label: label(dn, unit, longSpan) }));
     };
-    const steps = [["day", 1], ["day", 2], ["day", 5], ["day", 7], ["day", 14], ["month", 1], ["month", 2], ["month", 3], ["month", 6], ["year", 1], ["year", 2], ["year", 5], ["year", 10], ["year", 20]];
+    const steps = [["day", 1], ["day", 2], ["day", 5], ["day", 7], ["day", 14], ["month", 1], ["month", 2], ["month", 3], ["month", 6], ["year", 1], ["year", 2], ["year", 5], ["year", 10], ["year", 20], ["year", 25], ["year", 50]];
     let best = null;
     for (const [unit, n] of steps) {
       const list = make(unit, n);
@@ -31704,7 +31718,7 @@ html { scroll-padding-bottom: 24px; }
 
 /* ---- src/outlook/outlook.js ---- */
 /*
- * Outlook: how long the money lasts when a part of it is spent every year (architecture 80 to 83).
+ * Outlook: how long the money lasts when a part of it is spent every year (architecture 80 to 83, 87).
  *
  * An ESTIMATE of possible futures, never fed into the tax and never read by any other part. Ordinary floating point numbers. Everything is in today's
  * money: a return is what is left after inflation. The year goes like this: at its start the year's need is taken out by selling, the mix is put
@@ -31718,7 +31732,7 @@ html { scroll-padding-bottom: 24px; }
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  const VERSION = "outlook-0.3.0";
+  const VERSION = "outlook-0.4.1";
   const TAX_RATE = 0.275; // § 27a EStG: gains and income of funds
   // § 33 Abs 1 EStG for 2026, in today's money (tests/outlook.test.js compares it with the scale of the tax part, src/engine/regular.js)
   const SCALE = { year: 2026, limits: [13539, 21992, 36458, 70365, 104859, 1000000], rates: [0, 0.2, 0.3, 0.4, 0.48, 0.5, 0.55] };
@@ -31728,6 +31742,10 @@ html { scroll-padding-bottom: 24px; }
   const SAMPLE = 500; // so many futures say about where the highest spending lies
   const MAX_YEARS = 100;
   const MIN_HISTORY = 30; // years to draw from, at least
+  const WAYS = ["fixed", "percent", "guardrails", "essentials"]; // how the amount of a year follows the pot (87.2)
+  const SCOUTS = 1000; // so many futures say which amounts are worth a look at all of them (87.2)
+  const STEP = 0.98; // the search from above goes down by 2 % at a time
+  const GUARD = { high: 1.2, low: 0.8, cut: 0.9, raise: 1.1 };
 
   const stop = (text) => { throw new Error(text); };
   const isNum = (v) => typeof v === "number" && Number.isFinite(v);
@@ -31785,6 +31803,11 @@ html { scroll-padding-bottom: 24px; }
       income: list(input.income, "income"),
       extra: list(input.extra, "extra costs"),
     };
+    if (input.essentials !== undefined && input.essentials !== null) {
+      out.essentials = num(input.essentials, "The essentials a year", 0, Infinity);
+      if (out.essentials === 0) stop("The essentials a year must be more than 0.");
+      if (out.essentials > out.spending) stop("The essentials a year are more than the spending a year.");
+    }
     if (input.family !== undefined && input.family !== null) out.family = family(input.family, num, list);
     if (!(potOf(out) > 0)) stop("There is no money in the pot.");
     return out;
@@ -32019,18 +32042,47 @@ html { scroll-padding-bottom: 24px; }
     return out;
   }
 
+  /** What the income pays of the amount `spend` in each year, extra costs taken off first (C of 87.2). */
+  const paidByIncome = (other, spend) => other.map((o) => Math.min(spend, Math.max(0, -o)));
+
+  /** The part of the amount that does not move with the pot, year by year (87.2). */
+  function steady(way, own, spend, essentials) {
+    return way === "essentials" ? own.map((c) => Math.min(spend, Math.max(c, essentials))) : own;
+  }
+
+  /**
+   * How much of the moving part is paid this year (1: all of it). before: that of the year before; first: it is year 1. pot: at the start of this year; start: the pot today.
+   */
+  function follow(way, before, first, pot, start) {
+    if (first || way === "fixed") return 1;
+    if (way === "percent") return pot / start;
+    if (way === "essentials") return Math.min(1, pot / start);
+    if (before * start > GUARD.high * pot) return before * GUARD.cut;
+    if (before * start < GUARD.low * pot) return before * GUARD.raise;
+    return before;
+  }
+
   /**
    * Every future with one spending a year. input: checked (check); hist: series(); paths: futures() or past().
    * Gives { count, lasted, kept, ranOut, end, pots, taxes, gains }: lasted = in how many the money lasts, kept = in how many the pot at the end is worth at least what it is
    * today, ranOut[f] = the year in which it runs out (0: it lasts), end[f] = the pot at the end, pots (only with track) = [year][future], the pot at the start
    * of each year and at the end, taxes and gains (only with track) = [year][future], the tax of each year and what is taxable in it (NaN: the money has run out). A future whose money has
    * run out stays at zero. only: the numbers of the futures to work out (without it all); the results then stand in that order.
+   * way (87.2): one of WAYS; spending is then the amount of year 1. Also given then: paid = in how many the essentials are paid in every year, short[f] = the first year in
+   * which they are not (0: they always are), spent (only with track) = [year][future], the amount of each year.
    */
-  function run(input, hist, paths, spending, track, only) {
+  function run(input, hist, paths, spending, track, only, way) {
     const years = input.years;
     if (paths.years !== years) stop("The futures have another number of years.");
     const spend = spending === undefined ? input.spending : spending;
     const other = besides(input);
+    if (way !== undefined && WAYS.indexOf(way) < 0) stop("Unknown way to take the money out.");
+    if (way !== undefined && !(input.essentials > 0)) stop("The essentials a year are missing.");
+    const own = way ? paidByIncome(other, spend) : null;
+    const base = way ? steady(way, own, spend, input.essentials) : null;
+    const least = way ? input.essentials * (1 - 1e-9) : 0; // the last digits of a sum do not make a year short
+    const short = way ? new Int32Array(only ? only.length : paths.count) : null;
+    let paid = 0;
     const w = input.mix;
     const rate = input.taxRate;
     const iS = input.shares.taxedIncome;
@@ -32056,6 +32108,7 @@ html { scroll-padding-bottom: 24px; }
     const byYear = () => (track ? Array.from({ length: years }, () => new Float64Array(count).fill(NaN)) : null);
     const taxes = byYear();
     const gains = byYear();
+    const spent = way ? byYear() : null;
     let lasted = 0;
     let kept = 0;
     for (let f = 0; f < count; f++) {
@@ -32067,10 +32120,19 @@ html { scroll-padding-bottom: 24px; }
       let cashSum = 0;
       for (let i = 0; i < cash.length; i++) cashSum += cash[i] = cashList[i].amount;
       let out = 0;
+      let part = 1; // of the amount that moves with the pot
       let worth = 1; // what the scale and the tax-free amounts are still worth in today's money; the tax of a scale shrunk by k is k * T(g / k)
       for (let y = 0; y < years; y++) {
         if (track) pots[y][f] = s + b + cashSum;
-        let need = spend + other[y];
+        let amount = spend;
+        if (way) {
+          part = follow(way, part, y === 0, s + b + cashSum, start);
+          if (part !== 1) amount = base[y] + (spend - base[y]) * part;
+          if (amount < least && !short[f]) short[f] = y + 1;
+          if (track) spent[y][f] = amount;
+        }
+        // what income pays leaves the sum before the moving part comes in: a pot of a billionth of a cent must not run out by the last digit of a pension (88.4)
+        let need = part === 1 ? amount + other[y] : base[y] + other[y] + (spend - base[y]) * part;
         for (let i = 0; i < cash.length; i++) {
           if (cashList[i].investFrom === y + 1 && cash[i] > 0) {
             need -= cash[i]; // invested now: it pays the need first, the rest buys
@@ -32109,6 +32171,13 @@ html { scroll-padding-bottom: 24px; }
           s = b = cs = cb = 0;
           if (miss > cashSum) {
             out = y + 1;
+            if (way) {
+              if (!short[f]) short[f] = out;
+              if (track) {
+                spent[y][f] = Math.max(0, amount - (miss - cashSum));
+                for (let k = y + 1; k < years; k++) spent[k][f] = own[k];
+              }
+            }
             break;
           }
           if (track) {
@@ -32135,13 +32204,15 @@ html { scroll-padding-bottom: 24px; }
         }
       }
       ranOut[f] = out;
+      if (way && !short[f]) paid++;
       if (out) continue;
       end[f] = s + b + cashSum;
       if (track) pots[years][f] = end[f];
       lasted++;
       if (end[f] >= start) kept++;
     }
-    return { count, lasted, kept, ranOut, end, pots, taxes, gains };
+    const result = { count, lasted, kept, ranOut, end, pots, taxes, gains };
+    return way ? Object.assign(result, { paid, short, spent }) : result;
   }
 
   /**
@@ -32149,7 +32220,7 @@ html { scroll-padding-bottom: 24px; }
    * A future that works at one spending works at every lower one, so only those that are not decided yet are worked out again (82.2). probes: spendings to
    * look at first; they decide most futures at once and never change the answer, because the steps of the halving stay the same.
    */
-  function search(input, hist, paths, ids, enough, goal, step, probes) {
+  function search(input, hist, paths, ids, enough, goal, step, probes, way) {
     const pot = potOf(input);
     let open = ids; // work with the spending `yes`, do not with `no`
     let sure = 0; // so many work even with `no`
@@ -32158,7 +32229,7 @@ html { scroll-padding-bottom: 24px; }
     const works = (amount) => {
       if (amount <= yes) return true;
       if (amount >= no) return false;
-      const r = run(input, hist, paths, amount, false, open);
+      const r = run(input, hist, paths, amount, false, open, way);
       const good = open.filter((f, k) => r.ranOut[k] === 0 && (goal === "lasts" || r.end[k] >= pot));
       if (sure + good.length >= enough) {
         open = good;
@@ -32192,7 +32263,7 @@ html { scroll-padding-bottom: 24px; }
    * goal "lasts": the money lasts; "keeps": the pot at the end is also worth at least what it is today (the perpetual one).
    * Gives { amount, share (of the pot today) }, or null when not even spending nothing works.
    */
-  function highest(input, hist, paths, certainty, goal) {
+  function highest(input, hist, paths, certainty, goal, way) {
     if (!isNum(certainty) || certainty <= 0 || certainty > 1) stop("The certainty must be above 0 and at most 100 %.");
     if (goal !== "lasts" && goal !== "keeps") stop("Unknown goal.");
     if (!paths.count) stop("There is no future to look at.");
@@ -32201,9 +32272,69 @@ html { scroll-padding-bottom: 24px; }
     const ids = Int32Array.from({ length: paths.count }, (_, f) => f);
     // a few of the futures say about where the answer lies
     const few = paths.count >= 10 * SAMPLE ? ids.slice(0, SAMPLE) : null;
-    const probes = few ? [0.05, -0.05].map((d) => search(input, hist, paths, few, Math.min(SAMPLE, Math.max(1, Math.round((certainty + d) * SAMPLE))), goal, pot * 1e-4, [])).filter((a) => a > 0) : [];
-    const low = search(input, hist, paths, ids, enough, goal, pot * 1e-6, probes);
+    const probes = few ? [0.05, -0.05].map((d) => search(input, hist, paths, few, Math.min(SAMPLE, Math.max(1, Math.round((certainty + d) * SAMPLE))), goal, pot * 1e-4, [], way)).filter((a) => a > 0) : [];
+    const low = search(input, hist, paths, ids, enough, goal, pot * 1e-6, probes, way);
     return low === null ? null : { amount: low, share: low / pot };
+  }
+
+  /**
+   * The highest amount of year 1 with which the essentials are paid in every year in at least `certainty` of the futures (87.2): { amount, share }, null when no
+   * amount from the essentials upwards does it, or { unlimited: true } when the income alone pays the essentials in every year after the first (then nothing limits these ways;
+   * "fixed" has its limit all the same). With "percent" and "guardrails" also a small amount can fail, so the search comes from above.
+   */
+  function highestStart(input, hist, paths, certainty, way) {
+    if (WAYS.indexOf(way) < 0) stop("Unknown way to take the money out.");
+    if (!(input.essentials > 0)) stop("The essentials a year are missing.");
+    if (way !== "fixed" && besides(input).every((o, y) => y === 0 || -o >= input.essentials)) return { unlimited: true };
+    if (way === "fixed" || way === "essentials") {
+      const top = highest(input, hist, paths, certainty, "lasts", way);
+      return top && top.amount >= input.essentials ? top : null;
+    }
+    if (!isNum(certainty) || certainty <= 0 || certainty > 1) stop("The certainty must be above 0 and at most 100 %.");
+    if (!paths.count) stop("There is no future to look at.");
+    const pot = potOf(input);
+    const enough = Math.ceil(certainty * paths.count - 1e-9);
+    const most = pot - besides(input)[0]; // more cannot be paid in year 1
+    if (most < input.essentials) return null;
+    const steps = [];
+    for (let a = most; a > input.essentials; a *= STEP) steps.push(a);
+    steps.push(input.essentials);
+    // a thousand of the futures say which steps are not worth a look at all of them: those that miss the certainty by more than chance can explain (four times its swing)
+    const few = paths.count >= 5 * SCOUTS ? Int32Array.from({ length: SCOUTS }, (_, f) => f) : null;
+    const near = few ? certainty * SCOUTS - Math.max(5, 4 * Math.sqrt(certainty * (1 - certainty) * SCOUTS)) : 0;
+    const works = (amount) => run(input, hist, paths, amount, false, undefined, way).paid >= enough;
+    const worth = (amount) => few === null || run(input, hist, paths, amount, false, few, way).paid >= near;
+    let at = 0;
+    while (at < steps.length && !(worth(steps[at]) && works(steps[at]))) at++;
+    if (at === steps.length) return null;
+    let low = steps[at];
+    let high = at ? steps[at - 1] : low;
+    while (high - low > pot * 1e-5) {
+      const mid = (low + high) / 2;
+      if (works(mid)) low = mid;
+      else high = mid;
+    }
+    return { amount: low, share: low / pot };
+  }
+
+  /**
+   * The four ways side by side (87.2): [{ way, now, top }]. now: with the spending of the input; top: with the highest start, null when there is none, { unlimited: true } as there. Each
+   * { amount, share (of the pot today), paid (in how many futures the essentials are always paid), middle, lean (a middle and a lean year), end: [bad, middle, good] }.
+   */
+  function compare(input, hist, paths, certainty) {
+    const pot = potOf(input);
+    const look = (way, amount) => {
+      const r = run(input, hist, paths, amount, true, undefined, way);
+      const years = new Float64Array(r.count * input.years);
+      r.spent.forEach((a, y) => years.set(a, y * r.count));
+      years.sort();
+      const ends = Float64Array.from(r.end).sort();
+      return { amount, share: amount / pot, paid: r.paid, middle: quantile(years, 0.5), lean: quantile(years, 0.1), end: [0.1, 0.5, 0.9].map((q) => quantile(ends, q)) };
+    };
+    return WAYS.map((way) => {
+      const top = highestStart(input, hist, paths, certainty, way);
+      return { way, now: look(way, input.spending), top: top && !top.unlimited ? look(way, top.amount) : top };
+    });
   }
 
   /** The value below which `part` (0.1 = a tenth) of the figures lie: the figure at place ceil(part * n) from below. */
@@ -32228,20 +32359,20 @@ html { scroll-padding-bottom: 24px; }
     });
   }
 
-  /** Every start year of the history: [{ year, lasts, ranOut, end, highest }], highest = the highest spending a year that would just have lasted. */
+  /** Every start year of the history: [{ year, lasts, ranOut, end, highest, pots }], highest = the highest spending a year that would just have lasted, pots = at the start of each year and at the end. */
   function everyStart(input, hist) {
     const paths = past(hist.shares.length, input.years);
-    const r = run(input, hist, paths);
+    const r = run(input, hist, paths, undefined, true);
     const out = [];
     for (let f = 0; f < paths.count; f++) {
       const one = { count: 1, years: paths.years, index: paths.index.slice(f * paths.years, (f + 1) * paths.years) };
       const top = highest(input, hist, one, 1, "lasts");
-      out.push({ year: hist.first + f, lasts: r.ranOut[f] === 0, ranOut: r.ranOut[f], end: r.end[f], highest: top ? top.amount : null });
+      out.push({ year: hist.first + f, lasts: r.ranOut[f] === 0, ranOut: r.ranOut[f], end: r.end[f], highest: top ? top.amount : null, pots: r.pots.map((a) => a[f]) });
     }
     return out;
   }
 
-  return { VERSION, TAX_RATE, SCALE, FUTURES, BLOCK, SEED, MAX_YEARS, MIN_HISTORY, check, potOf, series, average, dice, futures, past, besides, staying, personTax, pieces, taxOf, stayingFamily, run, highest, quantile, fan, taxYears, everyStart };
+  return { VERSION, TAX_RATE, SCALE, FUTURES, BLOCK, SEED, MAX_YEARS, MIN_HISTORY, WAYS, check, potOf, series, average, dice, futures, past, besides, staying, personTax, pieces, taxOf, stayingFamily, run, highest, highestStart, compare, quantile, fan, taxYears, everyStart };
 });
 
 /* ---- src/outlook/figures.js ---- */
@@ -32250,12 +32381,13 @@ html { scroll-padding-bottom: 24px; }
  * and gives plain numbers back.
  *
  * job: { years, certainty (0.9), cases: [{ key, input }], histories: [{ key, shares, bonds }] (an expected return a year, or null), show: { case, history },
- *        helps: [{ key, input }] }                     input: as Outlook.check takes it
- * out: { count, pot, cells: { "<case>|<history>": { lasted, highest, keeps } }, show: { fan, gone, tax, lines }, helps: [{ key, lasted }], base }
+ *        ways: { essentials } (a year) or null, helps: [{ key, input }] }                     input: as Outlook.check takes it
+ * out: { count, pot, cells: { "<case>|<history>": { lasted, highest, keeps } }, show: { fan, gone, tax, lines, starts }, helps: [{ key, lasted }], base }
  *   lasted: in how many futures the money lasts with the spending of the input; highest and keeps: { amount, share } a year, null (not even without spending)
  *   or { unlimited: true } (the income alone pays for everything); fan: [[bad, middle, good]] at the start of each year and at the end; gone[y]: in how many
  *   futures the money has run out by the end of year y + 1; tax: Outlook.taxYears; lines: linesOf (the single futures of the chart, 85.2); base: the futures that last in the first case with the first history, and
- *   helps the same with one change each.
+ *   helps the same with one change each. starts: startsOf (the real start years, 88.2).
+ * The second answer, ways(job): [{ way, now, top }] of Outlook.compare for the case and the history that are shown; it takes a few seconds, so it comes after the first.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory(require("./outlook.js"), require("./history-data.js"));
@@ -32263,7 +32395,7 @@ html { scroll-padding-bottom: 24px; }
 })(typeof self !== "undefined" ? self : this, function (Outlook, History) {
   "use strict";
 
-  const VERSION = "outlook-figures-0.2.0";
+  const VERSION = "outlook-figures-0.3.0";
   const CAUTIOUS = 0.054; // the shares of the developed markets 1900 to 2025 after inflation (81.6)
 
   const LINES = 200; // so many single futures are drawn
@@ -32282,9 +32414,37 @@ html { scroll-padding-bottom: 24px; }
     });
   }
 
+  /**
+   * Every real start year of the history (87.3), from the worst to the best: { list: [{ year, out (the year it runs out, 0: it lasts), most (the highest spending a year that would have
+   * lasted, null: not even none), pots }], fan: [[bad, middle, good]], lasted }; null when the income alone pays for everything.
+   */
+  function startsOf(input, hist) {
+    let all;
+    try {
+      all = Outlook.everyStart(input, hist);
+    } catch (e) {
+      if (/income alone pays/.test(e.message)) return null;
+      throw e;
+    }
+    const lives = (x) => x.out || input.years + 1;
+    const list = all.map((x) => ({ year: x.year, out: x.ranOut, most: x.highest, pots: x.pots })).sort((a, b) => lives(a) - lives(b) || a.pots[input.years] - b.pots[input.years] || a.year - b.year);
+    return { list, fan: Outlook.fan({ pots: list[0].pots.map((_, y) => list.map((x) => x.pots[y])) }).rows, lasted: list.filter((x) => !x.out).length };
+  }
+
+  const histOf = (h) => Outlook.series(History.world, { shares: h.shares, bonds: h.bonds });
+  const pathsOf = (job, options) => Outlook.futures(History.world.shares.length, job.years, options);
+
+  /** The four ways side by side, for the case and the history that are shown. */
+  function ways(job, options) {
+    const c = job.cases.find((x) => x.key === job.show.case);
+    const h = job.histories.find((x) => x.key === job.show.history);
+    if (!c || !h) throw new Error("The case to show is not in the job.");
+    return Outlook.compare(Outlook.check({ ...c.input, essentials: job.ways.essentials }), histOf(h), pathsOf(job, options), job.certainty);
+  }
+
   /** options: { count } fewer futures, for the tests only. */
   function work(job, options) {
-    const paths = Outlook.futures(History.world.shares.length, job.years, options);
+    const paths = pathsOf(job, options);
     const top = (input, hist, goal) => {
       try {
         return Outlook.highest(input, hist, paths, job.certainty, goal);
@@ -32293,7 +32453,7 @@ html { scroll-padding-bottom: 24px; }
         throw e;
       }
     };
-    const hists = job.histories.map((h) => ({ key: h.key, hist: Outlook.series(History.world, { shares: h.shares, bonds: h.bonds }) }));
+    const hists = job.histories.map((h) => ({ key: h.key, hist: histOf(h) }));
     const cases = job.cases.map((c) => ({ key: c.key, input: Outlook.check(c.input) }));
     const out = { count: paths.count, pot: Outlook.potOf(cases[0].input), cells: {}, show: null, helps: [], base: 0 };
     for (const c of cases) {
@@ -32305,7 +32465,7 @@ html { scroll-padding-bottom: 24px; }
         const gone = new Array(job.years).fill(0);
         for (const y of r.ranOut) if (y) gone[y - 1]++;
         for (let y = 1; y < job.years; y++) gone[y] += gone[y - 1];
-        out.show = { fan: Outlook.fan(r).rows, gone, tax: Outlook.taxYears(r), lines: linesOf(r, paths, LINES) };
+        out.show = { fan: Outlook.fan(r).rows, gone, tax: Outlook.taxYears(r), lines: linesOf(r, paths, LINES), starts: startsOf(c.input, h.hist) };
       }
     }
     if (!out.show) throw new Error("The case to show is not in the job.");
@@ -32322,7 +32482,7 @@ html { scroll-padding-bottom: 24px; }
     return String(p);
   }
 
-  return { VERSION, CAUTIOUS, LINES, work, linesOf, ofHundred };
+  return { VERSION, CAUTIOUS, LINES, work, ways, linesOf, startsOf, ofHundred };
 });
 
 /* ---- src/app/fund-reports.js ---- */
@@ -32385,9 +32545,9 @@ html { scroll-padding-bottom: 24px; }
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  const VERSION = "outlook-book-0.1.0";
+  const VERSION = "outlook-book-0.2.0";
   const KIND = "austria-tracker-outlook";
-  const FORMAT = 1;
+  const FORMAT = 2; // 2: `essentials` can be typed over (88.2)
   const BOOK = "outlook";
   const BACKUP_KIND = "austria-tracker-backup";
   const CERTAINTIES = [80, 90, 95];
@@ -32397,7 +32557,7 @@ html { scroll-padding-bottom: 24px; }
   /** The figures that can be typed over, each with its kind: money (euro) or pct (per cent; low and high). */
   const OVER = {
     sharesValue: { kind: "money" }, sharesCost: { kind: "money" }, bondsValue: { kind: "money" }, bondsCost: { kind: "money" },
-    bank: { kind: "money" }, poker: { kind: "money" }, broker: { kind: "money" }, spending: { kind: "money" },
+    bank: { kind: "money" }, poker: { kind: "money" }, broker: { kind: "money" }, spending: { kind: "money" }, essentials: { kind: "money" },
     sharesTer: { kind: "pct", low: 0, high: 10 }, bondsTer: { kind: "pct", low: 0, high: 10 },
     sharesIncome: { kind: "pct", low: 0, high: 20 }, bondsIncome: { kind: "pct", low: 0, high: 20 },
     ownShares: { kind: "pct", low: -10, high: 20 }, ownBonds: { kind: "pct", low: -10, high: 20 },
@@ -32679,7 +32839,7 @@ html { scroll-padding-bottom: 24px; }
   /** Invented entries for the demo. year: the first year of the calculation. */
   function demo(year0) {
     const b = empty();
-    Object.assign(b.over, { sharesValue: "600000", sharesCost: "420000", bondsValue: "120000", bondsCost: "116000", sharesTer: "0.2", bondsTer: "0.1", sharesIncome: "1.5", bondsIncome: "2", spending: "2400" });
+    Object.assign(b.over, { sharesValue: "600000", sharesCost: "420000", bondsValue: "120000", bondsCost: "116000", sharesTer: "0.2", bondsTer: "0.1", sharesIncome: "1.5", bondsIncome: "2", spending: "2400", essentials: "1500" });
     b.income.push({ id: "i1", what: "Poker", month: "800", from: 0, to: year0 + 7 });
     b.people.push({ id: "p1", name: "Person 1", part: "100", free: [{ amount: "13539", to: 0 }] });
     return b;
@@ -32697,7 +32857,7 @@ html { scroll-padding-bottom: 24px; }
  * The facts: { today: "YYYY-MM-DD",
  *   holdings: holdingsOf(…) or { why }: { day, list: [{ isin, name, bond, value, cost, left, ter, terWhy, income, incomeYears, incomeWhy }] },
  *   cash: { bank, poker, broker }: cashOf(…): null (he has none), { value, month } or { value: null, why },
- *   spending: spendingOf(…): { from, to, cats: [{ cat, sum }] } or { why } }
+ *   spending: spendingOf(…): { from, to, cats: [{ cat, sum, must (a role of the essentials) }] } or { why } }
  *
  * Ordinary floating point numbers (an estimate). Pure functions, no clock.
  */
@@ -32707,7 +32867,7 @@ html { scroll-padding-bottom: 24px; }
 })(typeof self !== "undefined" ? self : this, function (OutlookBook, OutlookFigures, Outlook) {
   "use strict";
 
-  const VERSION = "outlook-input-0.3.0";
+  const VERSION = "outlook-input-0.4.0";
   const INCOME_YEARS = 3; // years with a fund report in the average
   const OLD_MONTHS = 3; // a month-end older than this is said to be old
   /** Usual figures of a fund, per cent a year, for one that has none in his data (85.4): costs and taxed income. */
@@ -32716,6 +32876,8 @@ html { scroll-padding-bottom: 24px; }
   const CASH_NAME = { bank: "Bank accounts", poker: "Poker sites", broker: "Cash at the brokers" };
   const BOND = /(?<!\p{L})(?:bonds?|\p{L}*anleihen?|treasur(?:y|ies)|gilts?|aggregate|fixed income|t-?bills?|\p{L}*rentenfonds|k[öo]tv[ée]ny\p{L}*)(?!\p{L})/iu;
   const TAX = /(?<!\p{L})(?:tax|taxes|steuern?|\p{L}+steuern?|steuerberat\p{L}*|finanzamt|kest|adók?|nav)(?!\p{L})/iu;
+
+  const MUST = ["fixed", "essential"]; // the roles of the Spending book that make the essentials (87.6)
 
   const n = (t) => (t === undefined || t === null || t === "" ? null : Number(t));
 
@@ -32762,13 +32924,13 @@ html { scroll-padding-bottom: 24px; }
     };
     return { bank: one("bank"), poker: one("poker"), broker: one("cash") };
   }
-  /** sv: SpendView.build in euro without the categories that are not spending, or null; last: the newest month that is over. */
-  function spendingOf(sv, last) {
+  /** sv: SpendView.build in euro without the categories that are not spending, or null; last: the newest month that is over; roleOf: the role of a category in the Spending book. */
+  function spendingOf(sv, last, roleOf) {
     if (!sv || !sv.monthly || !sv.monthly.length) return { why: "there is no spending in the Spending book" };
     const rows = sv.monthly.filter((m) => m.month <= last).slice(-12);
     if (rows.length < 12) return { why: "it needs 12 months of spending that are over" };
     if (sv.missing && sv.missing.days.some((d) => d.slice(0, 7) >= rows[0].month && d.slice(0, 7) <= rows[11].month)) return { why: "some spending has no ECB rate, so the sum is not complete" };
-    const cats = sv.cats.map((c, k) => ({ cat: c.cat, sum: rows.reduce((t, m) => t + Number(m.byCat[k]), 0) })).filter((c) => Math.abs(c.sum) > 0.004);
+    const cats = sv.cats.map((c, k) => ({ cat: c.cat, sum: rows.reduce((t, m) => t + Number(m.byCat[k]), 0), must: MUST.indexOf(roleOf(c.cat)) >= 0 })).filter((c) => Math.abs(c.sum) > 0.004);
     return { from: rows[0].month, to: rows[11].month, cats: cats.sort((a, b) => b.sum - a.sum) };
   }
 
@@ -32782,12 +32944,12 @@ html { scroll-padding-bottom: 24px; }
 
   /**
    * { first (the calendar year of year 1), rows: { key: { key, label, value, read, typed, from } }, holdings: [+ cls, mine], confirm (securities whose class he
-   *   has not confirmed), cats: [{ cat, sum, on, mine }], cash: [{ key, label, use, from, row }], missing: [text], assumed: [key of a row that counts and holds a usual figure], notes: [text], job (null while something is missing), mix, pot }
+   *   has not confirmed), cats: [{ cat, sum, must, on, mine }], cash: [{ key, label, use, from, row }], missing: [text], assumed: [key of a row that counts and holds a usual figure], notes: [text], job (null while something is missing), waysWhy (why the four ways cannot be worked out, "" when they can), mix, pot }
    * A row: value counts; read is what the data say (null: nothing); usual: a usual figure is in `read`; from says where it is from, or why it is missing; todo: for a usual figure, for which holdings and what to do.
    */
   function plan(facts, book) {
     const first = firstYear(facts.today);
-    const out = { first, rows: {}, holdings: [], confirm: 0, cats: [], cash: [], missing: [], assumed: [], notes: [], job: null, mix: null, pot: null };
+    const out = { first, rows: {}, holdings: [], confirm: 0, cats: [], cash: [], missing: [], assumed: [], notes: [], job: null, waysWhy: "", mix: null, pot: null };
     const row = (key, label, read, from, usual, todo) => {
       const typed = n(book.over[key]);
       return (out.rows[key] = { key, label, value: typed === null ? read : typed, read, typed: typed !== null, usual: !!usual, from, todo: todo || "" });
@@ -32849,6 +33011,14 @@ html { scroll-padding-bottom: 24px; }
     const month = S.cats ? out.cats.filter((c) => c.on).reduce((t, c) => t + c.sum, 0) / 12 : null;
     const spending = need(row("spending", "Spending a month", month, S.cats ? "your Spending book, " + S.from + " to " + S.to : S.why));
     if (spending !== null && spending < 0) out.missing.push("Spending a month: is below zero; type a figure.");
+
+    // the essentials: only the four ways need them, so nothing else stops without them (88.2)
+    const musts = out.cats.filter((c) => c.on && c.must);
+    const from = !S.cats ? S.why : musts.length ? "Fixed and Essential in your Spending book, " + S.from + " to " + S.to : "no category that counts has the role Fixed or Essential in your Spending book";
+    const essentials = row("essentials", "Essentials a month", musts.length ? musts.reduce((t, c) => t + c.sum, 0) / 12 : null, from).value;
+    if (essentials === null) out.waysWhy = "Your essentials are missing: " + from + ".";
+    else if (essentials <= 0) out.waysWhy = "Your essentials must be above zero.";
+    else if (spending !== null && essentials > spending) out.waysWhy = "Your essentials are more than all your spending, so one of the two figures cannot be right.";
 
     // income and extra costs, in the years of the calculation
     const lines = (list) => list.filter((l) => !l.to || l.to >= first).map((l) => ({ amount: 12 * Number(l.month), from: l.from > first ? l.from - first + 1 : 1, to: l.to ? l.to - first + 1 : null }));
@@ -32917,7 +33087,7 @@ html { scroll-padding-bottom: 24px; }
     const own = { shares: n(book.over.ownShares), bonds: n(book.over.ownBonds) };
     if (own.shares !== null || own.bonds !== null) histories.push({ key: "own", shares: own.shares === null ? null : own.shares / 100, bonds: own.bonds === null ? null : own.bonds / 100 });
 
-    out.job = { years: book.years, certainty: book.certainty / 100, cases, histories, show: { case: "today", history: "plain" }, helps: helps(input, book, first, goal) };
+    out.job = { years: book.years, certainty: book.certainty / 100, cases, histories, show: { case: "today", history: "plain" }, ways: out.waysWhy ? null : { essentials: 12 * essentials }, helps: helps(input, book, first, goal) };
     return out;
   }
 
@@ -49317,7 +49487,15 @@ const OutlookUI = (function () {
   const FILES = ["src/outlook/outlook.js", "src/outlook/history-data.js", "src/outlook/figures.js"];
   const CASES = { today: "As today", goal: "The goal" };
   const HISTORIES = { plain: "History as it was", cautious: "Cautious", own: "Your own return" };
+  const NAMES = ["Bad (1 in 10 is worse)", "Middle", "Good (1 in 10 is better)"];
   const COLORS = { bad: "var(--warn)", middle: "var(--c-gain)", good: "var(--c-bm-1)" };
+  /** The four ways of 87.2: name and rule in a line. */
+  const WAYS = {
+    fixed: ["The same every year", "What you start with, rising with prices."],
+    percent: ["A per cent of the pot", "Each year the same part of what is there."],
+    guardrails: ["Guardrails", "A tenth less when the pot shrinks a lot, a tenth more when it grows a lot."],
+    essentials: ["Essentials first", "The essentials in full; only the rest shrinks with the pot."],
+  };
   const eur = (v) => (v === null || !Number.isFinite(v) ? "–" : SpendUI.money(Math.round(v).toFixed(0), "EUR").replace(/\.00(?=\D*$)/, ""));
   const pct = (v, dp) => (v === null || !Number.isFinite(v) ? "–" : (100 * v).toFixed(dp === undefined ? 1 : dp) + " %");
   const btn = (text, onclick, cls, key, label) => el("button", { type: "button", class: "btn " + (cls || ""), onclick, "data-key": key || false, "aria-label": label || false, text });
@@ -49332,22 +49510,32 @@ const OutlookUI = (function () {
         const b = a < 0 ? -1 : s.textContent.indexOf("\n/* ---- ", a + mark.length);
         return b < 0 ? "" : s.textContent.slice(a + mark.length, b);
       });
-      if (parts.every(Boolean)) return parts.join("\n") + "\nself.onmessage = (e) => { try { self.postMessage({ out: OutlookFigures.work(e.data) }); } catch (x) { self.postMessage({ error: String((x && x.message) || x) }); } };";
+      if (parts.every(Boolean)) return parts.join("\n") + "\nconst answer = (name, f) => { try { self.postMessage({ [name]: f() }); return true; } catch (x) { self.postMessage({ of: name, error: String((x && x.message) || x) }); return false; } };\nself.onmessage = (e) => { if (answer(\"out\", () => OutlookFigures.work(e.data)) && e.data.ways) answer(\"ways\", () => OutlookFigures.ways(e.data)); };";
     }
     return "";
   }
 
   function create(host, more) {
-    const st = { show: { case: "today", history: "plain" }, ask: new Set(), err: {}, msg: null, draft: {}, steps: {} };
+    const st = { show: { case: "today", history: "plain" }, view: "futures", ask: new Set(), err: {}, msg: null, draft: {}, steps: {} };
     // done: the last result with the plan it belongs to; it stays in view, dimmed, while the next one is worked out
-    const work = { key: "", plan: null, done: null, error: "", worker: null, url: "" };
+    // ways: the same for the four ways, which come a few seconds after the rest (88.2): { key, mode, plan, rows, error }
+    const work = { key: "", plan: null, done: null, ways: null, error: "", worker: null, url: "" };
     const book = () => host.outlook.book();
 
     // ---------------------------------------------------------------- working it out, beside the page
 
+    /** An answer of the worker: { out } first, then { ways }; or { of: "out" | "ways", error }. */
     function finished(key, r) {
       if (key !== work.key) return; // something was typed in the meantime
-      stopWorker();
+      const last = r.ways || r.error || !work.plan.job.ways;
+      if (last) stopWorker();
+      if (r.ways || r.of === "ways") {
+        work.ways = { key, mode: work.mode, plan: work.plan, rows: r.ways || null, error: r.error || "" };
+        // only its own card is changed, so that nothing he is typing is disturbed
+        const old = document.querySelector('[data-k="ol-ways"]');
+        if (old) old.replaceWith(ways(work.plan));
+        return;
+      }
       if (r.error) work.error = r.error;
       else Object.assign(work, { done: { key, mode: work.mode, plan: work.plan, out: r.out }, error: "" });
       if (document.querySelector('[data-k="ol-top"]')) host.render(); // he may be on another page by now: that one is left alone, the result waits here
@@ -49359,13 +49547,16 @@ const OutlookUI = (function () {
     function inPage(key, job) {
       setTimeout(() => {
         if (key !== work.key) return;
-        let r = null;
-        try {
-          r = { out: OutlookFigures.work(job) };
-        } catch (e) {
-          r = { error: e && e.message ? e.message : String(e) };
-        }
+        const answer = (name, f) => {
+          try {
+            return { [name]: f() };
+          } catch (e) {
+            return { of: name, error: e && e.message ? e.message : String(e) };
+          }
+        };
+        const r = answer("out", () => OutlookFigures.work(job));
         finished(key, r);
+        if (r.out && job.ways) setTimeout(() => { if (key === work.key) finished(key, answer("ways", () => OutlookFigures.ways(job))); }, 60);
       }, 60);
     }
     function start(plan) {
@@ -49435,6 +49626,8 @@ const OutlookUI = (function () {
         field("ol-o:" + r.key, "Your own figure" + (kind === "pct" ? ", %" : ", €"), r.typed ? book().over[r.key] : "", (v) => save(OutlookBook.setOver(book(), r.key, v), "ol-o:" + r.key, v), { hint: r.usual ? "assumed" : "from your data" }));
     }
 
+    const openFold = (key) => { const d = document.querySelector('[data-k="ol-f:' + key + '"]'); if (d) { d.open = true; d.scrollIntoView({ block: "start" }); } };
+
     // ---------------------------------------------------------------- the results
 
     const amount = (x) => (x === null ? "none" : x.unlimited ? "any" : eur(x.amount / 12));
@@ -49474,10 +49667,90 @@ const OutlookUI = (function () {
         answer("goal", "Your mix is changed at the start of year 1, and the tax on the gains sold for it is counted. Changing many share funds into one is not counted: selling them costs tax as well."));
     }
 
+    /** The four ways to take the money out, side by side (88.2). p: the plan of now. */
+    function ways(p) {
+      const why = p.waysWhy;
+      const w = !why && work.ways && work.ways.mode === host.mode() ? work.ways : null;
+      const busy = !why && (!w || w.key !== work.key);
+      const at = w ? w.plan : p;
+      const need = at.rows.essentials.value;
+      const sure = at.job.certainty;
+      const n = OutlookFigures.ofHundred;
+      const line = (label, value, cls) => el("div", { class: "ol-way-l" }, el("span", { class: "ol-label", text: label }), el("strong", { class: cls || false, text: value }));
+      const three = (x) => [line("A middle month", x ? eur(x.middle / 12) : "…"), line("A lean month", x ? eur(x.lean / 12) : "…", x && x.lean / 12 < need - 0.5 ? "ol-low" : ""), line("Left at the end", x ? eur(x.end[1]) : "…")];
+      const one = (key) => {
+        const r = w && w.rows ? w.rows.find((x) => x.way === key) : null;
+        const count = work.done ? work.done.out.count : 1;
+        const big = (k, label, value, cls) => el("div", { class: "ol-way-b" }, el("span", { class: "ol-label", text: label }), el("strong", { class: "ol-value " + cls, "data-k": "ol-" + k + ":" + key, text: value }));
+        const top = r ? r.top : undefined;
+        const most = r ? (top === null ? "none" : top.unlimited ? "no limit" : eur(top.amount / 12)) : "…";
+        const words = top === null ? "No start from your essentials up works in " + Math.round(100 * sure) + " of 100." : top && top.unlimited ? "Your income alone pays the essentials." : "";
+        return el("section", { class: "ol-way", "data-k": "ol-way:" + key, "aria-label": WAYS[key][0] },
+          el("h3", { text: WAYS[key][0] }), el("p", { class: "ol-from", text: WAYS[key][1] }),
+          big("paid", "Essentials always paid", r ? n(r.now.paid, count) + " of 100" : "…", r ? (r.now.paid >= sure * count ? "" : "ol-low") : "ol-none"), three(r && r.now),
+          big("most", "The most to start with", most, r ? (top === null ? "ol-low" : "ol-most") : "ol-none"), words ? el("p", { class: "ol-from ol-way-w", text: words }) : three(r && top));
+      };
+      const card = cardOf("ol-ways", "Four ways to take the money out", CASES[at.job.show.case] + ", " + HISTORIES[at.job.show.history].toLowerCase() + ", a month in today's money",
+        why ? el("div", { class: "banner", "data-k": "ol-ways-why" }, el("strong", { text: "The four ways need your essentials" }), el("span", { text: why + " Essentials are what you must pay every month in any case." }), el("div", { class: "btn-row" }, btn("Look at it", () => openFold("spending"), "small", "ol-look-essentials"))) : [
+          el("p", { class: "ol-asks", "data-k": "ol-ways-head" }, el("span", {}, "Upper half: you start with the ", el("strong", { text: eur(at.rows.spending.value) }), " you spend now. Lower half: the most you can start with, so that your essentials of ", el("strong", { "data-k": "ol-need", text: eur(need) }), " are always paid in " + Math.round(100 * sure) + " of 100 futures. "), ask("ways", "the four ways")),
+          answer("ways", "The amount of the first year is the same in all four; they differ in what happens later. Income such as a pension is always spent in full, only the part taken from the pot moves.",
+            "The same every year: the amount only rises with prices. It is the figure at the top of the page.",
+            "A per cent of the pot: when the pot falls by a fifth, what you take from it falls by a fifth in the next year.",
+            "Guardrails: the amount stays until the per cent you take is more than a fifth above that of the start; then you take a tenth less. If it is more than a fifth below, you take a tenth more. One step a year at most.",
+            "Essentials first: while the pot is worth less than today, the part above your essentials shrinks with it. It never goes above the amount of the start.",
+            "A middle month: half of all months are better. A lean month: one in ten is worse. Left at the end: the pot in the middle future. A high start is paid for with leaner months later, so look at them together."),
+          w && w.error ? el("div", { class: "banner bad", role: "alert", "data-k": "ol-ways-error" }, el("strong", { text: "The four ways could not be worked out" }), el("span", { text: w.error })) :
+            el("div", { class: "ol-ways" + (busy && w ? " ol-old" : "") }, Object.keys(WAYS).map(one)),
+          el("p", { class: "note" + (busy ? " ol-working" : ""), role: "status", "data-k": busy ? "ol-ways-busy" : "ol-ways-said", text: busy ? "Working it out …" : "Orange: below your certainty, or a lean month below your essentials." })]);
+      return card;
+    }
+
+    const views = (o) => (o.show.starts ? seg("view", [["futures", "Invented futures"], ["starts", "Real start years"]], st.view, (v) => { st.view = v; host.render(); }) : null);
+
+    /** The real start years as grey lines on the calendar of the futures, and what would have lasted for each (88.2). */
+    function startsChart(p, o) {
+      const S = o.show.starts;
+      const L = S.list;
+      const y0 = p.first;
+      const years = p.job.years;
+      const f = S.fan;
+      const when = (i) => (i === years ? "end of " + (y0 + i - 1) : "start of " + (y0 + i));
+      const day = (y) => y + "-01-01";
+      const out = f.findIndex((r) => r[0] <= 0);
+      const byYear = L.slice().sort((a, b) => a.year - b.year);
+      const [from, to] = [byYear[0].year, byYear[byYear.length - 1].year];
+      const month = (x) => (x.most === null ? null : x.most / 12);
+      const now = p.rows.spending.value;
+      const least = byYear.reduce((a, x) => ((x.most === null ? -1 : x.most) < (a.most === null ? -1 : a.most) ? x : a));
+      const how = (x) => (x.out ? { text: "runs out in year " + x.out, cls: "ol-low" } : { text: "lasts", cls: "pos" });
+      const rows = (g, i) => {
+        const x = L[g];
+        return [["Started in " + x.year, eur(x.pots[i])], x.out ? ["Its money runs out in year", x.out + " (" + (x.year + x.out - 1) + ")", "ol-low"] : ["Its pot at the end", eur(x.pots[years])]].concat(i < years && (!x.out || i + 1 < x.out) ? [["Its next year is", String(x.year + i)]] : []);
+      };
+      return cardOf("ol-chart", "The pot over the years", CASES[p.job.show.case] + ", " + HISTORIES[p.job.show.history].toLowerCase() + ", in today's money",
+        views(o),
+        el("p", { class: "ol-asks", "data-k": "ol-starts-said" }, el("span", {}, el("strong", { class: "ol-value " + (S.lasted >= p.job.certainty * L.length ? "pos" : "ol-low"), text: S.lasted + " of " + L.length }), " real start years last " + years + (years === 1 ? " year" : " years") + " with what you spend now. "), ask("starts", "the real start years")),
+        answer("starts", "What if the past began again now: each grey line starts in one real year and then lives through the years that really followed, in their real order. Nothing is invented and nothing is mixed.",
+          "The history here ends in 2020, so a start after " + to + " has no " + years + " years behind it and is not judged. The start years next to each other share most of their years, so " + L.length + " of them are far fewer than " + L.length + " different lives. That is why the page counts with invented futures as well.",
+          "Shown with “Cautious” or your own return, every real year is moved by the same amount, so that the average fits."),
+        C.timeLines({ days: f.map((r, i) => day(y0 + i)), key: "ol-start-lines", zero: true, height: 340, endAbove: true, reveal: { key: "outlook", sig: work.done.key + "starts" },
+          hairs: { lines: L.map((x) => x.pots), color: (g) => (L[g].out ? COLORS.bad : "var(--fg)"), rows, label: "real start years" }, format: eur, tickFormat: C.compactEuro, dateText: (d) => when(Number(d.slice(0, 4)) - y0), ariaLabel: "The pot after a bad, a middle and a good start year, and all " + L.length + " start years in grey",
+          series: ["bad", "middle", "good"].map((k, i) => ({ name: NAMES[i], color: COLORS[k], values: f.map((r) => r[i]), front: k === "middle", fade: k === "middle" })),
+          flags: out > 0 ? [{ day: day(y0 + out), text: "the bad one has run out" }] : [] }),
+        el("p", { class: "ol-asks", "data-k": "ol-hairs" }, "Each grey line is one real start year, " + from + " to " + to + ". Point at it, or touch it, and it lights up. Later ones are not judged: the history ends in 2020."),
+        el("h3", { class: "pk-h3", text: "The most a month that would have lasted, by start year" }),
+        el("p", { class: "ol-plain", "data-k": "ol-least" }, "The hardest start was ", el("strong", { text: String(least.year) }), least.most === null ? ": the money would not have lasted even without spending." : [": at most ", el("strong", { class: month(least) < now ? "ol-low" : "pos", text: eur(month(least)) }), " a month would have lasted."]),
+        C.timeLines({ days: byYear.map((x) => day(x.year)), key: "ol-start-most", zero: true, height: 220, endAbove: false, reveal: { key: "outlook-most", sig: work.done.key },
+          format: eur, tickFormat: C.compactEuro, dateText: (d) => "Start in " + d.slice(0, 4), ariaLabel: "The most a month that would have lasted, for each start year",
+          series: [{ name: "Would have lasted", color: COLORS.good, values: byYear.map((x) => (x.most === null ? NaN : month(x))), fade: true, noPill: true }, { name: "You spend now", color: "var(--fg)", values: byYear.map(() => now), noPill: true, glow: false }],
+          rows: (i) => [["At what you spend now", how(byYear[i]).text, how(byYear[i]).cls]] }),
+        el("details", { class: "mini", "data-k": "ol-start-table" }, el("summary", { text: "Every start year as a table" }), el("div", { class: "body" }, C.tableOf(["Start", "At what you spend now", "Most a month", "Pot at the end"], byYear.map((x) => [String(x.year), how(x), { text: x.most === null ? "none" : eur(month(x)), cls: x.most === null || month(x) < now ? "ol-low" : "" }, eur(x.pots[years])]), "Every real start year, in today's money"))));
+    }
+
     function chart(p, o) {
+      if (st.view === "starts" && o.show.starts) return startsChart(p, o);
       const f = o.show.fan;
       const y0 = p.first;
-      const names = ["Bad (1 in 10 is worse)", "Middle", "Good (1 in 10 is better)"];
       const when = (i) => (i === f.length - 1 ? "end of " + (y0 + i - 1) : "start of " + (y0 + i));
       const out = f.findIndex((r) => r[0] <= 0);
       const every = f.map((r, i) => i).filter((i) => i % 5 === 0 || i === f.length - 1 || i === out);
@@ -49494,9 +49767,10 @@ const OutlookUI = (function () {
       const tax = o.show.tax;
       const years = [1, 10, 20, 30, 40, 50, 75, 100].filter((y) => y <= p.job.years && tax[y - 1].rate !== null);
       return cardOf("ol-chart", "The pot over the years", CASES[p.job.show.case] + ", " + HISTORIES[p.job.show.history].toLowerCase() + ", in today's money",
+        views(o),
         C.timeLines({ days: f.map((r, i) => y0 + i + "-01-01"), key: "ol-lines", zero: true, height: 340, endAbove: true, reveal: { key: "outlook", sig: work.done.key },
           hairs: { lines: L.map((l) => l.pots), color: (g) => (L[g].out ? COLORS.bad : "var(--fg)"), rows: hairRows, label: "possible futures" }, format: eur, tickFormat: C.compactEuro, dateText: (d) => when(Number(d.slice(0, 4)) - y0), ariaLabel: "The pot in a bad, a middle and a good future, and " + L.length + " single futures in grey",
-          series: ["bad", "middle", "good"].map((k, i) => ({ name: names[i], color: COLORS[k], values: f.map((r) => r[i]), texts: f.map((r) => eur(r[i])), front: k === "middle", fade: k === "middle" })),
+          series: ["bad", "middle", "good"].map((k, i) => ({ name: NAMES[i], color: COLORS[k], values: f.map((r) => r[i]), texts: f.map((r) => eur(r[i])), front: k === "middle", fade: k === "middle" })),
           flags: out > 0 ? [{ day: y0 + out + "-01-01", text: "the bad one has run out" }] : [],
           rows: (i) => [["Run out by then, of 100", gone(i)]] }),
         el("p", { class: "ol-asks", "data-k": "ol-hairs" }, "Each grey line is one possible future. Point at it, or touch it, and it lights up. ", ask("lines", "the grey lines")),
@@ -49540,9 +49814,12 @@ const OutlookUI = (function () {
     function spendingPart(p) {
       return [
         over(p.rows.spending),
+        over(p.rows.essentials),
+        el("p", { class: "ol-asks" }, "Essentials ", ask("essentials", "the essentials")),
+        answer("essentials", "What you must pay in any case. It is the part of the ticked categories below that has the role Fixed or Essential on the page Spending, Categories; change a role there and it changes here. Only the four ways need it."),
         p.cats.length ? [el("h3", { class: "pk-h3" }, "What counts as spending ", ask("cats", "what counts as spending")),
           answer("cats", "The last 12 months by category; take the tick off what will not go on. Taxes on your investments stay off, because Outlook works out its own tax: with the tick they would count twice."),
-          el("div", { class: "ol-cats" }, p.cats.map((c) => tick("ol-cat:" + c.cat, c.on, c.cat + " · " + eur(c.sum / 12), (on) => save(OutlookBook.setCat(book(), c.cat, on), "ol-cats"))))] : null,
+          el("div", { class: "ol-cats" }, p.cats.map((c) => tick("ol-cat:" + c.cat, c.on, c.cat + " · " + eur(c.sum / 12) + (c.must ? " · essential" : ""), (on) => save(OutlookBook.setCat(book(), c.cat, on), "ol-cats"))))] : null,
       ];
     }
     function linesPart(p, list, title, hint) {
@@ -49669,7 +49946,6 @@ const OutlookUI = (function () {
       const d = p.job && !work.error && work.done && work.done.mode === host.mode() ? work.done : null;
       const busy = !!p.job && !work.error && (!d || d.key !== work.key);
       const b = book();
-      const openFold = (key) => { const d = document.querySelector('[data-k="ol-f:' + key + '"]'); if (d) { d.open = true; d.scrollIntoView({ block: "start" }); } };
       const banners = [
         st.msg ? el("div", { class: "banner bad", role: "alert", "data-k": "ol-msg" }, el("strong", { text: st.msg })) : null,
         work.error && p.job ? el("div", { class: "banner bad", role: "alert", "data-k": "ol-error" }, el("strong", { text: "It could not be worked out" }), el("span", { text: work.error })) : null,
@@ -49689,7 +49965,7 @@ const OutlookUI = (function () {
         answer("certainty", "90 of 100 means: the spending shown still works in 90 of 100 possible futures. Higher is safer, and leaves less to spend."),
         el("p", { class: "note" + (busy ? " ol-working" : ""), role: "status", "data-k": busy ? "ol-busy" : "ol-said", text: busy ? "Working it out …" : host.mode() === "demo" ? "Invented demo data." : "An estimate, in today's money." }),
         d ? el("div", { class: "ol-res" + (busy ? " ol-old" : ""), "data-k": "ol-res" }, tiles(d.plan, d.out)) : null));
-      if (d) for (const c of [chart(d.plan, d.out), tables(d.plan, d.out), helps(d.plan, d.out)]) if (c) { if (busy) c.classList.add("ol-old"); root.appendChild(c); }
+      if (d) for (const c of [chart(d.plan, d.out), ways(p), tables(d.plan, d.out), helps(d.plan, d.out)]) if (c) { if (busy) c.classList.add("ol-old"); root.appendChild(c); }
       root.appendChild(inputs(p));
       root.appendChild(source());
     }
@@ -53619,7 +53895,7 @@ const BackupUI = (function () {
       today: todayIso(),
       holdings: OutlookInput.holdingsOf(liq, { nameOf: secName, bonds, stocks, ter, funds }),
       cash: OutlookInput.cashOf(nw),
-      spending: OutlookInput.spendingOf(nw.sv, nw.last),
+      spending: OutlookInput.spendingOf(nw.sv, nw.last, (cat) => SpendRoles.roleOf(spendBook(), cat).role),
     };
   }
 
