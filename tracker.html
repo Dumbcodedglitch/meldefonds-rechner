@@ -1174,6 +1174,13 @@ button.pick-btn:hover .pb-name { text-decoration: underline; text-underline-offs
 .line.thin.heavy.dim { opacity: 0.25; }
 .line.thin.heavy.hot { stroke-width: 3.8; }
 @media (prefers-reduced-motion: reduce) { .line.thin { transition: none; } }
+/* the many possible futures of Outlook (charts.js opts.hairs, architecture 85.2): slim and grey, thicker where many run together; one is lit */
+.hair { fill: none; stroke: var(--muted); stroke-width: 1; stroke-linejoin: round; opacity: 0.24; }
+.hairs { transition: opacity 0.15s; }
+.has-lit .hairs { opacity: 0.55; }
+.hair-lit { pointer-events: none; }
+.hair-lit .line { stroke-width: 2.8; }
+@media (prefers-reduced-motion: reduce) { .hairs { transition: none; } }
 .lineglow { fill: none; stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; opacity: var(--glow); pointer-events: none; }
 .barglow { opacity: var(--glow); pointer-events: none; }
 .area { stroke: none; pointer-events: none; }
@@ -2126,6 +2133,7 @@ html { scroll-padding-bottom: 24px; }
 .ol-what { display: grid; gap: 2px; min-width: 0; align-content: start; }
 .ol-value { font-size: 19px; font-variant-numeric: tabular-nums; color: var(--ok); }
 .ol-row.lacks .ol-value { color: var(--warn); }
+.ol-row.usual .ol-value { color: var(--accent); }
 .ol-name { overflow-wrap: anywhere; }
 .ol-last { align-self: center; }
 .ol-list, .ol-helps { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -22851,6 +22859,9 @@ html { scroll-padding-bottom: 24px; }
    * day and `base` the positions drawn when everything is shown; the stretch is kept under key while sig stays the same. Zoomed, the axis follows what is
    * shown (also with zero: true) and the values at the end are those of the last day shown; a series may give endAt(value) for that text.
    * flags: [{ day, text }] in the order of their days (architecture 65): a thin upright line on that day with its words above the plot (something joined the total there).
+   * hairs: { lines: [[number...], ...], color: (line) => colour of the lit one, rows: (line, index) => [[label, text, tone?], ...], label } (architecture 85.2): many slim
+   *         grey lines behind the others, one value for each day. They do not move the axis and are cut at the edge of the plot. The one nearest to the pointer (or
+   *         chosen with the arrows up and down) is lit and its rows stand first in the tooltip. The caller gives a table twin.
    * lone: true: a value that stands alone between two gaps is drawn as a dot (a line needs two).
    * reveal: { key, sig }: the lines draw themselves from left to right when the chart appears or sig changes, not with reduced motion.
    * The value of each line at its right end sits in a small pill (joined to its line by a short stroke where it had to be moved to leave
@@ -23121,6 +23132,15 @@ html { scroll-padding-bottom: 24px; }
         if (reveal.start !== null) revealRect.setAttribute("width", (revealRect.__full * revealShare(performance.now() - reveal.start)).toFixed(1));
         revealGroup = layer = s("g", { "data-reveal": "", "clip-path": "url(#" + id + ")" }, svg);
       }
+      const hairs = opts.hairs ? opts.hairs.lines : [];
+      const hairD = (g) => "M" + ix.map((i, k) => xs[k].toFixed(1) + " " + y(hairs[g][i]).toFixed(1)).join("L");
+      let plotClip = "";
+      if (hairs.length) {
+        plotClip = "ch-plot" + ++uid;
+        s("rect", { x: ml, y: mt - 1, width: pw + 1, height: ph + 3 }, s("clipPath", { id: plotClip }, svg));
+        const all = s("g", { class: "hairs", "clip-path": "url(#" + plotClip + ")", "aria-hidden": "true" }, layer);
+        hairs.forEach((v, g) => s("path", { d: hairD(g), class: "hair" }, all));
+      }
       for (const bd of opts.bands || (opts.band ? [opts.band] : [])) {
         if (!(bd.show || [bd.a, bd.b]).every((i) => vis.indexOf(i) >= 0)) continue;
         const cls = "band" + (bd.cls ? " " + bd.cls : "");
@@ -23238,6 +23258,44 @@ html { scroll-padding-bottom: 24px; }
         }
       }
       const cross = s("line", { class: "cross", y1: mt, y2: mt + ph, x1: 0, x2: 0, style: "display:none" }, svg);
+      // the lit one of the many slim lines: its own glow, line and dot, above everything
+      let lit = null;
+      const litG = hairs.length ? s("g", { class: "hair-lit", "clip-path": "url(#" + plotClip + ")", style: "display:none" }, svg) : null;
+      const litGlow = litG ? s("path", { class: "lineglow", filter: defs.glow }, litG) : null;
+      const litLine = litG ? s("path", { class: "line" }, litG) : null;
+      const litDot = litG ? s("circle", { r: 4.5, class: "marker" }, litG) : null;
+      const light = (g) => {
+        lit = g;
+        if (!litG) return;
+        litG.style.display = g === null ? "none" : "";
+        wrap.classList.toggle("has-lit", g !== null);
+        if (g === null) return;
+        const d = hairD(g);
+        const c = opts.hairs.color(g);
+        litGlow.setAttribute("d", d);
+        litLine.setAttribute("d", d);
+        litGlow.style.stroke = litLine.style.stroke = litDot.style.fill = c;
+        litDot.setAttribute("cx", xs[current]);
+        litDot.setAttribute("cy", y(hairs[g][ix[current]]));
+      };
+      // the slim line nearest to a point of the plot, between the days too; of lines that lie on each other the last one (the best of those that have run out)
+      const nearestHair = (px, py) => {
+        let k = 0;
+        while (k < view - 2 && xs[k + 1] <= px) k++;
+        const part = view > 1 ? Math.max(0, Math.min(1, (px - xs[k]) / (xs[k + 1] - xs[k]))) : 0;
+        let best = null;
+        let gap = Infinity;
+        for (let g = 0; g < hairs.length; g++) {
+          const a0 = hairs[g][ix[k]];
+          const at0 = y(a0 + (view > 1 ? part * (hairs[g][ix[k + 1]] - a0) : 0));
+          const d = at0 < mt - 1 ? Infinity : Math.abs(at0 - py); // a line above the plot cannot be seen there
+          if (d <= gap && d < Infinity) {
+            gap = d;
+            best = g;
+          }
+        }
+        return best;
+      };
       const rings = series.map((x) => {
         const r = s("circle", { r: 9, class: "marker-halo", style: "display:none" }, svg);
         r.style.fill = x.color;
@@ -23277,7 +23335,7 @@ html { scroll-padding-bottom: 24px; }
         }
         const f0 = opts.follow !== undefined && vis.includes(opts.follow) ? opts.follow : vis[0];
         const f = Number.isFinite(pos[f0][current]) ? f0 : vis.find((i) => Number.isFinite(pos[i][current]));
-        const p = tipSpot({ W: Wd, H: Hd, tw, th, x: xs[current], y: f === undefined ? mt + ph / 2 : y(pos[f][current]), lines: linePts, prev: side, room: roomAround(wrap) });
+        const p = tipSpot({ W: Wd, H: Hd, tw, th, x: xs[current], y: lit !== null ? Math.max(mt, y(hairs[lit][ix[current]])) : f === undefined ? mt + ph / 2 : y(pos[f][current]), lines: linePts, prev: side, room: roomAround(wrap) });
         side = p.side;
         return p;
       };
@@ -23289,7 +23347,7 @@ html { scroll-padding-bottom: 24px; }
           p.classList.toggle("dim", hot !== null && hot !== i);
         }
       };
-      const show = (k, py) => {
+      const show = (k, py, px, hair) => {
         current = Math.max(0, Math.min(view - 1, k));
         currentDay = dns[ix[current]];
         cross.setAttribute("x1", xs[current]);
@@ -23313,21 +23371,24 @@ html { scroll-padding-bottom: 24px; }
           hot = here.reduce((best, i) => (Math.abs(y(pos[i][current]) - py) < Math.abs(y(pos[best][current]) - py) ? i : best), here[0]);
         }
         pick(hot);
+        light(hair !== undefined ? hair : hairs.length && Number.isFinite(py) ? nearestHair(px, py) : lit);
         let rows = here.map((i) => ({ name: series[i].tipName || series[i].name, color: colorAt(i, current), kind: series[i].kind, hot: hot === i, num: vals[i][current], value: series[i].texts && series[i].texts[ix[current]] ? series[i].texts[ix[current]] : fmt(vals[i][current]) }));
         if (opts.thin) rows = rows.sort((p, q) => q.num - p.num);
-        tipper.show(dayText(shownDays[current]), rows.concat(plainRows(opts.rows ? opts.rows(ix[current]) : null)), xs[current], null, vis.length ? place : undefined);
+        tipper.show(dayText(shownDays[current]), (lit === null ? [] : plainRows(opts.hairs.rows(lit, ix[current])).map((r, i) => (i ? r : Object.assign(r, { plain: false, hot: true, color: opts.hairs.color(lit), kind: "line" })))).concat(rows, plainRows(opts.rows ? opts.rows(ix[current]) : null)), xs[current], null, vis.length ? place : undefined);
       };
       const hide = () => {
         cross.style.display = "none";
         for (const m of marks.concat(rings)) m.style.display = "none";
         pick(null);
+        light(null);
         tipper.hide();
       };
-      const hit = s("rect", { x: ml, y: mt, width: Math.max(1, pw), height: ph + mb, class: "hit", tabindex: 0, role: "img", "aria-label": (opts.ariaLabel || "Chart") + ". Use the left and right arrow keys to read the values of each day." + (zoom ? " Plus and minus zoom, 0 shows everything." : ""), style: "touch-action: pan-y" }, svg);
-      const at = (ev) => {
+      const hit = s("rect", { x: ml, y: mt, width: Math.max(1, pw), height: ph + mb, class: "hit", tabindex: 0, role: "img", "aria-label": (opts.ariaLabel || "Chart") + ". Use the left and right arrow keys to read the values of each day." + (zoom ? " Plus and minus zoom, 0 shows everything." : "") + (hairs.length ? " Up and down light another one of the " + opts.hairs.label + "." : ""), style: "touch-action: pan-y" }, svg);
+      const atX = (ev) => {
         const r = hit.getBoundingClientRect();
-        return nearestIndex(xs, ml + ((ev.clientX - r.left) / Math.max(1, r.width)) * pw);
+        return ml + ((ev.clientX - r.left) / Math.max(1, r.width)) * pw;
       };
+      const at = (ev) => nearestIndex(xs, atX(ev));
       const atY = (ev) => {
         const r = hit.getBoundingClientRect();
         return mt + ((ev.clientY - r.top) / Math.max(1, r.height)) * (ph + mb);
@@ -23335,11 +23396,11 @@ html { scroll-padding-bottom: 24px; }
       hit.addEventListener("pointermove", (ev) => {
         if (drag && drag.moved) return;
         clearTimeout(touchTimer);
-        show(at(ev), atY(ev));
+        show(at(ev), atY(ev), atX(ev));
       });
       hit.addEventListener("pointerdown", (ev) => {
         clearTimeout(touchTimer);
-        show(at(ev), atY(ev));
+        show(at(ev), atY(ev), atX(ev));
       });
       hit.addEventListener("pointerleave", (ev) => {
         if (ev.pointerType === "touch") touchTimer = setTimeout(hide, 4000);
@@ -23356,6 +23417,12 @@ html { scroll-padding-bottom: 24px; }
           return;
         }
         const step = ev.shiftKey ? 10 : 1;
+        if (hairs.length && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) {
+          ev.preventDefault();
+          const from = lit === null ? Math.floor(hairs.length / 2) : lit + (ev.key === "ArrowUp" ? step : -step);
+          show(current, undefined, undefined, Math.max(0, Math.min(hairs.length - 1, from)));
+          return;
+        }
         let i = current;
         if (ev.key === "ArrowLeft") i -= step;
         else if (ev.key === "ArrowRight") i += step;
@@ -32184,10 +32251,10 @@ html { scroll-padding-bottom: 24px; }
  *
  * job: { years, certainty (0.9), cases: [{ key, input }], histories: [{ key, shares, bonds }] (an expected return a year, or null), show: { case, history },
  *        helps: [{ key, input }] }                     input: as Outlook.check takes it
- * out: { count, pot, cells: { "<case>|<history>": { lasted, highest, keeps } }, show: { fan, gone, tax }, helps: [{ key, lasted }], base }
+ * out: { count, pot, cells: { "<case>|<history>": { lasted, highest, keeps } }, show: { fan, gone, tax, lines }, helps: [{ key, lasted }], base }
  *   lasted: in how many futures the money lasts with the spending of the input; highest and keeps: { amount, share } a year, null (not even without spending)
  *   or { unlimited: true } (the income alone pays for everything); fan: [[bad, middle, good]] at the start of each year and at the end; gone[y]: in how many
- *   futures the money has run out by the end of year y + 1; tax: Outlook.taxYears; base: the futures that last in the first case with the first history, and
+ *   futures the money has run out by the end of year y + 1; tax: Outlook.taxYears; lines: linesOf (the single futures of the chart, 85.2); base: the futures that last in the first case with the first history, and
  *   helps the same with one change each.
  */
 (function (root, factory) {
@@ -32196,8 +32263,24 @@ html { scroll-padding-bottom: 24px; }
 })(typeof self !== "undefined" ? self : this, function (Outlook, History) {
   "use strict";
 
-  const VERSION = "outlook-figures-0.1.0";
+  const VERSION = "outlook-figures-0.2.0";
   const CAUTIOUS = 0.054; // the shares of the developed markets 1900 to 2025 after inflation (81.6)
+
+  const LINES = 200; // so many single futures are drawn
+
+  /**
+   * Single futures to draw, evenly from the worst to the best: first by the year the money runs out, then by the pot at the end; of each of the `many` equal
+   * parts the middle one. [{ out: the year it runs out (0: it lasts), pots: at the start of each year and at the end, like: the real year each of its years is }]
+   */
+  function linesOf(r, paths, many) {
+    const lives = (f) => r.ranOut[f] || paths.years + 1;
+    const order = Array.from({ length: r.count }, (_, f) => f).sort((a, b) => lives(a) - lives(b) || r.end[a] - r.end[b] || a - b);
+    const n = Math.min(many, r.count);
+    return Array.from({ length: n }, (_, i) => {
+      const f = order[Math.floor(((i + 0.5) * r.count) / n)];
+      return { out: r.ranOut[f], pots: r.pots.map((a) => a[f]), like: Array.from(paths.index.subarray(f * paths.years, (f + 1) * paths.years), (k) => History.world.from + k) };
+    });
+  }
 
   /** options: { count } fewer futures, for the tests only. */
   function work(job, options) {
@@ -32222,7 +32305,7 @@ html { scroll-padding-bottom: 24px; }
         const gone = new Array(job.years).fill(0);
         for (const y of r.ranOut) if (y) gone[y - 1]++;
         for (let y = 1; y < job.years; y++) gone[y] += gone[y - 1];
-        out.show = { fan: Outlook.fan(r).rows, gone, tax: Outlook.taxYears(r) };
+        out.show = { fan: Outlook.fan(r).rows, gone, tax: Outlook.taxYears(r), lines: linesOf(r, paths, LINES) };
       }
     }
     if (!out.show) throw new Error("The case to show is not in the job.");
@@ -32239,7 +32322,43 @@ html { scroll-padding-bottom: 24px; }
     return String(p);
   }
 
-  return { VERSION, CAUTIOUS, work, ofHundred };
+  return { VERSION, CAUTIOUS, LINES, work, linesOf, ofHundred };
+});
+
+/* ---- src/app/fund-reports.js ---- */
+/*
+ * FundReports: every usable report of his OeKB files, in the shape FundTax takes them (architecture 86.3). The tax counts only the reports of the time a fund
+ * was held; Outlook looks at what a fund usually has as taxed income, so the reports from before he bought it count here too. Feeds Outlook only, never the tax.
+ *
+ * Reading, merging and the decisions about sources that disagree are those of Oekb. A year of a fund with a report that cannot be used is left out whole:
+ * the other reports of that year alone would be too low. Pure functions, no clock.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../oekb/oekb.js"));
+  else root.FundReports = factory(root.Oekb);
+})(typeof self !== "undefined" ? self : this, function (Oekb) {
+  "use strict";
+
+  const VERSION = "fund-reports-0.1.0";
+  const MAX_LAG_DAYS = 7; // an ECB rate may be this many days older than the report, as for the tax
+
+  /**
+   * files: doc.files.oekb; o: { decisions (doc.decisions.oekb), isins: [the funds wanted], rateOn(currency, day, maxLagDays) => { ok, rate, rateDate, lagDays } or { ok: false, reason } }
+   * Returns the events of Oekb.toEngineEvents, only usable ones.
+   */
+  function eventsOf(files, o) {
+    const read = (files || []).map((f) => (f.kind === "KORREKTUR_FILE" ? Oekb.parseKorrekturFile(f.text, { name: f.name }) : Oekb.parseOekbData(f.text, { name: f.name })));
+    if (!read.length) return [];
+    const store = Oekb.buildStore(read, { resolutions: o.decisions });
+    const ledgers = {};
+    for (const r of store.rows) if (r.currency && r.currency !== "EUR") ledgers[r.currency] = { rateOn: (day, x) => o.rateOn(r.currency, day, x.maxLagDays) };
+    const all = Oekb.toEngineEvents(store, { ledgers, isins: o.isins, maxLagDays: MAX_LAG_DAYS }).events;
+    const yearOf = (e) => e.isin + e.date.slice(0, 4);
+    const spoilt = new Set(all.filter((e) => e.unresolved).map(yearOf));
+    return all.filter((e) => !spoilt.has(yearOf(e)));
+  }
+
+  return { VERSION, eventsOf };
 });
 
 /* ---- src/outlook/book.js ---- */
@@ -32572,10 +32691,11 @@ html { scroll-padding-bottom: 24px; }
 /* ---- src/outlook/input.js ---- */
 /*
  * OutlookInput: from his data and what he typed (OutlookBook) to the job of OutlookFigures (architecture 84.3 to 84.6). It only reads what the other
- * parts have worked out. A figure that is missing is named in `missing` and there is no job: nothing is guessed.
+ * parts have worked out. A figure that is missing is named in `missing` and there is no job. Only two things are filled in with a usual figure (85.4, 86), and
+ * said to be: the yearly costs and the taxed income of a fund that has none in his data.
  *
  * The facts: { today: "YYYY-MM-DD",
- *   holdings: holdingsOf(…) or { why }: { day, list: [{ isin, name, bond, value, cost, left, ter, income, incomeYears }] },
+ *   holdings: holdingsOf(…) or { why }: { day, list: [{ isin, name, bond, value, cost, left, ter, terWhy, income, incomeYears, incomeWhy }] },
  *   cash: { bank, poker, broker }: cashOf(…): null (he has none), { value, month } or { value: null, why },
  *   spending: spendingOf(…): { from, to, cats: [{ cat, sum }] } or { why } }
  *
@@ -32587,9 +32707,11 @@ html { scroll-padding-bottom: 24px; }
 })(typeof self !== "undefined" ? self : this, function (OutlookBook, OutlookFigures, Outlook) {
   "use strict";
 
-  const VERSION = "outlook-input-0.1.0";
-  const INCOME_YEARS = 3; // full years of fund reports in the average
+  const VERSION = "outlook-input-0.3.0";
+  const INCOME_YEARS = 3; // years with a fund report in the average
   const OLD_MONTHS = 3; // a month-end older than this is said to be old
+  /** Usual figures of a fund, per cent a year, for one that has none in his data (85.4): costs and taxed income. */
+  const USUAL = { shares: { Ter: 0.2, Income: 1.5 }, bonds: { Ter: 0.1, Income: 2.5 } };
   const PART = { full: 1, part: 2 / 3, none: 0 };
   const CASH_NAME = { bank: "Bank accounts", poker: "Poker sites", broker: "Cash at the brokers" };
   const BOND = /(?<!\p{L})(?:bonds?|\p{L}*anleihen?|treasur(?:y|ies)|gilts?|aggregate|fixed income|t-?bills?|\p{L}*rentenfonds|k[öo]tv[ée]ny\p{L}*)(?!\p{L})/iu;
@@ -32602,7 +32724,7 @@ html { scroll-padding-bottom: 24px; }
   /**
    * liq: the result of Liquidate for everything, or null. more: { nameOf(isin), bonds and stocks: Sets of the ISINs that are a single
    * bond or a single share (no fund costs), ter: { isin: per cent a year },
-   * funds: FundTax.compute's result or null }.
+   * funds: FundTax.compute's result over all reports of FundReports, or null }. terWhy, incomeWhy: why there is no figure (empty: there is one).
    */
   function holdingsOf(liq, more) {
     if (!liq || liq.ok !== true || !liq.securities) return { why: "“If you sold everything today” is not worked out (it needs your transactions and the prices)" };
@@ -32610,15 +32732,25 @@ html { scroll-padding-bottom: 24px; }
       const s = liq.securities[isin];
       const income = incomeOf(more.funds, isin);
       const bond = more.bonds.has(isin);
-      return { isin, name: more.nameOf(isin), bond, value: Number(s.valueEur), cost: Number(s.taxCostEur), left: s.left, ter: bond || more.stocks.has(isin) ? 0 : n(more.ter[isin]), income: income.pct, incomeYears: income.years };
+      const single = bond ? "a single bond, its interest is not known here" : more.stocks.has(isin) ? "a single share, its dividend is not known here" : "";
+      const ter = single ? 0 : n(more.ter[isin]);
+      return { isin, name: more.nameOf(isin), bond, value: Number(s.valueEur), cost: Number(s.taxCostEur), left: s.left, ter, terWhy: ter === null ? "no TER is typed" : "", income: income.pct, incomeYears: income.years, incomeWhy: income.pct === null ? single || income.why : "" };
     });
     return { day: liq.date, list };
   }
-  /** The average share of the price taxed in the last full years with a figure: { pct (null: none), years }. */
+  /**
+   * The average share of the price taxed in the last years with a report and a price, this year included (86.3): { pct (null: none), years, why }.
+   * This year is left out while it has fewer reports than the year with reports before it: more of them are to come.
+   */
   function incomeOf(funds, isin) {
     const f = funds && Array.isArray(funds.funds) ? funds.funds.find((x) => x.isin === isin) : null;
-    const cells = f ? Object.keys(f.cells).sort().map((y) => f.cells[y]).filter((c) => c.state === "OK" && !c.partial).slice(-INCOME_YEARS) : [];
-    return { pct: cells.length ? Math.max(0, cells.reduce((t, c) => t + c.sharePct, 0) / cells.length) : null, years: cells.map((c) => c.year) };
+    const all = f ? Object.keys(f.cells).sort().map((y) => f.cells[y]).filter((c) => c.state !== "NONE") : [];
+    if (!all.length) return { pct: null, years: [], why: "no usable OeKB report of it is loaded" };
+    const [before, now] = [all[all.length - 2], all[all.length - 1]];
+    if (now.partial && before && now.reports < before.reports) all.pop();
+    const cells = all.filter((c) => c.state === "OK").slice(-INCOME_YEARS);
+    if (!cells.length) return { pct: null, years: [], why: "the prices do not cover the years of its OeKB reports" };
+    return { pct: Math.max(0, cells.reduce((t, c) => t + c.sharePct, 0) / cells.length), years: cells.map((c) => c.year), why: "" };
   }
   /** v: the figures of the page Net worth (parts bank, poker, cash with their months; has; last = the newest month that is over). */
   function cashOf(v) {
@@ -32650,15 +32782,15 @@ html { scroll-padding-bottom: 24px; }
 
   /**
    * { first (the calendar year of year 1), rows: { key: { key, label, value, read, typed, from } }, holdings: [+ cls, mine], confirm (securities whose class he
-   *   has not confirmed), cats: [{ cat, sum, on, mine }], cash: [{ key, label, use, from, row }], missing: [text], notes: [text], job (null while something is missing), mix, pot }
-   * A row: value counts; read is what the data say (null: nothing); from says where it is from, or why it is missing.
+   *   has not confirmed), cats: [{ cat, sum, on, mine }], cash: [{ key, label, use, from, row }], missing: [text], assumed: [key of a row that counts and holds a usual figure], notes: [text], job (null while something is missing), mix, pot }
+   * A row: value counts; read is what the data say (null: nothing); usual: a usual figure is in `read`; from says where it is from, or why it is missing; todo: for a usual figure, for which holdings and what to do.
    */
   function plan(facts, book) {
     const first = firstYear(facts.today);
-    const out = { first, rows: {}, holdings: [], confirm: 0, cats: [], cash: [], missing: [], notes: [], job: null, mix: null, pot: null };
-    const row = (key, label, read, from) => {
+    const out = { first, rows: {}, holdings: [], confirm: 0, cats: [], cash: [], missing: [], assumed: [], notes: [], job: null, mix: null, pot: null };
+    const row = (key, label, read, from, usual, todo) => {
       const typed = n(book.over[key]);
-      return (out.rows[key] = { key, label, value: typed === null ? read : typed, read, typed: typed !== null, from });
+      return (out.rows[key] = { key, label, value: typed === null ? read : typed, read, typed: typed !== null, usual: !!usual, from, todo: todo || "" });
     };
     const need = (r) => {
       if (r.value === null) out.missing.push(r.label + ": " + r.from + ".");
@@ -32681,18 +32813,21 @@ html { scroll-padding-bottom: 24px; }
       const cost = row(cls + "Cost", name + ", purchase cost for tax", whole ? sum("cost") : null, whole ? "“If sold today”, " + H.day : why).value;
       if (value === null && cost === null) out.missing.push(name + ", value and purchase cost for tax: " + why + ".");
       else for (const k of ["Value", "Cost"]) need(out.rows[cls + k]);
-      const average = (f, what) => {
-        const withIt = mine.filter((h) => h[f] !== null);
-        const over = withIt.reduce((t, h) => t + h.value, 0);
-        const avg = over > 0 ? withIt.reduce((t, h) => t + h.value * h[f], 0) / over : null;
-        if (mine.length && withIt.length === mine.length) return [avg, "your " + (mine.length === 1 ? "holding" : mine.length + " holdings") + ", weighted by value"];
-        if (!mine.length) return [null, "type a figure"];
-        return [null, "no " + what + " for " + mine.filter((h) => h[f] === null).map((h) => h.name).join(", ") + (avg === null ? "" : " (the others: " + avg.toFixed(2) + " %)") + "; type one here"];
+      // weighted by value; a fund without a figure counts with the usual one
+      const average = (f, usual, help, more) => {
+        if (!mine.length) return [usual, "assumed: usual for a fund of the world", true, "You hold none today, so this is the usual figure of a fund of the world."];
+        const without = mine.filter((h) => h[f] === null);
+        const avg = mine.reduce((t, h) => t + h.value * (h[f] === null ? usual : h[f]), 0) / mine.reduce((t, h) => t + h.value, 0);
+        if (!without.length) return [avg, "your " + (mine.length === 1 ? "holding" : mine.length + " holdings") + ", weighted by value" + (more || ""), false];
+        const whys = Array.from(new Set(without.map((h) => h[f + "Why"])));
+        const who = whys.map((w) => without.filter((h) => h[f + "Why"] === w).map((h) => h.name).join(", ") + " (" + w + ")").join("; ");
+        return [avg, "assumed: " + usual + " % for " + who + (without.length < mine.length ? "; the others with their own figures" : ""), true, usual + " % stands in for " + who + ". " + help];
       };
-      const ter = row(cls + "Ter", name + ", yearly fund costs", ...average("ter", "TER"));
-      const inc = row(cls + "Income", name + ", taxed fund income a year", ...average("income", "full year of fund income"));
-      const counts = value > 0;
-      classes[cls] = { value, cost, ter: counts ? need(ter) : ter.value, income: counts ? need(inc) : inc.value };
+      const years = Array.from(new Set(mine.flatMap((h) => h.incomeYears))).sort();
+      const span = !years.length ? "" : years.length === 1 ? ", report of " + years[0] : ", reports of " + years[0] + " to " + years[years.length - 1];
+      const ter = row(cls + "Ter", name + ", yearly fund costs", ...average("ter", USUAL[cls].Ter, "Type the TER under Portfolio › Costs."));
+      const inc = row(cls + "Income", name + ", taxed fund income a year", ...average("income", USUAL[cls].Income, "If you know it, type your own figure here.", span));
+      classes[cls] = { value, cost, ter: ter.value, income: inc.value };
     }
 
     // the cash
@@ -32744,7 +32879,7 @@ html { scroll-padding-bottom: 24px; }
     const invested = classes.shares.value + classes.bonds.value;
     const goalMix = Number(book.goal.mix) / 100;
     out.mix = invested > 0 ? classes.shares.value / invested : goalMix;
-    const holding = (c) => ({ value: c.value, cost: c.value > 0 ? c.cost : 0, yearlyCost: (c.ter || 0) / 100, taxedIncome: (c.income || 0) / 100 });
+    const holding = (c) => ({ value: c.value, cost: c.value > 0 ? c.cost : 0, yearlyCost: c.ter / 100, taxedIncome: c.income / 100 });
     const input = {
       years: book.years,
       shares: holding(classes.shares),
@@ -32767,23 +32902,22 @@ html { scroll-padding-bottom: 24px; }
     // the goal: another mix, and its own costs and fund income where they are typed
     const cases = [{ key: "today", input }];
     const goal = { ...input, mix: goalMix };
-    const lacks = [];
     for (const [cls, part] of [["shares", goalMix], ["bonds", 1 - goalMix]]) {
       const pick = (f, own) => {
-        const v = book.goal[cls + f] === "" ? own : Number(book.goal[cls + f]);
-        if (v === null && part > 0) lacks.push((f === "Ter" ? "yearly costs" : "taxed fund income") + " of the " + cls);
-        return (v || 0) / 100;
+        const typed = book.goal[cls + f];
+        const r = out.rows[cls + f];
+        if (r.usual && !r.typed && (classes[cls].value > 0 || (part > 0 && typed === ""))) out.assumed.push(r.key);
+        return (typed === "" ? own : Number(typed)) / 100;
       };
       goal[cls] = { ...input[cls], yearlyCost: pick("Ter", classes[cls].ter), taxedIncome: pick("Income", classes[cls].income) };
     }
-    if (lacks.length) out.notes.push("The goal is not worked out: type the " + lacks.join(" and the ") + " under “The goal”.");
-    else cases.push({ key: "goal", input: goal });
+    cases.push({ key: "goal", input: goal });
 
     const histories = [{ key: "plain", shares: null, bonds: null }, { key: "cautious", shares: OutlookFigures.CAUTIOUS, bonds: null }];
     const own = { shares: n(book.over.ownShares), bonds: n(book.over.ownBonds) };
     if (own.shares !== null || own.bonds !== null) histories.push({ key: "own", shares: own.shares === null ? null : own.shares / 100, bonds: own.bonds === null ? null : own.bonds / 100 });
 
-    out.job = { years: book.years, certainty: book.certainty / 100, cases, histories, show: { case: "today", history: "plain" }, helps: helps(input, book, first, lacks.length ? null : goal) };
+    out.job = { years: book.years, certainty: book.certainty / 100, cases, histories, show: { case: "today", history: "plain" }, helps: helps(input, book, first, goal) };
     return out;
   }
 
@@ -32796,13 +32930,13 @@ html { scroll-padding-bottom: 24px; }
       const k = book.income.filter((l) => !l.to || l.to >= first).indexOf(ends);
       out.push({ key: "longer", text: "“" + ends.what + "” one year longer, until " + (ends.to + 1), input: { ...input, income: input.income.map((l, i) => (i === k ? { ...l, to: l.to + 1 } : l)) } });
     }
-    if (goal && Math.abs(goal.mix - input.mix) >= 0.01) out.push({ key: "goal", text: "Change to the goal: " + Math.round(100 * goal.mix) + " % shares", input: goal });
+    if (Math.abs(goal.mix - input.mix) >= 0.01) out.push({ key: "goal", text: "Change to the goal: " + Math.round(100 * goal.mix) + " % shares", input: goal });
     if (input.family && !input.family.useUp) out.push({ key: "useup", text: "Use up the tax-free amounts every year", input: { ...input, family: { ...input.family, useUp: true } } });
     if (input.shares.value > 0 && input.shares.yearlyCost >= 0.001) out.push({ key: "costs", text: "Fund costs of the shares 0.1 % a year lower", input: { ...input, shares: { ...input.shares, yearlyCost: input.shares.yearlyCost - 0.001 } } });
     return out;
   }
 
-  return { VERSION, INCOME_YEARS, PART, CASH_NAME, holdingsOf, incomeOf, cashOf, spendingOf, firstYear, propose, plan };
+  return { VERSION, INCOME_YEARS, USUAL, PART, CASH_NAME, holdingsOf, incomeOf, cashOf, spendingOf, firstYear, propose, plan };
 });
 
 /* ---- src/export/xlsx.js ---- */
@@ -49216,7 +49350,7 @@ const OutlookUI = (function () {
       stopWorker();
       if (r.error) work.error = r.error;
       else Object.assign(work, { done: { key, mode: work.mode, plan: work.plan, out: r.out }, error: "" });
-      host.render();
+      if (document.querySelector('[data-k="ol-top"]')) host.render(); // he may be on another page by now: that one is left alone, the result waits here
     }
     function stopWorker() {
       if (work.worker) work.worker.terminate();
@@ -49296,9 +49430,9 @@ const OutlookUI = (function () {
     /** A figure that is read and can be typed over: what counts, where it is from, and the field. */
     function over(r, kind) {
       const show = (v) => (v === null ? "missing" : kind === "pct" ? v.toFixed(2) + " %" : eur(v));
-      return el("div", { class: "ol-row" + (r.value === null ? " lacks" : ""), "data-k": "ol-row:" + r.key },
-        el("div", { class: "ol-what" }, el("span", { class: "ol-label", text: r.label }), el("strong", { class: "ol-value", "data-k": "ol-v:" + r.key, text: show(r.value) }), el("span", { class: "ol-from", text: r.typed ? "typed by you" + (r.read === null ? "" : "; your data say " + show(r.read)) : r.from })),
-        field("ol-o:" + r.key, "Your own figure" + (kind === "pct" ? ", %" : ", €"), r.typed ? book().over[r.key] : "", (v) => save(OutlookBook.setOver(book(), r.key, v), "ol-o:" + r.key, v), { hint: "from your data" }));
+      return el("div", { class: "ol-row" + (r.value === null ? " lacks" : r.usual && !r.typed ? " usual" : ""), "data-k": "ol-row:" + r.key },
+        el("div", { class: "ol-what" }, el("span", { class: "ol-label", text: r.label }), el("strong", { class: "ol-value", "data-k": "ol-v:" + r.key, text: show(r.value) }), el("span", { class: "ol-from", text: r.typed ? "typed by you" + (r.read === null ? "" : r.usual ? "; without it " + show(r.read) + " would be assumed" : "; your data say " + show(r.read)) : r.from })),
+        field("ol-o:" + r.key, "Your own figure" + (kind === "pct" ? ", %" : ", €"), r.typed ? book().over[r.key] : "", (v) => save(OutlookBook.setOver(book(), r.key, v), "ol-o:" + r.key, v), { hint: r.usual ? "assumed" : "from your data" }));
     }
 
     // ---------------------------------------------------------------- the results
@@ -49348,15 +49482,28 @@ const OutlookUI = (function () {
       const out = f.findIndex((r) => r[0] <= 0);
       const every = f.map((r, i) => i).filter((i) => i % 5 === 0 || i === f.length - 1 || i === out);
       const gone = (i) => (i === 0 ? "0" : OutlookFigures.ofHundred(o.show.gone[i - 1], o.count));
+      const L = o.show.lines;
+      const ends = (l) => (l.out ? ["Its money runs out in", String(y0 + l.out - 1), "ol-low"] : ["Its pot at the end", eur(l.pots[l.pots.length - 1])]);
+      // one grey line: which one it is and its pot, how it ends, and the real year the coming one is like
+      const hairRows = (g, i) => {
+        const l = L[g];
+        return [["Future " + (g + 1) + " of " + L.length, eur(l.pots[i])], ends(l)].concat(i < l.like.length && (!l.out || i + 1 < l.out) ? [["Its next year is like", String(l.like[i])]] : []);
+      };
+      const ten = Math.min(10, p.job.years);
+      const tenth = L.map((l, g) => g).filter((g) => g % 10 === 4);
       const tax = o.show.tax;
       const years = [1, 10, 20, 30, 40, 50, 75, 100].filter((y) => y <= p.job.years && tax[y - 1].rate !== null);
       return cardOf("ol-chart", "The pot over the years", CASES[p.job.show.case] + ", " + HISTORIES[p.job.show.history].toLowerCase() + ", in today's money",
-        C.timeLines({ days: f.map((r, i) => y0 + i + "-01-01"), key: "ol-lines", zero: true, height: 260, format: eur, tickFormat: C.compactEuro, dateText: (d) => when(Number(d.slice(0, 4)) - y0), ariaLabel: "The pot in a bad, a middle and a good future",
+        C.timeLines({ days: f.map((r, i) => y0 + i + "-01-01"), key: "ol-lines", zero: true, height: 340, endAbove: true, reveal: { key: "outlook", sig: work.done.key },
+          hairs: { lines: L.map((l) => l.pots), color: (g) => (L[g].out ? COLORS.bad : "var(--fg)"), rows: hairRows, label: "possible futures" }, format: eur, tickFormat: C.compactEuro, dateText: (d) => when(Number(d.slice(0, 4)) - y0), ariaLabel: "The pot in a bad, a middle and a good future, and " + L.length + " single futures in grey",
           series: ["bad", "middle", "good"].map((k, i) => ({ name: names[i], color: COLORS[k], values: f.map((r) => r[i]), texts: f.map((r) => eur(r[i])), front: k === "middle", fade: k === "middle" })),
           flags: out > 0 ? [{ day: y0 + out + "-01-01", text: "the bad one has run out" }] : [],
           rows: (i) => [["Run out by then, of 100", gone(i)]] }),
-        note("Press a name above the chart to switch its line off; without the good one the others are easier to read."),
+        el("p", { class: "ol-asks", "data-k": "ol-hairs" }, "Each grey line is one possible future. Point at it, or touch it, and it lights up. ", ask("lines", "the grey lines")),
+        answer("lines", L.length + " of the " + o.count.toLocaleString("en-US") + " futures, picked evenly and numbered from the worst (1) to the best (" + L.length + "). A lit line is orange when its money runs out. “Its next year is like 1974” means: that year brings what shares, bonds and prices really did in 1974.",
+          "The best futures end far above the others, so their lines leave the chart at the top. Press “Good” above the chart to switch that line off: the chart then zooms in on the others."),
         el("details", { class: "mini", "data-k": "ol-chart-table" }, el("summary", { text: "The same as a table" }), el("div", { class: "body" }, C.tableOf(["", "Bad", "Middle", "Good", "Run out, of 100"], every.map((i) => [when(i)].concat(f[i].map((v, k) => ({ text: eur(v), cls: k === 0 && v <= 0 ? "ol-low" : k === 1 ? "pos" : "" })), [{ text: gone(i), cls: o.show.gone[Math.max(0, i - 1)] && i ? "ol-low" : "" }])), "The pot in today's money"))),
+        el("details", { class: "mini", "data-k": "ol-hair-table" }, el("summary", { text: "Every tenth grey line as a table" }), el("div", { class: "body" }, C.tableOf(["Future, from the worst", "Pot after " + ten + (ten === 1 ? " year" : " years"), "Lowest pot", "Runs out in", "Pot at the end"], tenth.map((g) => { const l = L[g]; return [g + 1 + " of " + L.length, eur(l.pots[ten]), eur(Math.min(...l.pots)), l.out ? { text: String(y0 + l.out - 1), cls: "ol-low" } : "lasts", { text: eur(l.pots[l.pots.length - 1]), cls: l.out ? "ol-low" : "pos" }]; }), "Single futures in today's money"))),
         el("p", { class: "ol-tax", "data-k": "ol-tax" }, el("span", {}, "Tax a year, an estimate for the middle future ", ask("tax", "the tax")), years.map((y) => el("span", { class: "ol-year" }, "year " + y + ": ", el("strong", { text: pct(tax[y - 1].rate, 0) }), " · " + eur(tax[y - 1].tax)))),
         answer("tax", "The per cent is the real tax rate: the tax of the year as a part of the gains and fund income that are taxable in it, never above 27.5 %. In euro it can look high beside your spending, because the fund income of the whole pot is taxed too, also of what you do not spend.",
           "It is an estimate and has nothing to do with your real tax figures on the page Tax. The gains grow with prices, so more of a sale is taxed the longer you hold."));
@@ -49449,7 +49596,11 @@ const OutlookUI = (function () {
         answer("free", "With the normal scale (Regelbesteuerung) the first part of the income is tax-free: 13,539 € in 2026 for somebody with no other income, and more with credits for children. Type the amount you reach in a normal year. Foreign tax on fund income changes every year, so leave it out.",
           "A step until a year is for amounts that end, for example when a child is grown up. If all investments are in one name, that person has 100 %."),
         b.people.map(person),
-        el("div", { class: "btn-row" }, btn(b.people.length ? "Add another person" : "Add a person", () => save(OutlookBook.putPerson(book(), "", { name: "", part: b.people.length ? "0" : "100", free: [{ amount: String(Outlook.SCALE.limits[0]), to: "" }] }), "ol-p-add"), "small", "ol-p-add")),
+        el("div", { class: "btn-row" }, b.people.length ? null : btn("Two people, half each", () => {
+          const one = (x) => OutlookBook.putPerson(x, "", { name: "", part: "50", free: [{ amount: String(Outlook.SCALE.limits[0]), to: "" }] });
+          const first = one(b);
+          save(first.ok ? one(first.book) : first, "ol-p-two");
+        }, "small", "ol-p-two"), btn(b.people.length ? "Add another person" : "One person", () => save(OutlookBook.putPerson(book(), "", { name: "", part: b.people.length ? "0" : "100", free: [{ amount: String(Outlook.SCALE.limits[0]), to: "" }] }), "ol-p-add"), "small", "ol-p-add")),
         b.people.length ? [
           el("div", { class: "ol-asks" }, el("span", { text: "Tax-free amounts rise with prices" }), ask("rise", "rising with prices"), seg("rise", [["full", "Fully"], ["part", "Two thirds"], ["none", "Not at all"]], b.rise, (v) => save(OutlookBook.setChoice(book(), "rise", v), "ol-rise"))),
           answer("rise", "The law raises the limits of the tax scale by two thirds of the inflation every year. The government decides on the last third, and it is suspended for the tax years 2026 to 2029. The amounts for children do not rise by themselves."),
@@ -49458,12 +49609,21 @@ const OutlookUI = (function () {
         ] : null,
       ];
     }
+    /** Each holding that counts, with its costs, its taxed income and the years of its reports (86.4). */
+    function fundTable(p) {
+      const list = p.holdings.filter((h) => h.cls !== "out" && h.value > 0);
+      if (!list.length) return null;
+      const cell = (h, f, F) => (h[f] === null ? OutlookInput.USUAL[h.cls][F].toFixed(2) + " %, assumed" : h[f].toFixed(2) + " %");
+      return el("details", { class: "mini", "data-k": "ol-funds" }, el("summary", { text: "Fund by fund" }), el("div", { class: "body" }, C.tableOf(["Holding", "Costs a year", "Taxed income a year", "Reports of"],
+        list.map((h) => [h.name, cell(h, "ter", "Ter"), cell(h, "income", "Income"), h.incomeYears.join(", ") || h.incomeWhy]))));
+    }
     function returnPart(p) {
       const own = (key, label) => field("ol-o:" + key, label, book().over[key] || "", (v) => save(OutlookBook.setOver(book(), key, v), "ol-o:" + key, v));
       return [
         ["sharesTer", "sharesIncome", "bondsTer", "bondsIncome"].map((k) => over(p.rows[k], "pct")),
         el("p", { class: "ol-asks" }, "Taxed fund income ", ask("income", "taxed fund income")),
-        answer("income", "The part of the price that is taxed each year as fund income (Portfolio, Fund income): the average of the last three full years with a figure. For funds that pay out, or for single shares, add what they pay out."),
+        answer("income", "The part of the price that is taxed each year as fund income (Portfolio, Fund income): the average of the last three years with a report, this year included once its report is in. Reports from before you bought a fund count too, but only here, not for your tax. For funds that pay out, or for single shares, add what they pay out."),
+        fundTable(p),
         el("h3", { class: "pk-h3", text: "Your own expected return, a year after inflation (if you like)" }),
         el("div", { class: "fam-row" }, own("ownShares", "Shares, %"), own("ownBonds", "Bonds, %")),
         note("It becomes a line of its own beside the two histories. In this history shares brought 6.3 % and bonds 1.8 %."),
@@ -49483,7 +49643,7 @@ const OutlookUI = (function () {
         fold("spending", "Spending", v.spending.value === null ? "missing" : eur(v.spending.value) + " a month", spendingPart(p)),
         fold("lines", "Income and costs that come or go", b.income.length + b.extra.length ? String(b.income.length + b.extra.length) : "none yet", [linesPart(p, "income", "Income", "What (poker, a pension …)"), linesPart(p, "extra", "Extra costs", "What (health insurance …)")]),
         fold("tax", "Tax-free amounts", b.people.length ? b.people.length + (b.people.length === 1 ? " person" : " people") : "none yet: 27.5 % on everything", taxPart()),
-        fold("return", "Fund costs, fund income and return", "", returnPart(p)),
+        fold("return", "Fund costs, fund income and return", p.assumed.length ? "some figures are assumed" : "", returnPart(p)),
         fold("goal", "The goal", b.goal.mix + " % shares", goalPart()));
     }
 
@@ -49515,6 +49675,7 @@ const OutlookUI = (function () {
         work.error && p.job ? el("div", { class: "banner bad", role: "alert", "data-k": "ol-error" }, el("strong", { text: "It could not be worked out" }), el("span", { text: work.error })) : null,
         p.missing.length ? el("div", { class: "banner", "data-k": "ol-missing" }, el("strong", { text: "Something is missing, so nothing is worked out yet" }), el("ul", { class: "list" }, p.missing.map((t) => listItem("warn", t))), el("span", { text: "Type it below, under “What it counts with”." })) : null,
         p.confirm ? el("div", { class: "banner", "data-k": "ol-confirm" }, el("strong", { text: "Please look once: which holdings are shares and which are bonds?" }), el("span", { text: "The page proposed it from the names of " + (p.confirm === 1 ? "1 holding" : p.confirm + " holdings") + "." }), el("div", { class: "btn-row" }, btn("Look at it", () => openFold("holdings"), "small", "ol-look"))) : null,
+        p.job && p.assumed.length ? el("div", { class: "banner", "data-k": "ol-assumed" }, el("strong", { text: "Assumed, because your data have no figure for it" }), el("ul", { class: "list" }, p.assumed.map((k) => listItem("info", p.rows[k].label + ": " + p.rows[k].value.toFixed(2) + " %. " + p.rows[k].todo))), el("div", { class: "btn-row" }, btn("Look at it", () => openFold("return"), "small", "ol-look-usual"))) : null,
         p.notes.length ? el("ul", { class: "list", "data-k": "ol-notes" }, p.notes.map((t) => listItem("info", t))) : null,
       ];
       root.appendChild(cardOf("ol-top", "How long the money lasts", null,
@@ -53417,10 +53578,32 @@ const BackupUI = (function () {
     return out;
   }
 
+  /** The fund income of the funds `isins` over every report of his OeKB files, also from before he bought them (86.3), or null. Kept until the data change. */
+  let outFunds = { sig: [], data: null };
+  function outlookFunds(isins) {
+    const book = perfUI.book();
+    const model = perfUI.model();
+    if (!book || !model || !conv || !conv.tables) return null;
+    const sig = [conv, model, book, todayIso(), isins.join()];
+    if (sig.some((x, i) => x !== outFunds.sig[i])) {
+      let data = null;
+      try {
+        const rateOn = PerfInput.makeRateOn(doc);
+        const events = FundReports.eventsOf(doc.files.oekb, { decisions: doc.decisions.oekb, isins, rateOn });
+        data = FundTax.compute({ events, tickers: conv.tables.tickers, model, prices: (s) => book.store.symbols[s] || null, rateOn, today: todayIso() });
+      } catch (e) {
+        /* no figure of the fund income: the page says so for each fund */
+      }
+      outFunds = { sig, data };
+    }
+    return outFunds.data;
+  }
+
   /** What the page Outlook reads (84.3). nw: the figures of the page Net worth. */
   function outlookFacts(nw) {
     const sold = R && R.filed && R.filed.ok ? sellUI.result() : null;
-    const funds = ui.mode === "demo" ? null : fundUI.result();
+    const liq = sold && !sold.error && sold.all ? sold.all.res : null;
+    const funds = ui.mode === "demo" || !liq || !liq.securities ? null : outlookFunds(Object.keys(liq.securities).sort());
     const bonds = new Set();
     const stocks = new Set();
     const ter = {};
@@ -53434,7 +53617,7 @@ const BackupUI = (function () {
     }
     return {
       today: todayIso(),
-      holdings: OutlookInput.holdingsOf(sold && !sold.error && sold.all ? sold.all.res : null, { nameOf: secName, bonds, stocks, ter, funds: funds && funds.data ? funds.data : null }),
+      holdings: OutlookInput.holdingsOf(liq, { nameOf: secName, bonds, stocks, ter, funds }),
       cash: OutlookInput.cashOf(nw),
       spending: OutlookInput.spendingOf(nw.sv, nw.last),
     };
