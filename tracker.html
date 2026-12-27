@@ -297,6 +297,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   /* the colours that used to stand inside the rules (architecture 61): the values are those of the dark look; the light page gives them others below */
   --accent-hi: #AEC0FF;
   --page-glow: radial-gradient(900px 420px at 50% -120px, rgba(98, 128, 255, 0.17), transparent 72%), radial-gradient(520px 320px at 100% 8%, rgba(45, 212, 170, 0.06), transparent 70%);
+  --snow: #FFFFFF;
   --warn-line: rgba(246, 194, 91, 0.35);
   --bad-line: rgba(255, 128, 128, 0.4);
   --info-line: rgba(134, 182, 255, 0.35);
@@ -410,6 +411,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --t-up: #A85200;
   --t-cost: #6A5CB0;
   --page-glow: radial-gradient(900px 420px at 50% -120px, rgba(98, 128, 255, 0.12), transparent 72%), radial-gradient(520px 320px at 100% 8%, rgba(45, 212, 170, 0.07), transparent 70%);
+  --snow: #8FA3C8;
   --glass: rgba(255, 255, 255, 0.86);
   --glass-line: rgba(19, 26, 43, 0.12);
   --glass-shadow: 0 12px 32px rgba(28, 42, 80, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.7);
@@ -536,6 +538,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --t-up: #E5964A;
   --t-cost: #B3A5D6;
   --page-glow: radial-gradient(900px 420px at 50% -160px, rgba(233, 200, 150, 0.06), transparent 72%);
+  --snow: #FFFFFF;
   --glass: rgba(38, 35, 32, 0.86);
   --glass-line: rgba(247, 241, 232, 0.12);
   --glass-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
@@ -654,6 +657,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --t-up: #8F4F0E;
   --t-cost: #685B96;
   --page-glow: radial-gradient(900px 420px at 50% -160px, rgba(221, 170, 97, 0.1), transparent 72%);
+  --snow: #9AA8C0;
   --glass: rgba(255, 255, 255, 0.88);
   --glass-line: rgba(74, 71, 65, 0.14);
   --glass-shadow: 0 12px 32px rgba(74, 60, 40, 0.16);
@@ -2043,6 +2047,17 @@ html { scroll-padding-bottom: 24px; }
 @media (max-width: 480px) { #menu-top span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } #menu-top { padding-inline: 10px; } }
 @media (max-width: 380px) { #page-title { font-size: 19px; } }
 @media (prefers-reduced-motion: reduce) { .side, .menu-float { transition: none; } }
+/* snow in winter (architecture 90): behind the cards; its button stands beside the theme, on a narrow window (no room in the head) at the end of the menu */
+.snow { position: fixed; z-index: -1; inset: 0; width: 100%; height: 100%; pointer-events: none; color: var(--snow); }
+.snow-btn { flex: none; display: inline-grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--muted); cursor: pointer; }
+.snow-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.snow-btn:hover { color: var(--fg); }
+.snow-btn[aria-pressed="true"] { background: var(--line); color: var(--fg); }
+.snow-item { display: none; margin-top: auto; }
+.snow-item::after { content: "off"; margin-left: auto; font-weight: 500; font-size: 13px; }
+.snow-item[aria-pressed="true"]::after { content: "on"; }
+@media (max-width: 959px) { .snow-btn { display: none; } .snow-item { display: flex; } }
+@media print { .snow { display: none !important; } }
 @media print { .side, .side-shade, .menu-btn { display: none !important; } body { padding: 0 !important; } }
 
 /* "Restore a backup" (architecture 69): the book, what the file holds, what this browser holds; under each other on the phone */
@@ -2174,6 +2189,7 @@ html { scroll-padding-bottom: 24px; }
   <div class="side-brand"><span class="side-mark" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="logo-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0E8A5F"/><stop offset="1" stop-color="#075A40"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="url(#logo-bg)"/><path d="M256 256C214 196 184 172 150 172A84 84 0 0 0 150 340C184 340 214 316 256 256C298 196 328 172 362 172A84 84 0 0 1 362 340C328 340 298 316 256 256" fill="none" stroke="#fff" stroke-width="44"/><path d="M150 340C184 340 214 316 256 256C298 196 328 172 362 172" fill="none" stroke="#8FE8BF" stroke-width="44"/></svg></span><span class="side-name">Evergreen</span></div>
   <nav id="menu" aria-label="Pages"></nav>
   <button type="button" class="side-item side-fold" id="menu-fold" data-key="menu-fold" aria-pressed="false" title="Fold or unfold the menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14"/></svg><span class="side-l">Fold the menu</span></button>
+  <button type="button" class="side-item snow-item" data-snow data-key="snow:menu" title="Snow on or off" aria-pressed="true" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.6 4.6 12 7l2.4-2.4M9.6 19.4 12 17l2.4 2.4M4 11l3.3-.9-.9-3.3M20 13l-3.3.9.9 3.3M20 11l-3.3-.9.9-3.3M4 13l3.3.9-.9 3.3"/></svg><span class="side-l">Snow</span></button>
 </aside>
 <div class="side-shade" id="side-shade" hidden></div>
 <button type="button" class="menu-btn menu-float" data-menu-open data-key="menu-open:float" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></button>
@@ -2193,6 +2209,7 @@ html { scroll-padding-bottom: 24px; }
         <button type="button" data-theme-choice="light" data-key="theme:light" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7"/></svg><span>Light</span></button>
         <button type="button" data-theme-choice="auto" data-key="theme:auto" aria-pressed="false" title="As your device is set"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor"/></svg><span>Auto</span></button>
       </span>
+      <button type="button" class="snow-btn" data-snow data-key="snow" aria-label="Snow" title="Snow on or off" aria-pressed="true" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.6 4.6 12 7l2.4-2.4M9.6 19.4 12 17l2.4 2.4M4 11l3.3-.9-.9-3.3M20 13l-3.3.9.9 3.3M20 11l-3.3-.9.9-3.3M4 13l3.3.9-.9 3.3"/></svg></button>
       </span>
     </div>
     <p class="lede" id="lede"></p>
@@ -51535,6 +51552,167 @@ const DashUI = (function () {
 
   return { create };
 })();
+
+/* ---- src/app/ui-snow.js ---- */
+/*
+ * Snow in winter (architecture 90): small flakes drift down behind the cards from 1 December to the end of February, by the date of the device.
+ * A canvas of its own at the level of the page's glow; it takes no press, reads no figure, and no other file knows about it. The snowflake button
+ * in the head (on a narrow window: at the end of the menu) switches it; the choice is kept in this browser only (att-snow-v1), never in a backup.
+ * A device that asks for less motion gets neither snow nor button. It rests while the tab is in the background. The colour is the token --snow.
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else {
+    root.Snow = api;
+    api.start(root);
+  }
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const KEY = "att-snow-v1";
+  const MOST = 110;
+
+  /** Whether a stored text means snow: only "off" switches it off. Pure. */
+  const read = (text) => text !== "off";
+  /** December, January and February, by the clock of the device. Pure. */
+  const isWinter = (date) => [11, 0, 1].indexOf(date.getMonth()) >= 0;
+  /** How many flakes a window gets: by its size, never more than MOST. Pure. */
+  const howMany = (w, h) => Math.min(MOST, Math.round((w * h) / 11000));
+
+  /** A flake somewhere in the window; a small one is fainter and slower, as if further away. rnd gives 0 to 1. Pure. */
+  function flake(w, h, rnd) {
+    const near = rnd();
+    return { x: rnd() * w, y: rnd() * h, r: 0.9 + near * 1.8, a: 0.3 + near * 0.5, fall: 14 + near * 26, sway: 5 + rnd() * 11, turn: 0.3 + rnd() * 0.5, at: rnd() * 6.28 };
+  }
+  /** Moves a flake on by some seconds. Below the window it comes in again at the top, at another place. Pure but for the flake. */
+  function move(f, sec, w, h, rnd) {
+    f.at += f.turn * sec;
+    f.y += f.fall * sec;
+    f.x += Math.cos(f.at) * f.sway * sec;
+    if (f.y > h + f.r) {
+      f.y = -f.r;
+      f.x = rnd() * w;
+    }
+    if (f.x < -f.r) f.x = w + f.r;
+    else if (f.x > w + f.r) f.x = -f.r;
+    return f;
+  }
+
+  function start(win) {
+    const doc = win.document;
+    const buttons = Array.from(doc.querySelectorAll("[data-snow]")); // in the head, and in the menu of a narrow window
+    const less = win.matchMedia ? win.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    let on = true;
+    let canvas = null;
+    let pen = null;
+    let flakes = [];
+    let w = 0;
+    let h = 0;
+    let colour = "";
+    let frame = 0; // the frame that is asked for; 0 while it rests
+    let last = 0;
+
+    const load = () => {
+      try {
+        on = read(win.localStorage.getItem(KEY));
+      } catch (e) {
+        on = true; // no storage: a press lasts until the page is closed
+      }
+    };
+    /** The size of the window, sharp on a fine screen; flakes come or go with it. */
+    const size = () => {
+      const fine = Math.min(win.devicePixelRatio || 1, 2);
+      w = canvas.clientWidth;
+      h = canvas.clientHeight;
+      canvas.width = Math.round(w * fine);
+      canvas.height = Math.round(h * fine);
+      pen.setTransform(fine, 0, 0, fine, 0, 0);
+      const n = howMany(w, h);
+      flakes = flakes.filter((f) => f.x <= w + f.r && f.y <= h + f.r).slice(0, n);
+      while (flakes.length < n) flakes.push(flake(w, h, Math.random));
+    };
+    const tint = () => {
+      colour = win.getComputedStyle(canvas).color;
+    };
+    const draw = (now) => {
+      const sec = last ? Math.min((now - last) / 1000, 0.1) : 0; // after a pause it goes on where it was
+      last = now;
+      pen.clearRect(0, 0, w, h);
+      pen.fillStyle = colour;
+      for (const f of flakes) {
+        move(f, sec, w, h, Math.random);
+        pen.globalAlpha = f.a;
+        pen.beginPath();
+        pen.arc(f.x, f.y, f.r, 0, 6.2832);
+        pen.fill();
+      }
+      frame = win.requestAnimationFrame(draw);
+    };
+    const rest = () => {
+      if (frame) win.cancelAnimationFrame(frame);
+      frame = 0;
+      last = 0;
+    };
+    /** Brings the page to what holds now: the season, the device, the choice, whether the tab is seen. */
+    const show = () => {
+      const may = isWinter(new Date()) && !(less && less.matches);
+      for (const b of buttons) {
+        b.hidden = !may;
+        b.setAttribute("aria-pressed", String(on));
+      }
+      if (!may || !on) {
+        rest();
+        if (canvas) canvas.remove();
+        canvas = null;
+        flakes = [];
+        return;
+      }
+      if (!canvas) {
+        const c = doc.createElement("canvas");
+        pen = c.getContext("2d");
+        if (!pen) return;
+        c.className = "snow";
+        c.setAttribute("aria-hidden", "true");
+        doc.body.appendChild(c);
+        canvas = c;
+        size();
+        tint();
+      }
+      if (doc.hidden) rest();
+      else if (!frame) frame = win.requestAnimationFrame(draw);
+    };
+
+    load();
+    show();
+    for (const b of buttons)
+      b.addEventListener("click", () => {
+        on = !on;
+        try {
+          win.localStorage.setItem(KEY, on ? "on" : "off");
+        } catch (e) {
+          /* not kept: it holds until the page is closed */
+        }
+        show();
+      });
+    if (less && less.addEventListener) less.addEventListener("change", show);
+    doc.addEventListener("visibilitychange", show);
+    win.addEventListener("resize", () => {
+      if (canvas) size();
+    });
+    win.addEventListener("storage", (e) => {
+      if (e.key !== KEY && e.key !== null) return;
+      load();
+      show();
+    });
+    // another look or theme: another colour
+    new win.MutationObserver(() => {
+      if (canvas) tint();
+    }).observe(doc.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-look"] });
+  }
+
+  return { KEY, MOST, read, isWinter, howMany, flake, move, start };
+});
 
 /* ---- src/app/ui.js ---- */
 /*
