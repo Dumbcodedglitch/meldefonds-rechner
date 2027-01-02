@@ -1,6 +1,6 @@
 {
  "format": "prices-v1",
- "generatedAt": "2027-01-01T07:27:55Z",
+ "generatedAt": "2027-01-02T06:56:21Z",
  "source": "Yahoo Finance",
  "symbols": {
   "AGGH.SW": {
@@ -8,7 +8,7 @@
    "name": "iShares Core Global Aggregate Bond UCITS ETF EUR Hedged (Acc)",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2018-04-03","4.9575"],
@@ -2212,7 +2212,7 @@
    "name": "iShares Core Global Aggregate Bond UCITS ETF USD Hedged (Acc)",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2017-11-21","4.99671"],
@@ -4514,7 +4514,8 @@
     ["2026-12-24","5.852"],
     ["2026-12-28","5.8516"],
     ["2026-12-29","5.843"],
-    ["2026-12-30","5.841"]
+    ["2026-12-30","5.841"],
+    ["2026-12-31","5.833"]
    ]
   },
   "CPXJ.L": {
@@ -4522,7 +4523,7 @@
    "name": "iShares VII PLC - iShares Core MSCI Pac ex-Jpn ETF USD Acc",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2015-01-02","118.34"],
@@ -7553,7 +7554,8 @@
     ["2026-12-24","230.28"],
     ["2026-12-28","230.8308"],
     ["2026-12-29","231.21"],
-    ["2026-12-30","230.55"]
+    ["2026-12-30","230.55"],
+    ["2026-12-31","229.76"]
    ]
   },
   "CSPX.L": {
@@ -7561,7 +7563,7 @@
    "name": "iShares Core S&P 500 UCITS ETF USD (Acc)",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2015-01-02","187.64"],
@@ -10592,7 +10594,8 @@
     ["2026-12-24","799.88"],
     ["2026-12-28","801.3525"],
     ["2026-12-29","799.66"],
-    ["2026-12-30","795.37"]
+    ["2026-12-30","795.37"],
+    ["2026-12-31","789.74"]
    ]
   },
   "CSUS.SW": {
@@ -10600,7 +10603,7 @@
    "name": "iShares VII PLC - iShares MSCI USA ETF USD Acc",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2015-01-05","183.23"],
@@ -13622,7 +13625,7 @@
    "name": "iShares MSCI USA Small Cap CTB Enhanced ESG UCITS ETF USD Acc",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2015-01-02","235.965"],
@@ -16653,7 +16656,8 @@
     ["2026-12-24","665.20"],
     ["2026-12-28","665.70"],
     ["2026-12-29","662.40"],
-    ["2026-12-30","658.20"]
+    ["2026-12-30","658.20"],
+    ["2026-12-31","655.10"]
    ]
   },
   "EIMI.SW": {
@@ -16661,7 +16665,7 @@
    "name": "iShares Core MSCI EM IMI UCITS ETF USD (Acc)",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2015-01-05","22.93"],
@@ -19683,7 +19687,7 @@
    "name": "iShares Core MSCI EM IMI UCITS ETF USD (Acc)",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2015-01-02","19.33"],
@@ -22752,7 +22756,8 @@
     ["2026-12-24","44.51"],
     ["2026-12-28","44.185"],
     ["2026-12-29","44.66"],
-    ["2026-12-30","44.515"]
+    ["2026-12-30","44.515"],
+    ["2026-12-31","44.76"]
    ]
   },
   "EPRA.PA": {
@@ -22760,7 +22765,7 @@
    "name": "Amundi Index Solutions - Amundi FTSE EPRA NAREIT Global UCITS ETF DR",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2016-11-11","50.16"],
@@ -25355,7 +25360,8 @@
     ["2026-12-24","76.23"],
     ["2026-12-28","77.10"],
     ["2026-12-29","76.92"],
-    ["2026-12-30","76.45"]
+    ["2026-12-30","76.45"],
+    ["2026-12-31","75.86"]
    ]
   },
   "EPRU.AS": {
@@ -25363,7 +25369,7 @@
    "name": "Amundi Index Solutions - Amundi FTSE EPRA NAREIT Global UCITS ETF DR",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2016-11-11","50.16"],
@@ -27952,7 +27958,8 @@
     ["2026-12-24","81.42"],
     ["2026-12-28","82.30"],
     ["2026-12-29","81.79"],
-    ["2026-12-30","81.29"]
+    ["2026-12-30","81.29"],
+    ["2026-12-31","80.50"]
    ]
   },
   "EUNK.DE": {
@@ -27960,7 +27967,7 @@
    "name": "iShares Core MSCI Europe UCITS ETF EUR (Acc)",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2015-01-02","40.35"],
@@ -31013,7 +31020,7 @@
    "name": "iShares Core MSCI World UCITS ETF USD (Acc)",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2015-01-02","34.26"],
@@ -34069,7 +34076,7 @@
    "name": "Amundi Index Solutions - Amundi Core Global Aggregate Bond UCITS ETF DR EUR Hedged",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2017-11-08","49.9792"],
@@ -36409,7 +36416,8 @@
     ["2026-12-24","48.855"],
     ["2026-12-28","48.92"],
     ["2026-12-29","48.84"],
-    ["2026-12-30","48.84"]
+    ["2026-12-30","48.84"],
+    ["2026-12-31","48.735"]
    ]
   },
   "HPRD.L": {
@@ -36417,7 +36425,7 @@
    "name": "HSBC FTSE EPRA NAREIT Developed UCITS ETF",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2015-01-02","22.7425"],
@@ -39449,7 +39457,8 @@
     ["2026-12-23","23.595"],
     ["2026-12-24","23.74"],
     ["2026-12-29","23.785"],
-    ["2026-12-30","23.64"]
+    ["2026-12-30","23.64"],
+    ["2026-12-31","23.4225"]
    ]
   },
   "IUAA.L": {
@@ -39457,7 +39466,7 @@
    "name": "iShares US Aggregate Bond UCITS ETF USD (Acc)",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2017-04-13","5.0158"],
@@ -41912,7 +41921,8 @@
     ["2026-12-24","5.68"],
     ["2026-12-28","5.6846"],
     ["2026-12-29","5.68"],
-    ["2026-12-30","5.677"]
+    ["2026-12-30","5.677"],
+    ["2026-12-31","5.652"]
    ]
   },
   "IUSN.DE": {
@@ -41920,7 +41930,7 @@
    "name": "iShares MSCI World Small Cap UCITS ETF USD (Acc)",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2018-04-26","4.2275"],
@@ -44132,7 +44142,7 @@
    "name": "iShares Core MSCI World UCITS ETF USD (Acc)",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2015-01-02","41.16"],
@@ -47164,7 +47174,8 @@
     ["2026-12-23","140.12"],
     ["2026-12-24","141.25"],
     ["2026-12-29","141.18"],
-    ["2026-12-30","140.57"]
+    ["2026-12-30","140.57"],
+    ["2026-12-31","139.67"]
    ]
   },
   "SPYE.F": {
@@ -47172,7 +47183,7 @@
    "name": "State Street SPDR MSCI Europe UCITS ETF",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2015-01-02","159.01"],
@@ -50225,7 +50236,7 @@
    "name": "Vanguard LifeStrategy 40% Equity UCITS ETF (EUR) Accumulating",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2020-12-10","25.025"],
@@ -51773,7 +51784,7 @@
    "name": "Vanguard LifeStrategy 60% Equity UCITS ETF (EUR) Accumulating",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2020-12-10","25.005"],
@@ -53321,7 +53332,7 @@
    "name": "Vanguard LifeStrategy 80% Equity UCITS ETF (EUR) Accumulating",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2020-12-10","25.035"],
@@ -54869,7 +54880,7 @@
    "name": "Vanguard Global Aggregate Bond UCITS ETF EUR Hedged Accumulation",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2019-06-18","25.00"],
@@ -56795,7 +56806,7 @@
    "name": "Vanguard Global Aggregate Bond UCITS ETF EUR Hedged Accumulation",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2019-06-20","24.99"],
@@ -58718,7 +58729,7 @@
    "name": "Vanguard FTSE Developed Markets Index Fund ETF Shares",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2015-01-02","37.69"],
@@ -61745,7 +61756,7 @@
    "name": "Vanguard Funds PLC - Vanguard FTSE Global All-Cap UCITS ETF USD Acc",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2026-08-18","5.00"],
@@ -61849,7 +61860,7 @@
    "name": "Vanguard Real Estate Index Fund ETF Shares",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2015-01-02","82.22"],
@@ -64876,7 +64887,7 @@
    "name": "Vanguard FTSE All-World UCITS ETF USD Accumulation",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2019-07-29","71.85"],
@@ -66772,7 +66783,7 @@
    "name": "State Street SPDR MSCI World Small Cap UCITS ETF",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2015-01-02","52.885"],
@@ -69803,7 +69814,8 @@
     ["2026-12-23","140.06"],
     ["2026-12-24","140.90"],
     ["2026-12-29","140.68"],
-    ["2026-12-30","139.91"]
+    ["2026-12-30","139.91"],
+    ["2026-12-31","138.98"]
    ]
   },
   "WSML.L": {
@@ -69811,7 +69823,7 @@
    "name": "iShares MSCI World Small Cap UCITS ETF USD (Acc)",
    "status": "ok",
    "error": "",
-   "fetchedAt": "2027-01-01T07:27:55Z",
+   "fetchedAt": "2027-01-02T06:56:21Z",
    "splits": [],
    "closes": [
     ["2018-03-27","5.03"],
@@ -72026,7 +72038,8 @@
     ["2026-12-24","9.98"],
     ["2026-12-28","9.984"],
     ["2026-12-29","9.973"],
-    ["2026-12-30","9.924"]
+    ["2026-12-30","9.924"],
+    ["2026-12-31","9.874"]
    ]
   }
  }
